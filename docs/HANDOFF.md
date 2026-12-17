@@ -60,7 +60,7 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 
 1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
 2. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
-3. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
+3. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024). Publishing has not been approved, and including the importer needs rikrassen's permission.
 
 Also not seen on screen: a spectator's **Choose a seat** button (the script shows it, but screenshots don't work for spectators). The scene looks a little dim; nothing was changed.
 

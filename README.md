@@ -1,5 +1,7 @@
 # MTG Dynamic Table
 
+<img src="assets/thumbnail.jpg" alt="A six-seat round table in front of a fire" width="480">
+
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
 - **Grows with the group.** When you load the table or join it, a window asks where you want to sit. **New seat** makes room, even mid-game, and every board moves with its cards.
