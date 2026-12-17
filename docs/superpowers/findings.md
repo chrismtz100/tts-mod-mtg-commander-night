@@ -1,0 +1,24 @@
+# Findings from the Task 1 spike (2026-12-16)
+
+Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat locked block as the surface.
+
+| Question | Result | What to do |
+|---|---|---|
+| Move a live board | Pass. Ten moves in a row (five locking objects, five not): deck order, the seven hand cards, flips and stacks all unchanged; nothing off by more than 0.02 inch | Set position and rotation directly, in one frame |
+| Nothing revealed | Pass from one other seat in singleplayer. Another colour's hand shows "?" in its zone, and shows "?" outside it while `setHiddenFrom` is on | `setHiddenFrom` every other colour before the move, clear it 0.6 s after. Recheck with a real friend in Task 11 |
+| Playmats | Pass. `tts.image` on an object panel, swapped with `setProperty`; cards on it moved 0 and can be dragged | No `Custom_Tile` needed |
+| Ring | `borderWidth` is capped at 32 px (0.32 inch). A coloured root panel with 70 px padding reads clearly | Ring = root background colour plus padding |
+| Size | Pass. Objects rest at all corners of 130.4 x 60 and 129 across | Build as planned |
+| Importer | Its service answers and its card pictures load. The deck lands 7 inches in front of the hand centre and 2.5 to the left, face down | Hand centre must be under 7 + 12 inches behind the mat's middle |
+| Spectator button | Pass. `visibleTo="Grey"` hid the button from a seated player; clicked as Grey, `player.changeColor` seated them | Use as planned |
+
+## Traps
+
+- **A hand zone swallows any loose card placed inside it.** It glides the card up into the hand. This caused every failed early run. Move every hand zone to its final place before placing cards, and never let a zone overlap a seat or the table.
+- Hand cards do not follow `setHandTransform`. Move them by the same transform in the same frame.
+- `spawnObject({type="Card"})` makes a blank card that never finishes loading. Take cards from a spawned `Deck`.
+- After `setLuaScript` an object needs `reload()`. Its VisualUI document survives.
+- Pictures can take 5 to 15 seconds to show the first time.
+- **`WebRequest` asks the host for permission for every new website.** Loading a picture in VisualUI asks nothing. So a pasted playmat link is checked by showing a preview, not by a request.
+- **Links to `cards.scryfall.io` do not load in TTS.** Scryfall answers 400 "generic_user_agent" to a default Unity-style request. The importer is unaffected: it serves pictures from its own host.
+- The importer's first use asks the host to allow its service. It currently redirects to `importer.rikrassen.com`. Not tested: the prompt itself and clicking the importer's own panel.
