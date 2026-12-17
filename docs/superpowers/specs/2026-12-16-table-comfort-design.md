@@ -1,7 +1,7 @@
 # Seats, camera, snapping and settings windows: design
 
 Date: 2026-12-16
-Status: waiting for the owner's approval
+Status: approved by the owner on 2026-12-16, built and checked in TTS. The results are in [findings](../findings.md).
 
 This changes the table described in the [first design](2026-12-16-mtg-dynamic-table-design.md). Anything not mentioned here stays as it is. Items marked **[call]** are Claude's choices, not something the owner asked for. Change any of them.
 

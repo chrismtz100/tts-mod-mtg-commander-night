@@ -6,20 +6,21 @@ local State = require("mtg.state")
 local HEX = require("mtg.panels.seat").HEX
 local Seats = {}
 
-local WIDTH, ROW, GAP = 560, 46, 12
+local BORDER, ROW, GAP = 4, 46, 12
+local WIDTH, ASK = 560 + 2 * BORDER, 160 + 2 * BORDER -- positions count from inside the border
 
 local function ask(d, y, ctx)
-  Kit.only(Kit.box(d, "ask", 0, y, WIDTH, 160, "#1b2322f5", {radius = 12, borderWidth = 4, borderColor = "#6a4a34"}), {ctx.host})
+  Kit.only(Kit.box(d, "ask", 0, y, WIDTH, ASK, "#1b2322f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), {ctx.host})
   d.parent = "ask"
-  Kit.text(d, "question", 20, 14, WIDTH - 40, 36, ctx.asking .. " wants to join.", 24, {fontStyle = "bold"})
-  Kit.text(d, "detail", 20, 50, WIDTH - 40, 30, "Every board will move to make room, cards included.", 18, {color = "#c9c7bb"})
+  Kit.text(d, "question", 20, 14, 520, 36, ctx.asking .. " wants to join.", 24, {fontStyle = "bold"})
+  Kit.text(d, "detail", 20, 50, 520, 30, "Every board will move to make room, cards included.", 18, {color = "#c9c7bb"})
   Kit.button(d, "letin", 20, 96, 250, 48, "Let them in", 22, {background = "#2f6f5b"})
   Kit.button(d, "notnow", 290, 96, 250, 48, "Not now", 22)
   d.parent = nil
 end
 
 local function window(d, y, height, s, ctx, open)
-  Kit.only(Kit.box(d, "window", 0, y, WIDTH, height, "#1b2322f5", {radius = 12, borderWidth = 4, borderColor = "#6a4a34"}), open)
+  Kit.only(Kit.box(d, "window", 0, y, WIDTH, height, "#1b2322f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), open)
   d.parent = "window"
   Kit.text(d, "title", 24, 12, 400, 44, "Choose your seat", 28, {fontStyle = "bold"})
   for i, c in ipairs(s.order) do
@@ -39,7 +40,7 @@ local function window(d, y, height, s, ctx, open)
         ctx.choosingSeat[c] and {c} or {})
     end
   end
-  local foot, sitting, watching = height - 66, {}, {}
+  local foot, sitting, watching = height - 2 * BORDER - 66, {}, {}
   if #s.order < #State.COLORS then
     Kit.button(d, "newseat", 24, foot, 250, 48, "New seat", 22)
   else
@@ -59,16 +60,16 @@ end
 function Seats.document(s, ctx)
   local open = {}
   for _, c in ipairs(Kit.VIEWERS) do if ctx.choosingSeat[c] then open[#open + 1] = c end end
-  local windowHeight = 62 + #s.order * ROW + 78
+  local windowHeight = 62 + #s.order * ROW + 78 + 2 * BORDER
   local button = ctx.watchers and not ctx.choosingSeat.Grey
-  local height = (ctx.asking and 160 + GAP or 0) + (#open > 0 and windowHeight + GAP or 0) + (button and 56 + GAP or 0) - GAP
+  local height = (ctx.asking and ASK + GAP or 0) + (#open > 0 and windowHeight + GAP or 0) + (button and 56 + GAP or 0) - GAP
   if height <= 0 then return nil end
 
   local d, y = Kit.new("seats", WIDTH, height), 0
-  if ctx.asking then ask(d, y, ctx); y = y + 160 + GAP end
+  if ctx.asking then ask(d, y, ctx); y = y + ASK + GAP end
   if #open > 0 then window(d, y, windowHeight, s, ctx, open); y = y + windowHeight + GAP end
   if button then
-    Kit.only(Kit.button(d, "chooseseat", 150, y, 260, 56, "Choose a seat", 26, {background = "#2f6f5b", fontStyle = "bold"}), {"Grey"})
+    Kit.only(Kit.button(d, "chooseseat", 154, y, 260, 56, "Choose a seat", 26, {background = "#2f6f5b", fontStyle = "bold"}), {"Grey"})
   end
   return d
 end

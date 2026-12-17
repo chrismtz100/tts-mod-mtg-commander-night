@@ -104,3 +104,27 @@ test("each link tried gets a fresh empty box", function()
   local before, after = Picker.document({Red = {seat = "Red"}}, 0), Picker.document({Red = {seat = "Red"}}, 1)
   eq(before.nodes["link.0"].props.value, ""); eq(after.nodes["link.0"], nil); eq(after.nodes["link.1"].props.value, "")
 end)
+
+-- Positions count from inside the border, so the border must not eat into the far margins.
+test("every window leaves as much room on the right as on the left, and some below", function()
+  local s = game(3)
+  local all = {names = {}, choosingSeat = {Red = true}, hasCards = {}, promised = {}, asking = "Sam", host = "Red"}
+  local seats = Seats.document(s, all)
+  local settings = require("mtg.panels.settings")
+  for name, c in pairs({
+    board = {Picker.document({Red = {seat = "Red"}}), "root"}, window = {seats, "window"}, ask = {seats, "ask"},
+    settings = {settings.document(s, {names = {}, host = "Red"}), "root"},
+    removing = {settings.document(s, {names = {}, host = "Red", removing = true}), "root"},
+  }) do
+    local nodes, box = c[1].nodes, c[1].nodes[c[2]]
+    local left, right, bottom = 1e9, 0, 0
+    for _, id in ipairs(box.children) do
+      local st = nodes[id].style
+      left, right = math.min(left, st.left), math.max(right, st.left + st.width)
+      bottom = math.max(bottom, st.top + st.height)
+    end
+    local border = 2 * box.style.borderWidth
+    eq(name .. " right " .. (box.style.width - border - right), name .. " right " .. left)
+    eq(name .. " bottom " .. tostring(box.style.height - border - bottom >= 12), name .. " bottom true")
+  end
+end)

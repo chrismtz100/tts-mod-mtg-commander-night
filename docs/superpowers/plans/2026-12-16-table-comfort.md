@@ -1,6 +1,6 @@
 # Seats, Camera, Snapping and Settings Windows: Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Let players choose seats, center on their own board, snap cards into place, and change settings in popup windows, on a table in a fireplace room.
 
@@ -42,10 +42,10 @@
 
 **Interfaces:** Produces `Layout.view(state, colour) -> {position = {x, y, z}, yaw, pitch = 65, distance = 45}` or nil; `View.center(state, player)`; `View.background()`.
 
-- [ ] Tests: the view is centered 1.8 inches behind the seat's middle with the seat's yaw, for rect and round with 2, 6 and 8 seats; the hotkey aims at the presser's seat; nothing happens for a spectator; a seat that moves re-aims its player, others are left alone.
-- [ ] Implement. The hotkey "Center on my seat" is added in `onLoad` and waits 3 frames. `resize` compares each seated player's pose before and after. `onPlayerChangeColor` aims at the new seat.
-- [ ] `View.background()` sets the fireplace only when there is no custom URL and the background is `Sky_Sunset`.
-- [ ] Run `lua tests/run.lua`, commit.
+- [x] Tests: the view is centered 1.8 inches behind the seat's middle with the seat's yaw, for rect and round with 2, 6 and 8 seats; the hotkey aims at the presser's seat; nothing happens for a spectator; a seat that moves re-aims its player, others are left alone.
+- [x] Implement. The hotkey "Center on my seat" is added in `onLoad` and waits 3 frames. `resize` compares each seated player's pose before and after. `onPlayerChangeColor` aims at the new seat.
+- [x] `View.background()` sets the fireplace only when there is no custom URL and the background is `Sky_Sunset`.
+- [x] Run `lua tests/run.lua`, commit.
 
 ### Task 2: Command zone and snapping
 
@@ -53,9 +53,9 @@
 
 **Interfaces:** Produces `SeatPanel.spotAt(lx, lz, partner) -> name or nil` (nearest center when spots overlap; `cmdr2` only with a partner); `SeatPanel.snapPoints(seat) -> list`; `Tools.stackCommanders(state, colour)`.
 
-- [ ] Tests: partner spot is 0.9 inch behind the primary; a point in both goes to the nearer; no `cmdr2` spot or snap point without a partner; tax rows sit above the cards and are narrower than before; `partner` is a small button under the commander's name; `draw`, `untap`, `board` and `endturn` fill the bottom row.
-- [ ] Implement. Snap points are set on the seat object, face the player (local yaw 180), and are sent only when they change. `tryObjectEnterContainer` refuses to merge two single cards when one lies on a commander spot of a seat with a partner. `stackCommanders` runs when a card comes to rest on either commander spot.
-- [ ] Run tests, commit.
+- [x] Tests: partner spot is 0.9 inch behind the primary; a point in both goes to the nearer; no `cmdr2` spot or snap point without a partner; tax rows sit above the cards and are narrower than before; `partner` is a small button under the commander's name; `draw`, `untap`, `board` and `endturn` fill the bottom row.
+- [x] Implement. Snap points are set on the seat object, face the player (local yaw 180), and are sent only when they change. `tryObjectEnterContainer` refuses to merge two single cards when one lies on a commander spot of a seat with a partner. `stackCommanders` runs when a card comes to rest on either commander spot.
+- [x] Run tests, commit.
 
 ### Task 3: Choosing a seat
 
@@ -63,18 +63,18 @@
 
 **Interfaces:** Produces `Seats.document(state, ctx)`, with `ctx.choosingSeat = {[colour] = true}` and `ctx.hasCards = {[colour] = true}`; actions `sit.<colour>`, `newseat`, `stay`, `chooseseat`, plus `letin` and `notnow` as before; `State.isRewind(stamp, time, clock) -> boolean`, where `stamp = {time, clock}`.
 
-- [ ] Tests: opens for everyone on loading and for a newcomer; taken seats have no Sit; an empty seat with cards says so and can be taken; Stay closes it for that color only; the second of two Sit presses is told "Someone just took that seat."; New seat follows today's Join rules; it doesn't open after a rewind.
-- [ ] `isRewind`: true when `time >= stamp.time` and the clock moved on by no more than 300 s beyond the time that passed. Older saves have no stamp: false.
-- [ ] Implement. The object keeps the tag `mtg-join`. A save made while the window is open comes back closed and is opened again by the rules above.
-- [ ] Run tests, commit.
+- [x] Tests: opens for everyone on loading and for a newcomer; taken seats have no Sit; an empty seat with cards says so and can be taken; Stay closes it for that color only; the second of two Sit presses is told "Someone just took that seat."; New seat follows today's Join rules; it doesn't open after a rewind.
+- [x] `isRewind`: true when `time >= stamp.time` and the clock moved on by no more than 300 s beyond the time that passed. Older saves have no stamp: false.
+- [x] Implement. The object keeps the tag `mtg-join`. A save made while the window is open comes back closed and is opened again by the rules above.
+- [x] Run tests, commit.
 
 ### Task 4: Table settings window
 
 **Files:** Modify `Global/mtg/panels/settings.lua`. Test `tests/console_test.lua`.
 
-- [ ] Test: the placement is `screen-fit`, centered, at 630 x 560.
-- [ ] Implement by scaling the existing sizes by 0.7. Remove the code that turned the panel to face the host.
-- [ ] Run tests, commit.
+- [x] Test: the placement is `screen-fit`, centered, at 630 x 560.
+- [x] Implement by scaling the existing sizes by 0.7. Remove the code that turned the panel to face the host.
+- [x] Run tests, commit.
 
 ### Task 5: Board Settings
 
@@ -82,13 +82,13 @@
 
 **Interfaces:** Seat field `ring = ""` (a `#rrggbb` color, or "" for the seat color); `State.setRing(state, colour, hex)`; `SeatPanel.ringColour(state, colour) -> hex`; actions `ring.<number>`, `ringcustom`, `ringreset`, `changeseat`.
 
-- [ ] Tests: the ring uses the custom color only on that player's turn; bad values are refused; it survives New game, saving and older saves; picking a mat leaves the window open; the gear opens it; a color chosen after the seat is gone is ignored.
-- [ ] Implement. Custom uses `player.showColorDialog`.
-- [ ] Run tests, commit.
+- [x] Tests: the ring uses the custom color only on that player's turn; bad values are refused; it survives New game, saving and older saves; picking a mat leaves the window open; the gear opens it; a color chosen after the seat is gone is ignored.
+- [x] Implement. Custom uses `player.showColorDialog`.
+- [x] Run tests, commit.
 
 ### Task 6: Check in TTS and publish
 
-- [ ] Push `main` so the fireplace loads. Save & Play on the scratch table.
-- [ ] Walk the spec's "Done when" list, in both shapes at 2, 6 and 8 seats.
-- [ ] Open a copy of the game in progress and compare its cards, life, commanders and mats.
-- [ ] Update README, HANDOFF, findings and `assets/mtg-dynamic-table.json`. Commit and push.
+- [x] Push `main` so the fireplace loads. Save & Play on the scratch table.
+- [x] Walk the spec's "Done when" list, in both shapes at 2, 6 and 8 seats.
+- [x] Open a copy of the game in progress and compare its cards, life, commanders and mats.
+- [x] Update README, HANDOFF, findings and `assets/mtg-dynamic-table.json`. Commit and push.

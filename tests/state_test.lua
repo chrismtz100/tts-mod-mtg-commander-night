@@ -235,5 +235,6 @@ test("a rewind is told from loading", function()
   eq(State.isRewind(stamp, 1060, 50075), true)      -- with a loading screen
   eq(State.isRewind(stamp, 40, 50300), false)       -- TTS was started again
   eq(State.isRewind(stamp, 2000, 60000), false)     -- and has run for longer than before
+  eq(State.isRewind(stamp, 1660, 50660), false)     -- an earlier save from the same evening
   eq(State.isRewind(nil, 1060, 50060), false)       -- an older save
 end)

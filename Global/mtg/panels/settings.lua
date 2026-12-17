@@ -4,7 +4,8 @@ local Board = require("mtg.board")
 local Settings = {}
 
 Settings.ON, Settings.OFF = "#2f6f5b", "#394244"
-local WIDTH, HEIGHT, ROW = 900, 800, 96
+local BORDER, ROW = 12, 96
+local WIDTH, HEIGHT = 900 + 2 * BORDER, 812 + 2 * BORDER -- positions count from inside the border
 local SCALE = 0.7 -- drawn large, shown at this size on screen
 
 local function choice(d, id, x, y, w, label, on)
@@ -36,7 +37,7 @@ end
 
 -- ctx.host is the host's colour
 function Settings.document(s, ctx)
-  local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#1b2322", radius = 26, borderWidth = 12, borderColor = "#6a4a34"})
+  local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#1b2322", radius = 26, borderWidth = BORDER, borderColor = "#6a4a34"})
   d.nodes.root.props.visibleTo = ctx.host
   Kit.text(d, "title", 30, 24, 500, 76, "Table settings", 52, {fontStyle = "bold"})
   Kit.button(d, "close", 690, 26, 180, 72, "Close", 38)
@@ -45,7 +46,7 @@ function Settings.document(s, ctx)
 
   local y = 112
   local function row(id, label)
-    Kit.box(d, "line." .. id, 30, y, WIDTH - 60, 2, "#394244")
+    Kit.box(d, "line." .. id, 30, y, 840, 2, "#394244")
     Kit.text(d, "label." .. id, 30, y, 400, ROW, label, 40)
     y = y + ROW
     return y - ROW

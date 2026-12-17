@@ -91,3 +91,32 @@ Not checked: two real people joining about a second apart. That needs friends.
 - TTS keeps you in the seat you had before a load or rewind. If you were a spectator, you still are.
 
 Seen but left alone: if a new tabletop model never downloads, the old top is removed after 60 seconds (`Board.sync`), and cards could fall. Rewind would bring them back. How TTS reports a failed download needs checking first.
+
+## Second round: seats, camera, snapping, windows (2026-12-17)
+
+How TTS behaves:
+
+- Space always returns the camera to the middle of the world. `lookAt` doesn't change that. A key added with `addHotkey` and set to Space runs as well; aiming 3 frames later wins. Each player's setting is kept between loads.
+- Never use `attachCameraToObject`: it locks the camera and leaves the player in first person, even after a reload.
+- Snap points on an object work for cards and decks, keep face-down cards face down, and straighten tapped ones.
+- `onLoad` can't tell loading from rewinding. `Time.time` runs on through both, so a save records it next to the real clock. If both moved on equally, by ten minutes or less, it counts as a rewind.
+- When a linked folder has newer scripts than the save, the table restarts once more right after loading. Anything clicked before that is lost. Saving the table stops it.
+- Positions inside a panel count from inside its border. The border must be added to the panel's size.
+- Panels are saved with the names of the people seated.
+
+Checked on one computer, alone, with no script errors:
+
+| Check | Result |
+|---|---|
+| Seat window on loading; Sit, New seat, Change seat, Stay here | Pass, and the camera goes to the new seat |
+| Space | Pass from a bottom seat with 2 and 3 players, a top seat with 8, and a diagonal Round seat with 8 |
+| Camera after the table changes shape | Follows the seat |
+| Snapping a deck, a tapped card and a face-down card | Pass on Rectangle with 8. One card checked on a diagonal Round seat after the change of shape |
+| Commander and partner, placed in either order | Commander on top, two separate cards, both names filled in |
+| Untap | Straightens cards on the mat only |
+| Border color | Swatch and custom color; kept after saving and loading |
+| Both settings windows, left open in a save | Come back closed |
+| A copy of a real six-player game from before this round | Cards, hand, life, clocks and playmats unchanged; the commander moved to the new spot |
+| The fire | Straight ahead of the bottom seats at a low angle |
+
+Not checked: another person's screen, the Rewind button itself, and Space with exactly 6 players.

@@ -5,7 +5,8 @@ local Board = require("mtg.board")
 local Mats = require("mtg.mats")
 local Picker = {}
 
-local WIDTH, HEIGHT = 900, 760
+local BORDER = 5
+local WIDTH, HEIGHT = 900 + 2 * BORDER, 764 + 2 * BORDER -- positions count from inside the border
 
 Picker.COLOURS = {"#ff3b3b", "#ff8a3d", "#ffd24a", "#6be04b", "#2fe0c8", "#3da5ff", "#a66bff", "#ff5fc4"}
 
@@ -19,7 +20,7 @@ function Picker.document(choosing, tries)
       if choosing[c].link then linked[#linked + 1] = c end
     end
   end
-  local d = Kit.new("picker", WIDTH, HEIGHT, {background = "#1b2322", radius = 16, borderWidth = 5, borderColor = "#6a4a34"})
+  local d = Kit.new("picker", WIDTH, HEIGHT, {background = "#1b2322", radius = 16, borderWidth = BORDER, borderColor = "#6a4a34"})
   Kit.only(d.nodes.root, all)
   Kit.text(d, "title", 30, 18, 500, 50, "Board Settings", 30, {fontStyle = "bold"})
   Kit.button(d, "close", 770, 22, 100, 42, "Close", 20)
@@ -39,7 +40,7 @@ function Picker.document(choosing, tries)
   Kit.only(Kit.add(d, "preview", "tts.image", 650, 416, 220, 106, {image = "", scale = "crop"}, {background = "#111617", radius = 8}), linked)
   Kit.only(Kit.button(d, "use", 650, 530, 220, 40, "Use this picture", 20, {background = "#2f6f5b"}), linked)
 
-  Kit.box(d, "line", 30, 586, WIDTH - 60, 2, "#394244")
+  Kit.box(d, "line", 30, 586, 840, 2, "#394244")
   Kit.text(d, "ringlabel", 30, 598, 190, 34, "Highlight color", 21, {fontStyle = "bold"})
   Kit.text(d, "ringhint", 215, 598, 480, 34, "The border around your board on your turn", 17, {color = "#a9aca3"})
   for i, hex in ipairs(Picker.COLOURS) do
@@ -49,7 +50,7 @@ function Picker.document(choosing, tries)
   Kit.button(d, "ringreset", 648, 640, 148, 48, "Seat color", 20)
   Kit.box(d, "ringnow", 812, 640, 58, 48, "#394244", {radius = 8, borderWidth = 2, borderColor = "#ffffff80"})
   Kit.button(d, "changeseat", 30, 702, 230, 42, "Change seat", 19)
-  Kit.text(d, "spacehint", 280, 702, 590, 42, "Space can center on your seat: bind it once under Menu > Game Keys.", 16, {color = "#a9aca3"})
+  Kit.text(d, "spacehint", 280, 702, 590, 42, "Space can center on your seat: bind it once in Menu > Game Options > Game Keys.", 16, {color = "#a9aca3"})
   return d
 end
 

@@ -142,10 +142,12 @@ end
 
 -- TTS runs the same event for loading and rewinding. Its own clock (time) runs on through both, so
 -- after a rewind it has moved about as far as the real clock has. Loading screens pause it a little.
+-- A save from more than ten minutes ago is taken as loaded: people rarely rewind that far.
+local REWIND_MAX = 600
 function State.isRewind(stamp, time, clock)
   if type(stamp) ~= "table" or not stamp.time or not stamp.clock or time < stamp.time then return false end
   local paused = (clock - stamp.clock) - (time - stamp.time)
-  return paused > -5 and paused < 300
+  return paused > -5 and paused < 300 and time - stamp.time <= REWIND_MAX
 end
 
 function State.canEdit(actor, isHost, target)

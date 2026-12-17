@@ -71,8 +71,10 @@ local function world()
     end
   end
 
+  -- On a seat, people press their own buttons.
   function w.click(p, tag, id, value)
-    onPanelAction({object = having(function(o) return o.hasTag(tag) end)[1], actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
+    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" or o.memo == p.color) end)[1]
+    onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
   end
   function w.panel(tag) return having(function(o) return o.hasTag(tag) end)[1] end
 
