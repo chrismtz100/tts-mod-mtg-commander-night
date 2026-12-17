@@ -23,25 +23,29 @@ function Meshes.prism(n)
   return {vertices = vertices, faces = faces}
 end
 
+-- Every face gets its own corners. TTS blends the shading of corners that faces share.
 function Meshes.obj(n)
   local m = Meshes.prism(n)
-  local out = {"o table" .. n}
-  for _, v in ipairs(m.vertices) do out[#out + 1] = string.format("v %.6f %.6f %.6f", v[1], v[2], v[3]) end
-  for _, v in ipairs(m.vertices) do out[#out + 1] = string.format("vt %.6f %.6f", v[1] / 4 + 0.5, v[3] / 4 + 0.5) end
-  for k, f in ipairs(m.faces) do -- one flat normal per face
+  local out = {"o top" .. n}
+  for k, f in ipairs(m.faces) do
     local a, b, c = m.vertices[f[1]], m.vertices[f[2]], m.vertices[f[3]]
     local u, w = {b[1] - a[1], b[2] - a[2], b[3] - a[3]}, {c[1] - a[1], c[2] - a[2], c[3] - a[3]}
     local x, y, z = u[2] * w[3] - u[3] * w[2], u[3] * w[1] - u[1] * w[3], u[1] * w[2] - u[2] * w[1]
     local l = math.sqrt(x * x + y * y + z * z)
-    out[#out + 1] = string.format("vn %.6f %.6f %.6f", x / l, y / l, z / l)
-    out[#out + 1] = string.format("f %d/%d/%d %d/%d/%d %d/%d/%d", f[1], f[1], k, f[2], f[2], k, f[3], f[3], k)
+    for _, v in ipairs({a, b, c}) do
+      out[#out + 1] = string.format("v %.6f %.6f %.6f", v[1], v[2], v[3])
+      out[#out + 1] = string.format("vt %.6f %.6f", v[1] / 4 + 0.5, v[3] / 4 + 0.5)
+      out[#out + 1] = string.format("vn %.6f %.6f %.6f", x / l, y / l, z / l)
+    end
+    local i = 3 * k
+    out[#out + 1] = string.format("f %d/%d/%d %d/%d/%d %d/%d/%d", i - 2, i - 2, i - 2, i - 1, i - 1, i - 1, i, i, i)
   end
   return table.concat(out, "\n") .. "\n"
 end
 
 if arg and arg[0] and arg[0]:match("make_meshes%.lua$") then
   for n = 3, 8 do
-    local f = assert(io.open("assets/mesh/table" .. n .. ".obj", "w"))
+    local f = assert(io.open("assets/mesh/top" .. n .. ".obj", "w"))
     f:write(Meshes.obj(n)); f:close()
   end
 end

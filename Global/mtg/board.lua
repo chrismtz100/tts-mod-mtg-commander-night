@@ -39,11 +39,11 @@ local function syncTop(top, layout)
   local scale = {t.scaleX - top.inset, t.scaleZ - top.inset}
   local o = tagged(top.tag, sides)
   if not o then
-    local url = Board.BASE .. "mesh/table" .. sides .. ".obj"
+    local url = Board.BASE .. "mesh/top" .. sides .. ".obj"
     o = spawnObjectData({data = {Name = "Custom_Model", Transform = transform(position, 0, scale),
       ColorDiffuse = top.colour, Locked = true, Grid = false, Snap = false, Tags = {top.tag}, Memo = sides,
       CustomMesh = {MeshURL = url, DiffuseURL = "", NormalURL = "", ColliderURL = url, Convex = true,
-        MaterialIndex = 1, TypeIndex = 0, CastShadows = true}}})
+        MaterialIndex = 3, TypeIndex = 0, CastShadows = true}}})
   end
   -- Keep the old top until the new one can hold cards.
   for _, old in ipairs(getObjectsWithTag(top.tag)) do

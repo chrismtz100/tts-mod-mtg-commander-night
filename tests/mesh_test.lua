@@ -35,7 +35,7 @@ end)
 
 test("mesh files match the generator", function()
   for n = 3, 8 do
-    local f = assert(io.open("assets/mesh/table" .. n .. ".obj"))
+    local f = assert(io.open("assets/mesh/top" .. n .. ".obj"))
     eq(f:read("a"), Meshes.obj(n)); f:close()
   end
 end)
