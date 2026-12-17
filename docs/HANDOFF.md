@@ -27,9 +27,32 @@ Everything needed is in this repository except the deck importer. That is rikras
 3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats and no importer. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
 4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
 5. Add the importer. Subscribe to the [MTG Deck/Draft/Cube Importer](https://steamcommunity.com/sharedfiles/filedetails/?id=2265064081), put the importer object on the table, and give it the tag `mtg-importer`. Save the table, then load it again: it should move to its place beside the console. This step has not been tried yet; on the first computer the object was added to the save file directly.
-6. For Claude to drive TTS, connect the `tabletop-simulator` MCP server there. The build also used the `superpowers` plugin. Claude's conversation and memory do not move with the repository.
+6. Connect Claude to TTS, as described in the next section. Claude needs this for the in-game steps, so it can also be done first.
 
 **Never commit a save that contains the importer.** The save in TTS's folder has it after step 5; the copy in `assets/` must not.
+
+## Connecting Claude to TTS (MCP)
+
+The server comes with Tabletop Simulator 2.0; there is nothing else to download.
+
+1. Start TTS once. It puts a copy of its command-line tool, and its private connection settings, in a `.tts` folder in your home folder.
+2. In TTS, check that **Settings > Other > Tools > AI Assistant Access** is on. It is on by default.
+3. Register the server with Claude Code, once per computer.
+
+   Windows PowerShell:
+   ```powershell
+   claude mcp add --transport stdio --scope user tabletop-simulator -- "$env:USERPROFILE\.tts\tts.exe" mcp
+   ```
+   Mac or Linux:
+   ```sh
+   claude mcp add --transport stdio --scope user tabletop-simulator -- "$HOME/.tts/tts" mcp
+   ```
+4. Restart Claude Code. `claude mcp list` should show `tabletop-simulator` as connected.
+5. With TTS running, ask Claude to check the connection. It should call `tts_connection`, then `tts_status`.
+
+If it cannot connect, check that TTS is running and look at step 2 again. Never share or commit `.tts/automation.json`: it holds a private key for controlling the game. The full guide is `README-CLI.md` in the TTS install folder (in Steam: right-click the game, Manage, Browse local files).
+
+The build also used the `superpowers` plugin for Claude Code; install it with `/plugin`. Claude's conversation and memory do not move with the repository.
 
 ## What is left
 
