@@ -67,10 +67,10 @@ local function clearOld()
   for _, o in ipairs(getObjectsWithTag("mtg-old")) do o.destruct() end
 end
 
-local function syncPanel(tag, memo, pose, scale)
+local function syncPanel(tag, memo, pose, renew)
   local position = {pose.x, Board.SURFACE_Y - 0.6, pose.z}
   local o = tagged(tag, memo)
-  if o and o.getLuaScript() ~= FORWARDER then o.destruct(); o = nil end -- from an older save
+  if o and (renew or o.getLuaScript() ~= FORWARDER) then o.destruct(); o = nil end -- the script may be from an older save
   if not o then
     o = spawnObjectData({data = {Name = "BlockSquare", Nickname = "MTG panel", Transform = transform(position, pose.yaw),
       ColorDiffuse = {r = 0.1, g = 0.1, b = 0.1}, Locked = true, Grid = false, Snap = false,
@@ -116,7 +116,8 @@ function Board.syncHands(s)
   end
 end
 
-function Board.sync(s)
+-- loading: TTS saves what each panel shows, so pop-ups left open in the save are made again, closed.
+function Board.sync(s, loading)
   local layout = Layout.compute(s)
   for _, top in ipairs(TOPS) do syncTop(top, layout) end
   Wait.condition(clearOld, Board.tableReady, 60, clearOld)
@@ -126,7 +127,9 @@ function Board.sync(s)
   for colour, pose in pairs(layout.life or {}) do syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
   Board.placeImporter(s)
-  for _, name in ipairs({"console", "settings", "scores", "join", "picker"}) do syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}) end
+  for _, name in ipairs({"console", "settings", "scores", "join", "picker"}) do
+    syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and (name == "settings" or name == "picker"))
+  end
 end
 
 -- The deck importer is an ordinary object in the save; we only keep it in its place.

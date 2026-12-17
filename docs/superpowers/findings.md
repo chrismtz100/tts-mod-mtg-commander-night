@@ -55,3 +55,28 @@ One computer, in singleplayer and hotseat. Nobody else has connected yet.
 | Session with a friend | **Not done** |
 
 Script diagnostics: no errors, five type-hint warnings (`global.lua`, `board.lua`, three in `panels/seat.lua`).
+
+## Final review (2026-12-16)
+
+One pass over all the scripts. Each fault below was shown first by a failing test in `tests/global_test.lua`, then fixed. That file uses a stand-in for TTS, so **none of this has been run in the game yet**.
+
+| Fault | Fix |
+|---|---|
+| While a seat was being made for one joiner, a second person pressing Join took it, and the first was left without a seat or a message | The seat is promised from the moment it exists |
+| Two joiners could be given the same seat if TTS takes a moment to seat someone (not known whether it does) | The promise lasts one second after seating |
+| TTS saves what panels show, so settings or the playmat picker, if open when the table was saved or a rewind point was stored, came back open and Close did nothing | Both panels are made again, closed, on loading |
+| An error while bagging a removed seat blocked every later change to the table | The error is caught and reported to the host, and nothing is removed |
+| Someone could pick up a card while the rewind point was being saved, and the move went ahead | Checked again after saving |
+| The host was still asked about a joiner who had already found a seat, and saying yes added an empty seat | The question is dropped, and no seat is added for someone who has gone |
+| Confirming two removals quickly could leave no seats | The last seat is never removed |
+| A playmat picker stayed open for the next person at that colour | It closes when its player leaves the colour |
+
+Checks to do in TTS:
+
+1. Load the table: no errors, and all panels appear.
+2. Open settings, save, reload: settings are closed, and the Settings button opens and closes them. The same after a rewind.
+3. Add a seat and remove one holding cards. Both still work, and the bag holds everything.
+4. Hold a card and add a seat: after 15 seconds the host is told who it is waiting for.
+5. With friends: two people press Join about a second apart and get different seats.
+
+Seen but left alone: if a new tabletop model never downloads, the old top is removed after 60 seconds (`Board.sync`), and cards could fall. Rewind would bring them back. How TTS reports a failed download needs checking first.

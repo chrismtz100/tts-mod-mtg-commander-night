@@ -47,7 +47,8 @@ local function context()
   local names, h = {}, host()
   for colour in pairs(occupied()) do names[colour] = Player[colour].steam_name end
   return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
-    people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name, seatFree = freeSeat() ~= nil}
+    people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
+    seatFree = #s.order >= #State.COLORS and freeSeat() ~= nil} -- only asked when full: it looks at every object
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -196,19 +197,31 @@ local function findPerson(steam)
   end
 end
 
+-- The promise outlasts the move to the seat, in case TTS takes a moment to seat them.
+local function give(p, colour)
+  local steam = p.steam_id
+  promised[colour] = true
+  p.changeColor(colour)
+  Wait.time(function() promised[colour], joining[steam] = nil, nil end, 1)
+end
+
 local function sit(steam, colour)
   local p = findPerson(steam)
-  if p and not occupied()[colour] then p.changeColor(colour) end
+  if p and not occupied()[colour] then return give(p, colour) end
   promised[colour], joining[steam] = nil, nil
 end
 
 local function addSeatFor(steam)
   local added
-  resize(function(new) added = State.addSeat(new) end, function(ok)
+  resize(function(new)
+    if not findPerson(steam) then return end -- they left, or found a seat
+    added = State.addSeat(new)
+    if added then promised[added] = true end -- the seat is live before the move ends
+  end, function(ok)
     if ok and added then
-      promised[added] = true
       sit(steam, added)
     else
+      if added then promised[added] = nil end
       joining[steam] = nil
       local p = findPerson(steam)
       if p then p.print("The table couldn't make room just now. Try again in a moment.", {r = 1, g = 0.9, b = 0.6}) end
@@ -250,7 +263,10 @@ end
 -- TTS can seat people at colours this table has no seat for. Give them a free seat, or let them watch.
 local function seatStrays()
   for _, p in ipairs(Player.getPlayers()) do
-    if p.color ~= "Grey" and p.color ~= "Black" and not s.seats[p.color] then p.changeColor(freeSeat() or "Grey") end
+    if p.color ~= "Grey" and p.color ~= "Black" and not s.seats[p.color] then
+      local seat = freeSeat()
+      if seat then give(p, seat) else p.changeColor("Grey") end
+    end
   end
 end
 
@@ -282,15 +298,15 @@ local function removeSeat(a, colour)
   if not s.seats[colour] or #s.order < 2 then return end
   local name = Player[colour].seated and Player[colour].steam_name or colour
   confirmed(true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
-    resize(function(new) State.removeSeat(new, colour) end, nil, function(go)
-      if not s.seats[colour] then return go() end
+    resize(function(new) if #new.order > 1 then State.removeSeat(new, colour) end end, nil, function(go)
+      if not s.seats[colour] or #s.order < 2 then return go() end
+      Tools.bagSeat(s, colour, name) -- first: if it fails, nothing else has changed
       if s.turn == colour then
         local others = occupied()
         others[colour] = nil
         local nextUp = State.nextTurn(s, others)
         if nextUp then setTurn(nextUp) end
       end
-      Tools.bagSeat(s, colour, name)
       if Player[colour].seated then Player[colour].changeColor("Grey") end
       Wait.frames(go, 5)
     end)
@@ -347,11 +363,24 @@ function onObjectDrop(colour, object)
   end, function() return object.isDestroyed() or object.resting end, 5)
 end
 
-local function peopleChanged()
-  Wait.frames(function() seatStrays(); syncTurns(); refresh() end, 2)
+-- Forgets open pickers and join questions of people who have left their colour.
+local function dropLeavers()
+  local here = {}
+  for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour] = nil end end
+  for i = #asking, 1, -1 do
+    if not findPerson(asking[i].steam) then joining[table.remove(asking, i).steam] = nil end
+  end
 end
 
-function onPlayerChangeColor(colour) peopleChanged() end
+local function peopleChanged()
+  Wait.frames(function() dropLeavers(); seatStrays(); syncTurns(); refresh() end, 2)
+end
+
+function onPlayerChangeColor(colour)
+  Mover.setSearching(colour, false) -- whoever sat here before may have left mid-search
+  peopleChanged()
+end
 function onPlayerConnect(player) peopleChanged() end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false)
@@ -381,7 +410,7 @@ function onLoad(saved)
   if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
   Mover.recover()
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
-    Board.sync(s)
+    Board.sync(s, true)
     peopleChanged()
   end, 1)
   Wait.time(tick, 1, -1)

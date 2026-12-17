@@ -4,7 +4,7 @@ Written 2026-12-16. To resume with Claude Code, open this folder and say: **"Rea
 
 ## Where things stand
 
-The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. `lua tests/run.lua` gives 103 passed, 0 failed.
+The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done and its fixes are in, but **those fixes have not been run inside TTS yet**. `lua tests/run.lua` gives 113 passed, 0 failed.
 
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
@@ -14,7 +14,7 @@ The table is built and works on one computer. Tasks 1 to 10 of the [plan](superp
 
 Everything needed is in this repository except the deck importer. That is rikrassen's work and has no licence to share it here, so each computer gets it from the Workshop (step 5).
 
-1. Clone the repository and install Lua (5.5.1 was used). Python with pillow and numpy is needed only to redraw playmats.
+1. Clone the repository and install Lua (5.5.1 was used on the Mac; on Windows `winget install DEVCOM.Lua` gives 5.4.6, which also works). Python with pillow and numpy is needed only to redraw playmats.
 2. In the clone, run:
    ```
    git config user.email "66785488+chrismtz100@users.noreply.github.com"
@@ -56,7 +56,7 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 
 ## What is left
 
-1. **Final code review.** The plan calls for one fresh reviewer over the whole project, then one round of fixes. Not started. Give the reviewer the design, the plan's Review Focus section and the decisions below. The range starts at `6b5fd32`.
+1. **Check the review fixes in TTS.** See "Final review" in [findings](superpowers/findings.md) for what changed and the five checks to do.
 2. **Play with a friend.** Check from their screen: joining (also two people at once), hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
 3. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
 4. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
@@ -87,6 +87,7 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
 | `Global/mtg/mats.lua` | Playmat gallery and links |
 | `Global/mtg/panels/` | What each panel shows |
+| `tests/global_test.lua` | Runs the whole Global script against a small stand-in for TTS |
 
 ## Decisions made during the build
 

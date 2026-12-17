@@ -197,18 +197,22 @@ function Mover.next()
   if busy or #queue == 0 then return end
   busy = true
   local job = table.remove(queue, 1)
-  local function start()
-    local function go() settle(job, move(job.change)) end
-    rewindPoint(function()
-      if job.before then job.before(go) else go() end
-    end)
+  local function quiet() return #busyNames() == 0 and not cardsInFlight() end
+  local function go() settle(job, move(job.change)) end
+  local function begin()
+    if not job.before then return go() end
+    local ok, err = pcall(job.before, go)
+    if not ok then settle(job, false, err, {}, {}) end
   end
   local function tooLong()
     local names = busyNames()
     local who = #names > 0 and table.concat(names, " and ") or "everyone"
     finish(job, false, "Waiting for " .. who .. " to let go of cards")
   end
-  Wait.condition(start, function() return #busyNames() == 0 and not cardsInFlight() end, WAIT_SECONDS, tooLong)
+  Wait.condition(function()
+    -- Saving the rewind point takes a moment, so check again that nobody has picked anything up.
+    rewindPoint(function() Wait.condition(begin, quiet, WAIT_SECONDS, tooLong) end)
+  end, quiet, WAIT_SECONDS, tooLong)
 end
 
 -- For loading: frees anything that was saved or rewound to in the middle of a move.
@@ -219,7 +223,7 @@ function Mover.recover()
 end
 
 -- Queues change(state), which edits a copy of the state. `before`, if given, runs once the table
--- is quiet and must call the function it is passed to go on.
+-- is quiet and must call the function it is passed to go on, as its last step.
 function Mover.resize(change, done, before)
   queue[#queue + 1] = {change = change, done = done, before = before}
   Mover.next()
