@@ -4,9 +4,11 @@ Written 2026-12-16. To resume with Claude Code, open this folder and say: **"Rea
 
 ## Where things stand
 
-The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 140 passed, 0 failed.
+The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 170 passed, 0 failed.
 
 On 2026-12-17 a second round was finished: choosing a seat, Space, snapping, the command zone, the two settings windows and the fireplace. See its [design](superpowers/specs/2026-12-16-table-comfort-design.md) and [plan](superpowers/plans/2026-12-16-table-comfort.md).
+
+On the same day the table got its own deck importer, for Archidekt links, and stopped using rikrassen's. See its [design](superpowers/specs/2026-12-17-card-importer-design.md) and [plan](superpowers/plans/2026-12-17-card-importer.md).
 
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
@@ -14,7 +16,7 @@ On 2026-12-17 a second round was finished: choosing a seat, Space, snapping, the
 
 ## Setting up
 
-Everything needed is in this repository except the deck importer. That is rikrassen's work and has no licence to share it here, so each computer gets it from the Workshop (step 5).
+Everything needed is in this repository.
 
 1. Clone the repository and install Lua (5.5.1 was used on the Mac; on Windows `winget install DEVCOM.Lua` gives 5.4.6, which also works). Python with pillow and numpy is needed only to redraw playmats.
 2. In the clone, run:
@@ -26,12 +28,11 @@ Everything needed is in this repository except the deck importer. That is rikras
    lua tests/run.lua
    ```
    The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load. The copy puts the build log where the `superpowers` plugin looks for it.
-3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats and no importer. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
+3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
 4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
-5. Add the importer. Subscribe to the [MTG Deck/Draft/Cube Importer](https://steamcommunity.com/sharedfiles/filedetails/?id=2265064081), put the importer object on the table, and give it the tag `mtg-importer`. Save the table, then load it again: it should move to its place beside the console. This step has not been tried yet; on the first computer the object was added to the save file directly.
-6. Connect Claude to TTS, as described in the next section. Claude needs this for the in-game steps, so it can also be done first.
+5. Connect Claude to TTS, as described in the next section. Claude needs this for the in-game steps, so it can also be done first.
 
-**Never commit a save that contains the importer, or a player's Steam name.** Saved panels include the names of people who were seated, so search the file first. The save in TTS's folder has it after step 5; the copy in `assets/` must not.
+**Never commit a save that contains a player's Steam name.** Saved panels include the names of people who were seated, so search the file first. Saves from before 2026-12-17 may also hold rikrassen's importer, which has no licence to be shared here.
 
 ## Connecting Claude to TTS (MCP)
 
@@ -58,9 +59,8 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 
 ## What is left
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
-2. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
-3. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024). Publishing has not been approved, and including the importer needs rikrassen's permission.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, and whether TTS's own turn marker behaves when the current player leaves.
+2. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024). Publishing has not been approved. Nothing in the table needs anyone's permission any more.
 
 Also not seen on screen: a spectator's **Choose a seat** button (the script shows it, but screenshots don't work for spectators). The scene looks a little dim; nothing was changed.
 
@@ -74,7 +74,7 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 ## Working with TTS
 
 - Edit the files here, then Save & Play and wait about 13 seconds. That refreshes scripts only and restarts from the save file. To keep objects or the game state, do a full save of the table.
-- After testing, put the save back to two clean seats with the importer.
+- After testing, put the save back to two clean seats.
 - `MTG` in TTS's Lua console exposes the modules, the live state and `MTG.set(state)`. Buttons can be tested without the mouse by calling `onPanelAction({object, actor, steam, host, id, event, value})`.
 - TTS creates folders such as `MTG panel · 1a2b3c/` here. They are ignored and safe to delete while TTS is closed.
 - TTS's Lua has no `//`, bitwise operators, `goto` or `unpack`.
@@ -86,6 +86,8 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 | `Global/mtg/board.lua` | Tabletop, hand zones, panel objects |
 | `Global/mtg/mover.lua` | Moves every card when the table changes |
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
+| `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
+| `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
 | `Global/mtg/mats.lua` | Playmat gallery and links |
 | `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background |
 | `Global/mtg/panels/` | What each panel shows |

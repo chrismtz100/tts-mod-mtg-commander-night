@@ -46,7 +46,8 @@ function ImportPanel.update(windows, view)
     local v, only = view(window), {player_color = colour}
     local function set(id, name, value) o.VisualUI.setProperty(id, name, value, only) end
     set("importlink", "value", v.link); set("importback", "value", v.back); set("importtokens", "value", v.tokens)
-    set("backpreview", "image", v.preview); set("importstatus", "text", v.status)
+    set("importstatus", "text", v.status)
+    if not pcall(set, "backpreview", "image", v.preview) then set("backpreview", "image", "") end -- TTS refuses some links
     set("importgo", "enabled", not v.busy)
   end
 end

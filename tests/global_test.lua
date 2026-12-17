@@ -17,7 +17,10 @@ local function world()
       o.at, o.turned = {x = t.posX, y = t.posY, z = t.posZ}, {x = t.rotX, y = t.rotY, z = t.rotZ}
     end
     o.VisualUI = {setDocument = function(d) o.doc = d ~= "" and d or nil end, edit = function() end,
-      setProperty = function(id, name, value, options) w.seen[options.player_color .. "." .. id .. "." .. name] = value end,
+      setProperty = function(id, name, value, options)
+        if value == "https://refused/x.png" and name == "image" then error("Expected a valid image source") end
+        w.seen[options.player_color .. "." .. id .. "." .. name] = value
+      end,
       setStyle = function() end}
     function o.getBoundsNormalized() return {size = o.size or {x = 2.2, y = 0.1, z = 3.1}} end
     function o.getObjects()
@@ -648,4 +651,10 @@ play("a card back is kept with the seat and used, and a bad link changes nothing
   eq(w.panel("mtg-import").doc, nil); eq(MTG.state().seats.Red.back, "https://my/back.png")
   w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "")
   eq(MTG.state().seats.Red.back, "")
+end)
+
+play("a card back link that TTS refuses to show doesn't break the window", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "https://refused/x.png")
+  eq(w.seen["Red.backpreview.image"], ""); eq(w.seen["Red.importgo.enabled"], true)
 end)

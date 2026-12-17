@@ -1,7 +1,7 @@
 # Card importer: design
 
 Date: 2026-12-17
-Status: approved by the owner on 2026-12-17, to be built now and tested in TTS later. Nothing is pushed until then
+Status: approved by the owner on 2026-12-17, built and tested in TTS the same day, except with a friend
 
 This replaces the importer described in the [first design](2026-12-16-mtg-dynamic-table-design.md). Anything not mentioned here stays as it is. Items marked **[call]** are Claude's choices, not something the owner asked for. Change any of them.
 

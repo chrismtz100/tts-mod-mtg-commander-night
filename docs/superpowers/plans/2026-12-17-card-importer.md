@@ -81,8 +81,8 @@
 
 ### Task 6: In the game, when the owner says TTS is free
 
-- [ ] Check that a link typed into the box counts when Import is pressed without Enter first.
-- [ ] Until `assets/cardback.jpg` is on GitHub, point `MTG.Cards.BACK` at the local file from the console.
-- [ ] The design's "Test these first", then "Done when", on a scratch table.
-- [ ] Update README, HANDOFF, findings and the shipped save. Remove the old importer from the owner's clean save, after keeping a copy.
-- [ ] Merge to `main` and push. Check that the default card back loads from GitHub.
+- [x] Check that a link typed into the box counts when Import is pressed without Enter first.
+- [x] Until `assets/cardback.jpg` is on GitHub, serve it from this computer (TTS refuses local files).
+- [x] The design's "Test these first", then "Done when", on a scratch table.
+- [x] Update README, HANDOFF, findings and the shipped save. Remove the old importer from the owner's clean save, after keeping a copy.
+- [x] Merge to `main` and push. Check that the default card back loads from GitHub.

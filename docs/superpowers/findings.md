@@ -20,8 +20,8 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 - After `setLuaScript` an object needs `reload()`. Its VisualUI document survives.
 - Pictures can take 5 to 15 seconds to show the first time.
 - **`WebRequest` asks the host for permission for every new website.** Loading a picture in VisualUI asks nothing. So a pasted playmat link is checked by showing a preview, not by a request.
-- **Links to `cards.scryfall.io` do not load in TTS.** Scryfall answers 400 "generic_user_agent" to a default Unity-style request. The importer is unaffected: it serves pictures from its own host.
-- The importer's first use asks the host to allow its service. It currently redirects to `importer.rikrassen.com`. Not tested: the prompt itself and clicking the importer's own panel.
+- **Links to `cards.scryfall.io` do not load in TTS.** Scryfall answers 400 "generic_user_agent" to a default Unity-style request. Archidekt's copies of the same pictures do load.
+- (The old importer, rikrassen's, was replaced on 2026-12-17. See the last section.)
 
 ## Hotseat testing
 
@@ -120,3 +120,32 @@ Checked on one computer, alone, with no script errors:
 | The fire | Straight ahead of the bottom seats at a low angle |
 
 Not checked: another person's screen, the Rewind button itself, and Space with exactly 6 players.
+
+## Third round: our own importer (2026-12-17)
+
+How TTS, Archidekt and Scryfall behave:
+
+- A refused website calls the request's callback at once with `is_error`. Until the host decides, nothing is called, so the script gives up after 60 seconds.
+- **Allow for This Mod** belongs to a fingerprint of the save's scripts. It was different after the table was saved and loaded again, so TTS can ask again.
+- A text box reports what was typed when it loses focus, before the click that took the focus. Pressing Import without Enter works.
+- `setProperty` raises an error for a picture address it doesn't accept, such as `file:///`. Pictures must be `http` or `https`.
+- A 99-card deck made with `spawnObjectData` lands face down without showing a card. Reading, decoding and building it kept every frame under 0.16 seconds.
+- A card's `States` survive decks, shuffling, hands, saving and a change of shape. Switching the state gives the object a new GUID.
+- `takeObject` from a face-down deck into a hand leaves the card face down. `deal` turns it up.
+- Archidekt answers 429 after about 25 decks in a row. Its card pictures work for tokens too, by Scryfall id.
+
+Checked on one computer, alone, with no script errors. Real decks were used:
+
+| Check | Result |
+|---|---|
+| 100-card deck from its link | Commander face up on its spot, 99 cards face down on the Deck spot. Bottom and top seats on Rectangle, a diagonal seat on Round |
+| Two commanders | In order, not merged, both names filled in, partner spot switched on |
+| Import started just before a change of shape | Waited, then landed at the seat's new place |
+| Second import beside an old deck, a tapped commander and a die | None of them moved; commander name and tax kept |
+| Full mat | Nothing brought in, with the message |
+| Two-sided card | Flipped on the table and in hand; both faces kept through a shuffle, a change of shape, saving and loading |
+| Tokens | One of each |
+| Archidekt refused; Scryfall refused; deck that doesn't exist; not an Archidekt link; bad card back link | Each gives its message. Without Scryfall the deck still lands |
+| Custom card back | Used, and kept after saving and loading |
+
+Not checked: importing as a player who isn't the host, a deck with custom Archidekt cards (none was found), a private deck (one that doesn't exist gives the same message), and the messages for a busy or broken website, which are covered by `tests/` only.

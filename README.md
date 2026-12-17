@@ -8,9 +8,19 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle).
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Press **+ Partner** under your commander to add the second, which sits behind the first.
+- **Deck importer.** Press **Import** beside your Deck spot and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and tokens land on your board.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
 - **Board Settings.** The gear on your seat opens playmats (pick one, or paste a link to a picture), the color of your turn border, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
+
+## Importing a deck
+
+Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and one of each token lands beside it. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
+
+- Each card keeps the printing chosen on Archidekt. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in.
+- Two-sided cards flip to their other face with TTS's states: right-click the card, or use the Page Up and Page Down keys.
+- You can paste a link to a picture for your card backs. It is kept with your seat.
+- The first time, TTS asks the host to allow `archidekt.com` (decks) and `api.scryfall.com` (tokens). **Allow for This Mod** can be asked again after the table changes; **Allow Always** is asked once. Without Scryfall, decks arrive without tokens.
 
 ## Playing
 
@@ -40,6 +50,6 @@ The table loads its tabletops, playmats and background from this repository, so 
 
 ## Credits
 
-The playmats and tabletops here are original. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Deck importing uses the [MTG Deck/Draft/Cube Importer](https://steamcommunity.com/sharedfiles/filedetails/?id=2265064081) by rikrassen. It is not part of this repository; ask its author before publishing a table that includes it.
+The playmats, tabletops and card back here are original. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
 
 Magic: The Gathering belongs to Wizards of the Coast. This is an unofficial fan project.
