@@ -1,0 +1,144 @@
+-- Seats, turn order, life and commander rules. Pure data, no TTS calls.
+local Layout = require("mtg.layout")
+local State = {}
+
+State.COLORS = {"Red", "Blue", "White", "Green", "Orange", "Purple", "Yellow", "Pink"}
+State.usesRound = Layout.usesRound
+
+local LIFE_LIMIT = 99999
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+local function newSeat(life)
+  return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "",
+    last = 0, total = 0, turns = 0}
+end
+
+local function fill(target, defaults)
+  for k, v in pairs(defaults) do
+    if target[k] == nil then target[k] = copy(v)
+    elseif type(v) == "table" and type(target[k]) == "table" then fill(target[k], v) end
+  end
+  return target
+end
+
+local function indexOf(list, value)
+  for i, v in ipairs(list) do if v == value then return i end end
+end
+
+function State.new()
+  return {
+    shape = "rect", startLife = 40, turn = nil,
+    seats = {}, order = {}, slots = {},
+    clocks = {game = 0, turn = 0, running = false},
+    alarm = {on = false, min = 10, fired = false},
+  }
+end
+
+local function freeColour(s)
+  for _, c in ipairs(State.COLORS) do if not s.seats[c] then return c end end
+end
+
+local function freeSlot(s)
+  local used = {}
+  for _, slot in pairs(s.slots) do used[slot] = true end
+  for slot = 0, 7 do if not used[slot] then return slot end end
+end
+
+-- Rect keeps every seat where it is, so its slots lead. Round's order leads.
+local function syncOrder(s)
+  if s.shape == "rect" then s.order = Layout.rectOrder(s.slots)
+  else s.slots = Layout.rectSlots(s.order) end
+end
+
+function State.addSeat(s, colour)
+  colour = colour or freeColour(s)
+  if not colour or s.seats[colour] or not indexOf(State.COLORS, colour) then return nil end
+  s.seats[colour] = newSeat(s.startLife)
+  s.slots[colour] = freeSlot(s)
+  s.order[#s.order + 1] = colour
+  syncOrder(s)
+  return colour
+end
+
+function State.removeSeat(s, colour)
+  local at = indexOf(s.order, colour)
+  if not at then return end
+  if s.turn == colour then
+    s.turn = s.order[at % #s.order + 1]
+    if s.turn == colour then s.turn = nil end
+  end
+  table.remove(s.order, at)
+  s.seats[colour], s.slots[colour] = nil, nil
+  for _, seat in pairs(s.seats) do seat.dmg[colour] = nil end
+  syncOrder(s)
+end
+
+function State.setShape(s, shape)
+  if shape ~= "rect" and shape ~= "round" then return end
+  s.shape = shape
+  if shape == "rect" then s.slots = Layout.rectSlots(s.order) end
+  syncOrder(s)
+end
+
+function State.nextTurn(s, occupied)
+  local at = s.turn and indexOf(s.order, s.turn) or 0
+  for i = 1, #s.order do
+    local c = s.order[(at + i - 1) % #s.order + 1]
+    if occupied[c] then return c end
+  end
+end
+
+function State.setLife(s, colour, value)
+  local seat, n = s.seats[colour], tonumber(value)
+  if not seat or not n or n ~= n then return end
+  seat.life = math.floor(math.max(-LIFE_LIMIT, math.min(LIFE_LIMIT, n)))
+end
+
+function State.addTax(s, colour, i, steps)
+  local seat = s.seats[colour]
+  if seat then seat.tax[i] = math.max(0, seat.tax[i] + 2 * steps) end
+end
+
+function State.addDamage(s, victim, source, i, delta)
+  local seat = s.seats[victim]
+  if not seat or not s.seats[source] then return end
+  local dmg = seat.dmg[source] or {0, 0}
+  seat.dmg[source] = dmg
+  local after = math.max(0, dmg[i] + delta)
+  State.setLife(s, victim, seat.life - (after - dmg[i]))
+  dmg[i] = after
+end
+
+function State.setPartner(s, colour, on)
+  if s.seats[colour] then s.seats[colour].partner = on and true or false end
+end
+
+function State.canEdit(actor, isHost, target)
+  return isHost or actor == target
+end
+
+function State.newGame(s)
+  for _, seat in pairs(s.seats) do
+    local mat = seat.mat
+    for k, v in pairs(newSeat(s.startLife)) do seat[k] = v end
+    seat.mat = mat
+  end
+  s.turn, s.alarm.fired = nil, false
+  s.clocks = {game = 0, turn = 0, running = false}
+end
+
+function State.save(s) return copy(s) end
+
+function State.load(saved)
+  local s = fill(copy(saved or {}), State.new())
+  for _, seat in pairs(s.seats) do fill(seat, newSeat(s.startLife)) end
+  return s
+end
+
+return State

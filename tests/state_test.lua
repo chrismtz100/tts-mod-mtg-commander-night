@@ -1,0 +1,201 @@
+local State = require("mtg.state")
+local Layout = require("mtg.layout")
+local COLORS = {"Red","Blue","White","Green","Orange","Purple","Yellow","Pink"}
+
+local function seated(n, shape)
+  local s = State.new()
+  for i = 1, n do State.addSeat(s) end
+  if shape then State.setShape(s, shape) end
+  return s
+end
+local function from(order, start) -- the same circle, read from `start`
+  local at, out = nil, {}
+  for i, c in ipairs(order) do if c == start then at = i end end
+  for i = 0, #order - 1 do out[#out + 1] = order[(at - 1 + i) % #order + 1] end
+  return out
+end
+local function all(s) local o = {} for c in pairs(s.seats) do o[c] = true end return o end
+
+test("new seats use the colour list", function()
+  local s = State.new()
+  eq(State.addSeat(s), "Red"); eq(State.addSeat(s), "Blue")
+  eq(State.addSeat(s, "Pink"), "Pink"); eq(State.addSeat(s), "White")
+  eq(s.seats.Red.life, 40)
+end)
+
+test("a taken or unknown colour is refused", function()
+  local s = seated(2)
+  local before = State.save(s)
+  eq(State.addSeat(s, "Red"), nil); eq(State.addSeat(s, "Black"), nil)
+  eq(s, before)
+end)
+
+test("rect joiner takes the lowest free slot", function()
+  local s = seated(4)
+  State.removeSeat(s, "Blue")
+  local c = State.addSeat(s)
+  eq(s.slots[c], 1)
+end)
+
+test("rect removal leaves a gap", function()
+  local s = seated(4)
+  State.removeSeat(s, "Blue")
+  eq(s.slots, {Red = 0, White = 2, Green = 3})
+  eq(s.order, Layout.rectOrder(s.slots))
+end)
+
+test("round joiner goes last", function()
+  local s = seated(4, "round")
+  local c = State.addSeat(s)
+  eq(s.order[#s.order], c); eq(#s.order, 5)
+end)
+
+test("ninth seat is refused", function()
+  for _, shape in ipairs({"rect", "round"}) do
+    local s = seated(8, shape)
+    local before = State.save(s)
+    eq(State.addSeat(s), nil); eq(s, before)
+  end
+end)
+
+test("shape switch keeps the turn order", function()
+  for n = 3, 8 do
+    local s = seated(n)
+    local order = from(s.order, "Red")
+    State.setShape(s, "round"); eq(from(s.order, "Red"), order)
+    State.setShape(s, "rect"); eq(from(s.order, "Red"), order)
+    eq(s.order, Layout.rectOrder(s.slots))
+  end
+end)
+
+test("slots stay valid in round", function()
+  local s = seated(5, "round")
+  State.removeSeat(s, s.order[2]); State.addSeat(s)
+  eq(Layout.rectOrder(s.slots), s.order)
+end)
+
+test("an unknown shape is ignored", function()
+  local s = seated(3); State.setShape(s, "star"); eq(s.shape, "rect")
+end)
+
+test("round needs three seats", function()
+  eq(State.usesRound(seated(2, "round")), false); eq(State.usesRound(seated(3, "round")), true)
+end)
+
+test("removing a seat clears damage from it", function()
+  local s = seated(3)
+  State.addDamage(s, "Red", "Blue", 1, 5)
+  State.removeSeat(s, "Blue")
+  eq(s.seats.Red.dmg.Blue, nil); eq(s.seats.Blue, nil); eq(#s.order, 2)
+end)
+
+test("removing the current player passes the turn", function()
+  local s = seated(4)
+  s.turn = s.order[2]
+  local nextUp = s.order[3]
+  State.removeSeat(s, s.order[2]); eq(s.turn, nextUp)
+  s = seated(1); s.turn = "Red"; State.removeSeat(s, "Red"); eq(s.turn, nil)
+end)
+
+test("next turn skips empty seats", function()
+  local s = seated(4, "round")
+  local a, b, c, d = s.order[1], s.order[2], s.order[3], s.order[4]
+  s.turn = a
+  eq(State.nextTurn(s, {[a] = true, [c] = true, [d] = true}), c)
+  s.turn = d
+  eq(State.nextTurn(s, {[c] = true, [d] = true}), c)
+end)
+
+test("next turn works when the current seat is empty", function()
+  local s = seated(3, "round")
+  s.turn = s.order[2]
+  eq(State.nextTurn(s, {[s.order[1]] = true, [s.order[3]] = true}), s.order[3])
+end)
+
+test("next turn with one person returns them", function()
+  local s = seated(3)
+  s.turn = "Red"
+  eq(State.nextTurn(s, {Red = true}), "Red"); eq(State.nextTurn(s, {}), nil)
+end)
+
+test("first turn goes to the first person seated", function()
+  local s = seated(3)
+  eq(State.nextTurn(s, all(s)), s.order[1])
+end)
+
+test("life takes whole numbers only", function()
+  local s = seated(1)
+  State.setLife(s, "Red", "33"); eq(s.seats.Red.life, 33)
+  State.setLife(s, "Red", "abc"); eq(s.seats.Red.life, 33)
+  State.setLife(s, "Red", -3); eq(s.seats.Red.life, -3)
+  State.setLife(s, "Red", 1e300); eq(s.seats.Red.life, 99999)
+end)
+
+test("damage lowers life", function()
+  local s = seated(2)
+  State.addDamage(s, "Red", "Blue", 1, 14)
+  eq(s.seats.Red.dmg.Blue[1], 14); eq(s.seats.Red.life, 26)
+  State.addDamage(s, "Red", "Blue", 1, -4)
+  eq(s.seats.Red.dmg.Blue[1], 10); eq(s.seats.Red.life, 30)
+end)
+
+test("damage stops at zero", function()
+  local s = seated(2)
+  State.addDamage(s, "Red", "Blue", 1, 2); State.addDamage(s, "Red", "Blue", 1, -5)
+  eq(s.seats.Red.dmg.Blue[1], 0); eq(s.seats.Red.life, 40)
+end)
+
+test("commanders are separate", function()
+  local s = seated(2)
+  State.addDamage(s, "Red", "Blue", 1, 14); State.addDamage(s, "Red", "Blue", 2, 14)
+  eq(s.seats.Red.dmg.Blue, {14, 14})
+end)
+
+test("tax moves by 2, never below 0", function()
+  local s = seated(1)
+  State.addTax(s, "Red", 1, 1); State.addTax(s, "Red", 1, 1); eq(s.seats.Red.tax, {4, 0})
+  State.addTax(s, "Red", 1, -1); eq(s.seats.Red.tax, {2, 0})
+  State.addTax(s, "Red", 1, -5); eq(s.seats.Red.tax, {0, 0})
+end)
+
+test("removing a partner hides but keeps its numbers", function()
+  local s = seated(2)
+  State.setPartner(s, "Red", true); State.addTax(s, "Red", 2, 2); State.addDamage(s, "Blue", "Red", 2, 7)
+  State.setPartner(s, "Red", false); eq(s.seats.Red.partner, false)
+  State.setPartner(s, "Red", true)
+  eq(s.seats.Red.tax[2], 4); eq(s.seats.Blue.dmg.Red[2], 7)
+end)
+
+test("only you or the host can edit", function()
+  eq(State.canEdit("Red", false, "Red"), true); eq(State.canEdit("Red", false, "Blue"), false)
+  eq(State.canEdit("Blue", true, "Red"), true); eq(State.canEdit("Grey", false, "Red"), false)
+end)
+
+test("new game resets numbers, keeps seats, shape and mats", function()
+  local s = seated(4, "round")
+  local order = State.save(s).order
+  local r = s.seats.Red
+  r.mat, r.partner, r.cmdr, r.last, r.total, r.turns = "http://x/a.png", true, {"A", "B"}, 5, 50, 4
+  State.addTax(s, "Red", 1, 1); State.addDamage(s, "Red", "Blue", 1, 3)
+  s.turn, s.startLife, s.clocks = "Red", 20, {game = 99, turn = 9, running = true}
+  s.alarm = {on = true, min = 7, fired = true}
+  State.newGame(s)
+  r = s.seats.Red
+  eq({r.life, r.partner, r.cmdr, r.tax, r.dmg, r.last, r.total, r.turns}, {20, false, {"", ""}, {0, 0}, {}, 0, 0, 0})
+  eq(r.mat, "http://x/a.png"); eq(s.order, order); eq(s.shape, "round"); eq(s.turn, nil)
+  eq(s.clocks, {game = 0, turn = 0, running = false}); eq(s.alarm, {on = true, min = 7, fired = false})
+end)
+
+test("load fills missing fields", function()
+  local want = State.new(); want.shape = "round"
+  eq(State.load({shape = "round"}), want); eq(State.load(nil), State.new())
+  local s = State.load({seats = {Red = {life = 12}}, order = {"Red"}, slots = {Red = 0}})
+  eq(s.seats.Red.life, 12); eq(s.seats.Red.tax, {0, 0})
+end)
+
+test("save and load give the same table back, unshared", function()
+  local s = seated(5, "round"); State.addDamage(s, "Red", "Blue", 2, 3); s.turn = "Red"
+  local copy = State.load(State.save(s))
+  eq(copy, s)
+  copy.seats.Red.life = 1; eq(s.seats.Red.life, 37)
+end)
