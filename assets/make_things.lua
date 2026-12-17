@@ -3,6 +3,8 @@
 -- slab     a flat square, 1 x 1, for playmats and board backs; its top is at y = 0
 -- marker   a small counter to put on a card
 -- cannon   points at +z, standing on y = 0
+-- tray     where the cannon's dice land: 5.6 wide, 6.6 deep, standing on y = 0
+-- traybed  what the dice bump into: the same with high walls, so that none jump out
 -- chest    3 wide, 2 deep, its front facing -z, standing on y = 0
 local Meshes = dofile("assets/make_meshes.lua")
 local Things = {}
@@ -187,6 +189,17 @@ function Things.chest()
   return m
 end
 
+-- high: how high the walls are, and the one the cannon fires over.
+local function tray(side, near, out)
+  local m, X, Z, T = Things.new(), 2.8, 3.3, 0.22
+  m:box(-X, 0, -Z, X, 0.06, Z, DARK)
+  m:box(-X - out, 0, -Z, -X + T, side, Z, WOOD); m:box(X - T, 0, -Z, X + out, side, Z, WOOD)
+  m:box(-X, 0, Z - T, X, side, Z + out, WOOD); m:box(-X, 0, -Z, X, near, -Z + T, WOOD)
+  return m
+end
+function Things.tray() return tray(0.9, 0.9, 0) end
+function Things.traybed() return tray(6, 1.6, 0.15) end
+
 -- A tabletop shape whose top is above the drawn one.
 function Things.bed(n)
   return (Meshes.obj(n):gsub("o top", "o bed"):gsub("(v %S+) 0%.000000 ", "%1 " .. string.format("%.6f ", Things.BED_RISE)))
@@ -195,7 +208,7 @@ end
 function Things.files()
   local out = {}
   for n = 3, 8 do out["bed" .. n] = Things.bed(n) end
-  for _, name in ipairs({"slab", "marker", "cannon", "chest"}) do out[name] = Things[name]():obj(name) end
+  for _, name in ipairs({"slab", "marker", "cannon", "chest", "tray", "traybed"}) do out[name] = Things[name]():obj(name) end
   return out
 end
 

@@ -1,4 +1,4 @@
--- Shoots dice from a seat's cannon into the middle and reads them when they stop.
+-- Shoots dice from a seat's cannon into its tray and reads them when they stop.
 local Board = require("mtg.board")
 local Dice = require("mtg.dice")
 local Cannon = {}

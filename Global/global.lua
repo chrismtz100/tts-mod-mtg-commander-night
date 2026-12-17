@@ -4,6 +4,7 @@ local Clocks = require("mtg.clocks")
 local Board = require("mtg.board")
 local Mover = require("mtg.mover")
 local Tools = require("mtg.tools")
+local Upgrade = require("mtg/upgrade") -- with a slash: TTS names new files that way in saves with the older script format
 local Kit = require("mtg.panels.kit")
 local SeatPanel = require("mtg.panels.seat")
 local Console = require("mtg.panels.console")
@@ -487,8 +488,8 @@ local function counterForCard(a, name, hex)
     end
     return true
   end
-  for k = 0, 35 do
-    x, z = Layout.toWorld(pose, -13.6 + 1.9 * math.floor(k / 6), 3.6 - 1.4 * (k % 6))
+  for k = 0, 53 do
+    x, z = Layout.toWorld(pose, -16.6 + 1.9 * math.floor(k / 9), 5.4 - 1.4 * (k % 9))
     if free() then break end
   end
   spawnObjectData({data = Marker.data(name, hex, {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw})})
@@ -668,7 +669,10 @@ end
 
 function onObjectSpawn(object)
   if object.type ~= "Card" and object.type ~= "Deck" then return end
-  Wait.frames(function() if not object.isDestroyed() then Tools.liftImported(s, object) end end, 2)
+  Wait.frames(function() 
+    if object.isDestroyed() then return end
+    Tools.fitCard(object); Tools.liftImported(s, object)
+  end, 2)
 end
 
 function onObjectSearchStart(object, colour) Mover.setSearching(colour, true) end
@@ -685,15 +689,20 @@ function onLoad(saved)
   if not tostring(Tables.getTable()):find("None") then Tables.setTable("None") end
   local ok, old = pcall(function() return saved and saved ~= "" and JSON.decode(saved) end)
   if not ok or type(old) ~= "table" then old = nil end
-  local stamp, narrow = old and old.stamp, old and not old.board -- narrow: from before the side boards
+  local stamp, board = old and old.stamp, old and (old.board or 1)
   local rewound = State.isRewind(stamp, Time.time, os.time())
   if old then s = State.load(old); s.stamp = nil end
+  local before -- the table as it lies there, if the save is from when the boards were smaller
+  if board and board < State.new().board and #s.order > 0 then
+    before = Layout.before(s, board)
+    State.reslot(s)
+  end
   if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
   Mover.recover()
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
-    if narrow then
-      Mover.carry(Layout.before(s))
-      Tools.moveOldCommanders(s, not stamp)
+    for _, o in ipairs(getObjects()) do Tools.fitCard(o) end
+    if before then
+      Mover.carry(before, Upgrade.new(board, not stamp, function(colour) return s.seats[colour].partner end))
     else
       Board.sync(s, true)
     end

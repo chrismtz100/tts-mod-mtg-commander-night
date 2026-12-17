@@ -1,6 +1,8 @@
 -- Turns cards into the data TTS spawns objects from. Pure data, no TTS calls.
 local Cards = {}
 
+Cards.SCALE = 1.05 -- TTS's own size is 1
+
 Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/cardback.jpg"
 
 function Cards.shuffle(list)
@@ -12,8 +14,9 @@ function Cards.shuffle(list)
 end
 
 -- at = {x, y, z, yaw, down}; down means face down.
-local function transform(at)
-  return {posX = at.x, posY = at.y, posZ = at.z, rotX = 0, rotY = at.yaw, rotZ = at.down and 180 or 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+local function transform(at, size)
+  size = size or Cards.SCALE
+  return {posX = at.x, posY = at.y, posZ = at.z, rotX = 0, rotY = at.yaw, rotZ = at.down and 180 or 0, scaleX = size, scaleY = 1, scaleZ = size}
 end
 
 -- Every picture needs a number of its own within the pile.
@@ -51,7 +54,7 @@ function Cards.bag(cards, back, at, name)
     contents[i].Memo = card.id
   end
   return {Name = "Bag", Nickname = name, Description = "Drag a token out, or right-click and Search to pick one. It never runs out.",
-    Tags = {"refill"}, Transform = transform(at), ColorDiffuse = {r = 0.62, g = 0.45, b = 0.3},
+    Tags = {"refill"}, Transform = transform(at, 1), ColorDiffuse = {r = 0.62, g = 0.45, b = 0.3},
     Bag = {Order = 1}, ContainedObjects = contents} -- first in, first out: dragging goes through them in turn
 end
 

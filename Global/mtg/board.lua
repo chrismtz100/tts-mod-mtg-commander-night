@@ -66,13 +66,15 @@ local function syncTop(top, layout)
   place(o, position)
 end
 
--- A model from this project's own files. bag: what is in it, if it is a bag.
-local function model(tag, memo, mesh, picture, pose, y, scale, colour, bag)
+-- A model from this project's own files. bag: what is in it, if it is a bag. solid: the mesh that
+-- things bump into, if it isn't simply the outline of the model.
+local function model(tag, memo, mesh, picture, pose, y, scale, colour, bag, solid)
   local url = Board.BASE .. "mesh/" .. mesh .. ".obj"
   return spawnObjectData({data = {Name = bag and "Custom_Model_Bag" or "Custom_Model", Transform = transform({pose.x, y, pose.z}, pose.yaw, scale),
     ColorDiffuse = colour, Locked = true, Grid = false, Snap = false, Tags = {tag}, Memo = memo, ContainedObjects = bag,
     Bag = bag and {Order = 1} or nil, -- first in, first out
-    CustomMesh = {MeshURL = url, DiffuseURL = picture, NormalURL = "", ColliderURL = url, Convex = true,
+    CustomMesh = {MeshURL = url, DiffuseURL = picture, NormalURL = "",
+      ColliderURL = solid and Board.BASE .. "mesh/" .. solid .. ".obj" or url, Convex = not solid,
       MaterialIndex = 3, TypeIndex = bag and 6 or 0, CastShadows = true}}})
 end
 
@@ -83,8 +85,12 @@ local function syncModel(tag, memo, pose, y, make)
 end
 
 local function slab(tag, memo, pose, y, w, d, colour, picture)
-  return syncModel(tag, memo, pose, y, function() return model(tag, memo, "slab", picture or "", pose, y, {w, d}, colour) end)
+  local o = syncModel(tag, memo, pose, y, function() return model(tag, memo, "slab", picture or "", pose, y, {w, d}, colour) end)
+  o.setScale({w, 1, d}) -- it may be from an older save
+  return o
 end
+
+local MAT_Z = (Layout.D - Layout.MAT_D) / 2 -- the playmat's middle on the board
 
 -- The playmat. TTS can't change a model's picture, so another picture means another model.
 function Board.syncMat(colour, url)
@@ -94,8 +100,8 @@ function Board.syncMat(colour, url)
   if o then return end
   local p = base.getPosition()
   local pose = {x = p.x, z = p.z, yaw = base.getRotation().y}
-  pose.x, pose.z = Layout.toWorld(pose, 0, 4)
-  slab("mtg-mat", colour, pose, MAT_Y, Layout.W, 16, WHITE, url)
+  pose.x, pose.z = Layout.toWorld(pose, 0, MAT_Z)
+  slab("mtg-mat", colour, pose, MAT_Y, Layout.W, Layout.MAT_D, WHITE, url)
 end
 
 local rings = {} -- highlight object -> the colour it shows, or false
@@ -130,13 +136,18 @@ local function syncSeat(s, colour, pose)
   slab("mtg-base", colour, pose, BASE_Y, 2 * Layout.HALF, Layout.D, BASE_COLOUR)
   local mat = tagged("mtg-mat", colour)
   if mat then
-    local x, z = Layout.toWorld(pose, 0, 4)
+    local x, z = Layout.toWorld(pose, 0, MAT_Z)
+    mat.setScale({Layout.W, 1, Layout.MAT_D})
     place(mat, {x, MAT_Y, z}, pose.yaw)
   end
   Board.syncPanel("mtg-seat", colour, pose)
-  Board.syncPanel("mtg-face", colour, side(-13.66, -5.3)) -- over the disc on the seat panel
+  Board.syncPanel("mtg-face", colour, side(Layout.FACE.x, Layout.FACE.z)) -- over the disc on the seat panel
   Board.syncPanel("mtg-left", colour, side(-Layout.SIDE_X))
   Board.syncPanel("mtg-right", colour, side(Layout.SIDE_X))
+  local tray = side(Layout.TRAY.x, Layout.TRAY.z)
+  syncModel("mtg-tray", colour, tray, Board.SURFACE_Y, function()
+    return model("mtg-tray", colour, "tray", Board.BASE .. "mesh/palette.png", tray, Board.SURFACE_Y, nil, WHITE, nil, "traybed")
+  end)
   local cannon = Layout.cannon(s, colour)
   syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
     return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
@@ -176,7 +187,7 @@ end
 
 function Board.handPose(pose)
   local x, z = Layout.toWorld(pose, 0, -HAND_BACK)
-  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {24, 9, 5}}
+  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {27, 9, 5}}
 end
 
 function Board.hand(colour)
@@ -212,13 +223,13 @@ function Board.sync(s, loading)
   Board.syncHands(s)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "face", "left", "right", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"seat", "face", "left", "right", "ring", "base", "mat", "cannon", "tray"}) do removeExtra("mtg-" .. tag, s.seats) end
   syncChest(layout.chest)
   Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
   for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import", "counters"}) do
-    Board.syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and name ~= "console" and name ~= "scores")
+    Board.syncPanel("mtg-" .. name, name, {x = layout.console.x, z = layout.console.z, yaw = 0}, loading and name ~= "console" and name ~= "scores")
   end
 end
 

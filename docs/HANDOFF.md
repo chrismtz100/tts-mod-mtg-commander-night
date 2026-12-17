@@ -12,6 +12,8 @@ On the same day the table got its own deck importer, for Archidekt links, and st
 
 The night after, the boards got side boards with counters, a dice cannon and a token bag, and the owner's list of 13 changes was built. See its [design](superpowers/specs/2026-12-17-side-boards-design.md), [plan](superpowers/plans/2026-12-17-side-boards.md) and [notes for the owner](NOTES-2026-12-17.md).
 
+On 2026-12-17 the boards were made larger: the console left the middle, the rows below the mat were halved, cards grew by 5% and dice now land in a tray on each side board. See the [design](superpowers/specs/2026-12-17-bigger-boards-design.md).
+
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
 - [README](../README.md): what the table does and how to run the tests.
@@ -85,6 +87,7 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 |---|---|
 | `Global/global.lua` | Events, button actions, clock tick, choosing seats, save and load |
 | `Global/mtg/layout.lua`, `state.lua`, `clocks.lua` | Rules and geometry, no TTS calls |
+| `Global/mtg/upgrade.lua` | Where things on the smaller boards of older saves go |
 | `Global/mtg/board.lua` | Tabletop, hand zones, panel objects |
 | `Global/mtg/mover.lua` | Moves every card when the table changes |
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |

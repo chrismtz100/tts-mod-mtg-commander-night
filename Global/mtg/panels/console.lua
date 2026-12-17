@@ -1,4 +1,4 @@
--- The console in the middle of the table: game clock, current turn, and the host's buttons.
+-- The console on the left of the table (in the middle of a round one): clock, turn, and the host's buttons.
 local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
 local Board = require("mtg.board")

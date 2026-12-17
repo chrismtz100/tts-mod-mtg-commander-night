@@ -2,7 +2,7 @@
 local State = require("mtg.state")
 local Mats = {}
 
-local BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/mats/"
+local BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/playmats/"
 Mats.GALLERY = {}
 for i, name in ipairs({"Ember", "Tide", "Dune", "Grove", "Dusk", "Slate", "Moss", "Frost"}) do
   Mats.GALLERY[i] = {name = name, url = BASE .. name:lower() .. ".png"}

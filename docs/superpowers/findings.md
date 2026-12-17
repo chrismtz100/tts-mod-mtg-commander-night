@@ -181,3 +181,24 @@ Checked on one computer, alone, with no script errors:
 | Speed | About 140 frames per second with two seats |
 
 Not checked: the Steam lookup in TTS itself (the owner must allow the website; the page was read outside TTS, and a sample picture was shown), another person's screen, and pressing these buttons as someone who isn't the host.
+
+## Fifth round: bigger boards (2026-12-17)
+
+How TTS behaves:
+
+- **Loose things further than about 155 inches from the middle of the world are pulled back.** Dice at 155 stayed put; at 165 and beyond they moved 8 to 26 inches inwards. The tables stay within 140.
+- The camera can be at most 140 inches away.
+- The shipped save uses TTS's older script format. There, a script file that is new in the Project Folder is known by its path with a slash: `require("mtg/upgrade")` works, `require("mtg.upgrade")` doesn't. The error is only shown in the system chat, not in the logs.
+- A deck's scale carries over to cards that are drawn or dealt from it.
+
+Checked on one computer, alone:
+
+| Check | Result |
+|---|---|
+| A save with the smaller boards | Cards on the grave and commander spots land on today's; a tapped card stays tapped; a card between the rows moves beside the chest |
+| Rectangle with 2 to 8 seats, Round with 8, and back | Every card kept its place on its board; a loose card travelled with the clock |
+| Six dice in one shot: d20, d6, d4, d10 and coins from one seat, then d8 and d20 from three seats on Round | All 48 stayed in their trays |
+| Drawing three cards, then changing shape | In hand, and still there afterwards |
+| Seven opponents, one with two commanders | The damage row fits and can be read |
+
+Not checked: another person's screen.

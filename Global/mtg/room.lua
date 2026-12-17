@@ -2,10 +2,10 @@
 local SeatPanel = require("mtg.panels.seat")
 local Room = {}
 
-local HX, HZ, GAP = 1.15, 1.6, 0.35 -- half a card, and the space left around it
+local HX, HZ, GAP = 1.2, 1.67, 0.35 -- half a card, and the space left around it
 Room.HX, Room.HZ = HX, HZ
-Room.TOKENS = {lx = 18.5, lz = -8} -- the marked place on the right side board
-local STEP, LEFT, RIGHT, BOTTOM, TOP = 0.5, -10, 10, -2, 9 -- between the columns of marked spots, below the Import button
+Room.TOKENS = {lx = 21.5, lz = -11} -- the marked place on the right side board
+local STEP, LEFT, RIGHT, BOTTOM, TOP = 0.5, -13, 12.5, -8, 11 -- between the columns of marked spots, below the Import button
 
 local function clear(things, lx, lz)
   for _, t in ipairs(things) do

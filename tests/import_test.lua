@@ -148,7 +148,7 @@ local ALL = {deck = true, commanders = 2, zone = true, tokens = true}
 local function clear(p, t) return math.abs(p.lx - t.lx) >= 1.1 + t.hx or math.abs(p.lz - t.lz) >= 1.55 + t.hz end
 local function check(plan, things)
   local piles = {plan.deck}
-  if plan.tokens and plan.tokens.lx < 15 then piles[2] = plan.tokens end -- not in the bag's own place
+  if plan.tokens and plan.tokens.lx < 18 then piles[2] = plan.tokens end -- not in the bag's own place
   local before = #piles
   for _, c in ipairs(plan.commanders) do piles[#piles + 1] = c end
   for i, p in ipairs(piles) do
@@ -157,7 +157,7 @@ local function check(plan, things)
       local zone = plan.zone and i > before and j > before
       if i ~= j and not zone and not clear(p, {lx = q.lx, lz = q.lz, hx = 1.1, hz = 1.55}) then error("piles touch") end
     end
-    if math.abs(p.lx) > 13.5 or p.lz > 10 or p.lz - 1.55 < -4 then error("off the mat") end
+    if math.abs(p.lx) > 16.5 or p.lz > 12 or p.lz - 1.67 < -10 then error("off the mat") end
   end
 end
 
@@ -165,14 +165,14 @@ test("on an empty board everything gets its own spot", function()
   local p = Room.plan({}, ALL)
   eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
   eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})
-  eq(p.tokens, {lx = 18.5, lz = -8}) -- on the side board
+  eq(p.tokens, {lx = 21.5, lz = -11}) -- on the side board
   check(p, {})
 end)
 
 test("a taken deck spot sends the new deck to clear mat, clear of tapped cards and dice", function()
-  local things = {{lx = SPOTS.deck.lx, lz = SPOTS.deck.lz, hx = 1.1, hz = 1.55}, {lx = 9.5, lz = 8, hx = 1.55, hz = 1.1}, {lx = 4, lz = 5, hx = 0.4, hz = 0.4}}
+  local things = {{lx = SPOTS.deck.lx, lz = SPOTS.deck.lz, hx = 1.1, hz = 1.55}, {lx = 12.5, lz = 10, hx = 1.55, hz = 1.1}, {lx = 4, lz = 5, hx = 0.4, hz = 0.4}}
   local p = Room.plan(things, ALL)
-  eq(p.deck.lx < 11, true); check(p, things)
+  eq(p.deck.lx < 14, true); check(p, things)
 end)
 
 test("a taken command spot sends the commanders beside the deck", function()
@@ -185,9 +185,9 @@ test("a taken command spot sends the commanders beside the deck", function()
 end)
 
 test("a second bag of tokens goes on the mat", function()
-  local things = {{lx = 18.5, lz = -8, hx = 1.3, hz = 1.3}}
+  local things = {{lx = 21.5, lz = -11, hx = 1.3, hz = 1.3}}
   local p = Room.plan(things, ALL)
-  eq(p.tokens.lx < 11, true); check(p, things)
+  eq(p.tokens.lx < 14, true); check(p, things)
 end)
 
 test("a token bag holds each token once, and knows which is which", function()
@@ -198,6 +198,6 @@ end)
 
 test("a full mat has no room", function()
   local things = {}
-  for x = -14, 14, 2 do for z = -4, 11, 2 do things[#things + 1] = {lx = x, lz = z, hx = 1.1, hz = 1.55} end end
+  for x = -17, 17, 2 do for z = -10, 13, 2 do things[#things + 1] = {lx = x, lz = z, hx = 1.1, hz = 1.55} end end
   eq(Room.plan(things, ALL), nil)
 end)

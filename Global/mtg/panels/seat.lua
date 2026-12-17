@@ -4,6 +4,7 @@ local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
 local Mats = require("mtg.mats")
 local Board = require("mtg.board")
+local Layout = require("mtg.layout")
 local State = require("mtg.state")
 local SeatPanel = {}
 
@@ -12,15 +13,15 @@ SeatPanel.HEX = {Red = "#da1918", Blue = "#1f87ff", White = "#ffffff", Green = "
 SeatPanel.PLAIN, SeatPanel.LETHAL = "#ffffff", "#ff6a5c"
 local HEX, DIM = SeatPanel.HEX, "#b9ab98"
 
-local WIDTH, HEIGHT, MAT = 1500, 1200, 800
-local FACE = 94
-local SPOT_W, SPOT_H = 135, 185
+local WIDTH, HEIGHT, MAT = 50 * Layout.W, 50 * Layout.D, 50 * Layout.MAT_D
+local FACE = Layout.FACE.size
+local SPOT_W, SPOT_H = 142, 194
 
 -- Where cards go, in pixels from the top left of the seat. The partner's card lies behind the
 -- commander's, with its top edge showing.
 local BOXES = {
   cmdr2 = {12, 10}, cmdr1 = {12, 55},
-  deck = {1330, 25, "Deck"}, grave = {1330, 275, "Grave"}, exile = {1330, 525, "Exile"},
+  deck = {1623, 25, "Deck"}, grave = {1623, 290, "Grave"}, exile = {1623, 555, "Exile"},
 }
 SeatPanel.SPOTS = {} -- the same centres in seat inches
 for name, b in pairs(BOXES) do
@@ -72,8 +73,8 @@ local function drawTax(d, seat, i, y)
   local x = BOXES.cmdr1[1]
   Kit.box(d, "taxbox." .. i, x, y, SPOT_W, TAX_H, "#1a1512d0", {radius = 6})
   Kit.button(d, "tax." .. i .. ".-1", x, y, 34, TAX_H, "−", 26, {radius = 6}, "Lower tax by 2")
-  Kit.text(d, "taxn." .. i, x + 34, y, 67, TAX_H, "Tax " .. seat.tax[i], 20, {textAlign = "center"})
-  Kit.button(d, "tax." .. i .. ".1", x + 101, y, 34, TAX_H, "+", 26, {radius = 6}, "Raise tax by 2")
+  Kit.text(d, "taxn." .. i, x + 34, y, SPOT_W - 68, TAX_H, "Tax " .. seat.tax[i], 20, {textAlign = "center"})
+  Kit.button(d, "tax." .. i .. ".1", x + SPOT_W - 34, y, 34, TAX_H, "+", 26, {radius = 6}, "Raise tax by 2")
 end
 
 -- In the corner: the partner's card, the commander's card on it, then the tax and the button that
@@ -100,26 +101,26 @@ local function drawDamage(d, s, colour, ctx)
   local seat, others, at = s.seats[colour], {}, 0
   for i, c in ipairs(s.order) do if c == colour then at = i end end
   for i = 1, #s.order - 1 do others[i] = s.order[(at + i - 1) % #s.order + 1] end
-  local y = 1072
-  Kit.text(d, "dmglabel", 20, y, 190, 112, "Commander\ndamage", 32, {color = DIM})
-  d.nodes.dmglabel.style.top, d.nodes.dmglabel.style.height = y + 14, 90
-  local w = math.min(330, (1480 - 215 + 10) / math.max(1, #others) - 10)
+  local y = MAT + 101
+  Kit.text(d, "dmglabel", 20, y, 160, 92, "Commander\ndamage", 26, {color = DIM})
+  d.nodes.dmglabel.style.top, d.nodes.dmglabel.style.height = y + 11, 74
+  local w = math.min(300, (WIDTH - 20 - 180 + 10) / math.max(1, #others) - 10)
   for i, c in ipairs(others) do
-    local x = 215 + (i - 1) * (w + 10)
-    Kit.box(d, "chip." .. c, x, y, w, 112, "#2f2620", {radius = 8})
-    Kit.box(d, "chipc." .. c, x, y, 12, 112, HEX[c])
-    Kit.text(d, "dmgname." .. c, x + 16, y + 1, w - 20, 34, ctx.names[c] or c, 27,
+    local x = 180 + (i - 1) * (w + 10)
+    Kit.box(d, "chip." .. c, x, y, w, 92, "#2f2620", {radius = 8})
+    Kit.box(d, "chipc." .. c, x, y, 10, 92, HEX[c])
+    Kit.text(d, "dmgname." .. c, x + 14, y + 1, w - 18, 28, ctx.names[c] or c, 22,
       {textAlign = "center", color = "#d3c7b5", overflow = "hidden", textOverflow = "ellipsis"})
     local rows = s.seats[c].partner and 2 or 1
-    local h = rows == 2 and 37 or 76
+    local h = rows == 2 and 30 or 60
     for k = 1, rows do
-      local top, id = y + 36 + (k - 1) * 38, c .. "." .. k
+      local top, id = y + 29 + (k - 1) * 31, c .. "." .. k
       local n = (seat.dmg[c] or {0, 0})[k]
       local from = "Damage from " .. (ctx.names[c] or c) .. "'s " .. (k == 1 and "commander" or "second commander")
-      Kit.button(d, "dmg." .. id .. ".-1", x + 16, top, 48, h, "−", 36, nil, from)
-      Kit.text(d, "dmgn." .. id, x + 64, top, w - 116, h, tostring(n), rows == 2 and 32 or 50, CHIP)
+      Kit.button(d, "dmg." .. id .. ".-1", x + 14, top, 48, h, "−", 30, nil, from)
+      Kit.text(d, "dmgn." .. id, x + 64, top, w - 116, h, tostring(n), rows == 2 and 26 or 42, CHIP)
       d.nodes["dmgn." .. id].style.color = n >= 21 and SeatPanel.LETHAL or SeatPanel.PLAIN
-      Kit.button(d, "dmg." .. id .. ".1", x + w - 50, top, 48, h, "+", 36, nil, from)
+      Kit.button(d, "dmg." .. id .. ".1", x + w - 50, top, 48, h, "+", 30, nil, from)
     end
   end
 end
@@ -144,39 +145,39 @@ function SeatPanel.document(s, colour, ctx)
   Kit.button(d, "import", BOXES.deck[1] - SPOT_W - 12, BOXES.deck[2], SPOT_W, 34, "Import", 22,
     {radius = 6, background = "#1a1512d0"}, "Bring in a deck from Archidekt")
 
-  local y = MAT + 10
+  local y, h = MAT + 7, 86 -- one row: who, their time, life and the buttons
   local name, picture = ctx.names[colour] or colour, (ctx.pictures or {})[colour]
-  Kit.box(d, "dot", 20, y + 8, FACE, FACE, HEX[colour], {radius = FACE / 2}).props.visible = not picture
-  Kit.text(d, "letter", 20, y + 8, 94, 94, State.cut(name, 1), 54,
+  local fx, fy = 50 * Layout.FACE.x + (WIDTH - FACE) / 2, (HEIGHT - FACE) / 2 - 50 * Layout.FACE.z
+  Kit.box(d, "dot", fx, fy, FACE, FACE, HEX[colour], {radius = FACE / 2}).props.visible = not picture
+  Kit.text(d, "letter", fx, fy, FACE, FACE, State.cut(name, 1), 44,
     {textAlign = "center", fontStyle = "bold", textOutlineWidth = 2, textOutlineColor = "#000000c0"}).props.visible = not picture
-  Kit.text(d, "name", 132, y, 396, 110, name, 52,
-    {fontStyle = "bold", overflow = "hidden", textOverflow = "ellipsis"})
-  Kit.text(d, "timer", 540, y, 320, 110, Clocks.format(mine and s.clocks.turn or seat.last), 84,
-    {fontStyle = "bold", color = late and "#ff8b7e" or mine and "#ffffff" or "#978a7a"})
+  Kit.text(d, "name", 110, y, 330, 50, name, 36,
+    {fontStyle = "bold", overflow = "hidden", textOverflow = "ellipsis"}).props.visible = not late
   local average = Clocks.average(seat)
-  Kit.text(d, "average", 1080, y, 400, 110, "avg " .. (average and Clocks.format(average) or "–"), 50,
-    {textAlign = "right", color = "#d3c7b5"}).props.visible = not late
-  Kit.box(d, "hurry", 850, y + 5, 630, 100, ctx.flash and "#e8352c" or "#b3140f",
+  Kit.text(d, "average", 110, y + 48, 330, 36, "avg " .. (average and Clocks.format(average) or "–"), 25,
+    {color = "#d3c7b5"}).props.visible = not late
+  Kit.box(d, "hurry", 110, y + 3, 330, h - 6, ctx.flash and "#e8352c" or "#b3140f",
     {radius = 8, overflow = "hidden"}).props.visible = late
-  Kit.text(d, "hurrytext", 862, y + 5, 606, 100, "HURRY UP  HURRY UP", 58,
-    {fontStyle = "bold", overflow = "hidden"}).props.visible = late
+  Kit.text(d, "hurrytext", 114, y + 3, 322, h - 6, "HURRY UP", 54,
+    {fontStyle = "bold", textAlign = "center", overflow = "hidden"}).props.visible = late
+  Kit.text(d, "timer", 452, y, 206, h, Clocks.format(mine and s.clocks.turn or seat.last), 54,
+    {fontStyle = "bold", textAlign = "center", color = late and "#ff8b7e" or mine and "#ffffff" or "#978a7a"})
 
-  y = 937
-  Kit.button(d, "addlife.-1", 20, y, 90, 118, "−", 70, nil, "Lose 1 life")
-  local life = Kit.add(d, "life", "tts.input", 118, y, 184, 118, {value = tostring(seat.life), keepValue = false},
-    {fontSize = 80, fontStyle = "bold", textAlign = "center", background = "#2f2620", color = "#ffffff", radius = 8}, "change")
-  life.parts = {input = {style = {fontSize = 80, textAlign = "center", padding = 0, background = "#2f2620", color = "#ffffff"}}}
-  Kit.button(d, "addlife.1", 310, y, 90, 118, "+", 70, nil, "Gain 1 life")
-  local x = 418
-  for _, b in ipairs({{"draw", "Draw", 240}, {"untap", "Untap", 260}, {"board", "", 130, "Board Settings"}, {"endturn", "", 396}}) do
-    Kit.button(d, b[1], x, y, b[3], 118, b[2], 46, nil, b[4])
-    x = x + b[3] + 12
+  Kit.button(d, "addlife.-1", 670, y, 68, h, "−", 50, nil, "Lose 1 life")
+  local life = Kit.add(d, "life", "tts.input", 744, y, 138, h, {value = tostring(seat.life), keepValue = false},
+    {fontSize = 60, fontStyle = "bold", textAlign = "center", background = "#2f2620", color = "#ffffff", radius = 8}, "change")
+  life.parts = {input = {style = {fontSize = 60, textAlign = "center", padding = 0, background = "#2f2620", color = "#ffffff"}}}
+  Kit.button(d, "addlife.1", 888, y, 68, h, "+", 50, nil, "Gain 1 life")
+  local x = 976
+  for _, b in ipairs({{"draw", "Draw", 170}, {"untap", "Untap", 184}, {"board", "", 92, "Board Settings"}, {"endturn", "", 328}}) do
+    Kit.button(d, b[1], x, y, b[3], h, b[2], 36, nil, b[4])
+    x = x + b[3] + 10
   end
   local turn = d.nodes.endturn
   turn.props.label, turn.props.enabled = SeatPanel.turnLabel((ctx.places or {})[colour]), mine
   turn.style.background, turn.style.opacity = mine and "#8c1f17" or "#2f2620", 1
   d.nodes.board.props.label, d.nodes.board.props.icon, d.nodes.board.props.iconOnly = "Board Settings", "cog", true
-  d.nodes.board.parts = {icon = {style = {width = 76, height = 76, fontSize = 76, color = "#ffffff"}}}
+  d.nodes.board.parts = {icon = {style = {width = 56, height = 56, fontSize = 56, color = "#ffffff"}}}
   drawDamage(d, s, colour, ctx)
   return d
 end

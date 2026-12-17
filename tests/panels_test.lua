@@ -65,6 +65,25 @@ test("the second command spot needs a partner", function()
   if not panel(s, "Red").nodes["spot.cmdr2"] then error("no second spot") end
 end)
 
+test("everything on a board fits, and the rows below the mat don't overlap", function()
+  local s = game(8)
+  for _, c in ipairs(s.order) do State.setPartner(s, c, true) end
+  local nodes, low = panel(s, "Red").nodes, {}
+  for id, node in pairs(nodes) do
+    local b = node.style
+    if id ~= "root" then
+      if b.left < 0 or b.top < 0 or b.left + b.width > 1800 or b.top + b.height > 1400 then error(id .. " is outside the board") end
+      if b.top < 1200 and b.top + b.height > 1200 then error(id .. " is half on the mat") end
+      if b.top >= 1200 and node.component == "tts.button" then low[#low + 1] = {id = id, b = b} end
+    end
+  end
+  for i, p in ipairs(low) do for j, q in ipairs(low) do
+    if i < j and p.b.left < q.b.left + q.b.width and q.b.left < p.b.left + p.b.width and p.b.top < q.b.top + q.b.height and q.b.top < p.b.top + p.b.height then
+      error(p.id .. " overlaps " .. q.id)
+    end
+  end end
+end)
+
 test("a board's panel has nothing behind its controls, so the measuring line stays visible", function()
   local n = panel(game(2), "Red").nodes
   eq({n.root.style.background, n.mat, n.strip}, {})
@@ -156,9 +175,9 @@ end)
 test("the partner button is in the command zone and the bottom row has a gear", function()
   local n = panel(game(2), "Red").nodes
   eq(n.partner.props.label, "+ Partner"); eq(n.partner.style.left, n["spot.cmdr1"].style.left)
-  eq(n.partner.style.top + n.partner.style.height < 800, true); eq(n.playmat, nil)
+  eq(n.partner.style.top + n.partner.style.height < 1200, true); eq(n.playmat, nil)
   eq(n.board.props.icon, "cog"); eq(n.board.props.iconOnly, true)
-  eq(n.endturn.style.left + n.endturn.style.width <= 1480, true)
+  eq(n.endturn.style.left + n.endturn.style.width <= 1780, true)
 end)
 
 test("a chosen highlight doesn't change the seat's own colour", function()

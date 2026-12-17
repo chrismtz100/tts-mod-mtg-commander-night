@@ -6,16 +6,17 @@ local function seats(n, shape)
   local s = State.new()
   for i = 1, n do State.addSeat(s) end
   State.setShape(s, shape)
-  return s, Layout.compute(s).seats
+  return s, Layout.compute(s)
 end
 
 test("a card keeps its place on its seat", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
-  local new = Layout.compute(s).seats
-  for colour, pose in pairs(old) do
+  local after = Layout.compute(s)
+  local new = after.seats
+  for colour, pose in pairs(old.seats) do
     local x, z = Layout.toWorld(pose, -9, 4)
-    local plan = Mover.plan({{x = x, z = z}}, old, new)
+    local plan = Mover.plan({{x = x, z = z}}, old, after)
     if colour == s.order[1] and new[colour].x == pose.x and new[colour].z == pose.z then
       eq(#plan, 0)
     else
@@ -29,25 +30,25 @@ end)
 test("a tapped card stays tapped", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
-  local new = Layout.compute(s).seats
+  local new = Layout.compute(s)
   local c = s.order[3]
-  local plan = Mover.plan({{x = old[c].x, z = old[c].z}}, old, new)
-  near(plan[1].dyaw, new[c].yaw - old[c].yaw)
+  local plan = Mover.plan({{x = old.seats[c].x, z = old.seats[c].z}}, old, new)
+  near(plan[1].dyaw, new.seats[c].yaw - old.seats[c].yaw)
 end)
 
 test("a card in the middle stays put", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
-  eq(Mover.plan({{x = 0, z = 0}, {x = 500, z = 0}}, old, Layout.compute(s).seats), {})
+  eq(Mover.plan({{x = 0, z = 0}, {x = 500, z = 0}}, old, Layout.compute(s)), {})
 end)
 
 test("a card over the edge follows its centre", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
-  local new, c = Layout.compute(s).seats, s.order[2]
-  local x, z = Layout.toWorld(old[c], 21.4, 0)
+  local new, c = Layout.compute(s), s.order[2]
+  local x, z = Layout.toWorld(old.seats[c], 24.4, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 1)
-  x, z = Layout.toWorld(old[c], 21.6, 0)
+  x, z = Layout.toWorld(old.seats[c], 24.6, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 0)
 end)
 
@@ -55,15 +56,15 @@ test("rect to five seats moves nothing", function()
   local s, old = seats(4, "rect")
   State.addSeat(s)
   local objects = {}
-  for _, p in pairs(old) do objects[#objects + 1] = {x = p.x + 3, z = p.z} end
-  eq(Mover.plan(objects, old, Layout.compute(s).seats), {})
+  for _, p in pairs(old.seats) do objects[#objects + 1] = {x = p.x + 3, z = p.z} end
+  eq(Mover.plan(objects, old, Layout.compute(s)), {})
 end)
 
 test("a card on a seat that is going away is left out", function()
   local s, old = seats(4, "round")
   local gone = s.order[4]
   State.removeSeat(s, gone)
-  eq(Mover.plan({{x = old[gone].x, z = old[gone].z}}, old, Layout.compute(s).seats), {})
+  eq(Mover.plan({{x = old.seats[gone].x, z = old.seats[gone].z}}, old, Layout.compute(s)), {})
 end)
 
 local function inside(layout, x, z)
@@ -76,25 +77,24 @@ local function inside(layout, x, z)
   return true
 end
 
-test("things lying loose never end up off the table", function()
-  for n = 8, 3, -1 do
+test("things lying loose never end up off the table or on someone's board", function()
+  for n = 8, 1, -1 do
     for _, shape in ipairs({"rect", "round"}) do
       local s, old = seats(n, shape)
-      local before = Layout.compute(s)
       local spots = {}
-      for x = -90, 90, 5 do for z = -90, 90, 5 do
-        if inside(before, x, z) and not Layout.seatAt(old, x, z) then spots[#spots + 1] = {x = x, z = z} end
+      for x = -125, 125, 4 do for z = -90, 90, 5 do
+        if inside(old, x, z) and not Layout.seatAt(old.seats, x, z) then spots[#spots + 1] = {x = x, z = z} end
       end end
-      for _, c in ipairs({s.order[1], s.order[n]}) do
+      local changes = {function(a) State.addSeat(a) end, function(a) State.removeSeat(a, s.order[1]) end, function(a) State.removeSeat(a, s.order[n]) end}
+      for _, change in ipairs(changes) do
         for _, to in ipairs({shape, shape == "rect" and "round" or "rect"}) do
           local after = State.load(State.save(s))
-          State.removeSeat(after, c); State.setShape(after, to)
-          local layout, at = Layout.compute(after), {}
-          for _, step in ipairs(Mover.plan(spots, old, layout.seats, layout)) do at[step.index] = step end
-          for i, o in ipairs(spots) do
-            local p = at[i] or o
-            if not inside(layout, p.x, p.z) then
-              error(string.format("%s %d to %s: %.0f,%.0f ends at %.0f,%.0f", shape, n, to, o.x, o.z, p.x, p.z))
+          change(after); State.setShape(after, to)
+          local layout = Layout.compute(after)
+          for i, o in ipairs(spots) do -- one at a time: there isn't room for them all
+            local p = Mover.plan({o}, old, layout, true)[1] or o
+            if not inside(layout, p.x, p.z) or Layout.seatAt(layout.seats, p.x, p.z) then
+              error(string.format("%s %d to %s %d: %.0f,%.0f ends at %.0f,%.0f", shape, n, to, #after.order, o.x, o.z, p.x, p.z))
             end
           end
         end
@@ -103,28 +103,38 @@ test("things lying loose never end up off the table", function()
   end
 end)
 
-test("things brought back onto the table don't land on each other", function()
-  for _, to in ipairs({"rect", "round"}) do
-    local s, old = seats(8, "rect")
-    local after = State.load(State.save(s))
-    for i = 8, 4, -1 do State.removeSeat(after, s.order[i]) end
-    State.setShape(after, to)
-    local layout = Layout.compute(after)
-    local plan = Mover.plan({{x = 64, z = 0}, {x = 60, z = 0}, {x = 62, z = 1}, {x = 64, z = 2}}, old, layout.seats, layout)
-    for i, a in ipairs(plan) do for j, b in ipairs(plan) do
-      if i < j and math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) < 2.9 then error(to .. " overlap") end
-    end end
-    eq(#plan > 1, true)
+test("extra pieces travel with their place, and don't land on each other or the console", function()
+  for n = 2, 7 do
+    for _, to in ipairs({"rect", "round"}) do
+      local s, old = seats(n, "rect")
+      local after = State.load(State.save(s))
+      State.addSeat(after); State.setShape(after, to)
+      local layout, e = Layout.compute(after), old.extras
+      local things = {{x = e.x - 7, z = e.z - 10}, {x = e.x + 7, z = e.z - 10}, {x = e.x + 6, z = e.z - 5}, {x = e.x, z = e.z - e.d + 2}, {x = e.x - e.w + 2, z = e.z + e.d - 2}}
+      local plan = Mover.plan(things, old, layout, true)
+      eq(#plan, 5)
+      if to == "rect" then near(plan[1].x - layout.extras.x, -7); near(plan[1].z - layout.extras.z, -10) end
+      for i, a in ipairs(plan) do
+        if to == "rect" and not (math.abs(a.x - layout.extras.x) <= layout.extras.w - 1 and math.abs(a.z - layout.extras.z) <= layout.extras.d - 1) then error(n .. ": left behind") end
+        for j, b in ipairs(plan) do
+          if i < j and math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) < 2.9 then error(to .. n .. " overlap") end
+        end
+      end
+    end
   end
 end)
 
 test("a new bag gets a spot clear of the others", function()
-  local s = seats(2, "rect")
-  local taken = {}
-  for i = 1, 4 do
-    local x, z = Layout.clearSpare(s, taken)
-    for _, p in ipairs(taken) do if math.abs(p.x - x) < 2.9 and math.abs(p.z - z) < 2.9 then error("bag " .. i .. " on another") end end
-    taken[#taken + 1] = {x = x, z = z}
+  for _, shape in ipairs({"rect", "round"}) do
+    for n = 2, 8 do
+      local _, l = seats(n, shape)
+      local taken = {}
+      for i = 1, 4 do
+        local x, z = Layout.spare(l, taken)
+        for _, p in ipairs(taken) do if math.sqrt((p.x - x) ^ 2 + (p.z - z) ^ 2) < 2.9 then error(shape .. n .. " bag " .. i .. " on another") end end
+        taken[#taken + 1] = {x = x, z = z}
+      end
+    end
   end
 end)
 
@@ -133,12 +143,36 @@ test("something already put in its new place is not carried along", function()
   State.addSeat(s)
   local c = s.order[2]
   local layout = Layout.compute(s)
-  eq(Mover.plan({{x = old[c].x, z = old[c].z, stay = true}}, old, layout.seats, layout), {})
+  eq(Mover.plan({{x = old.seats[c].x, z = old.seats[c].z, stay = true}}, old, layout, true), {})
 end)
 
-test("boards from before the side boards are only 30 wide", function()
+test("things on the smaller boards of older saves go to the same spot today", function()
+  local Upgrade, SPOTS = require("mtg/upgrade"), require("mtg.panels.seat").SPOTS
   local s = seats(4, "rect")
-  local old, new = Layout.before(s), Layout.compute(s).seats
-  local plan = Mover.plan({{x = old.White.x - 14, z = old.White.z}, {x = old.Red.x + 14, z = old.Red.z}}, old, new, nil, 15)
-  near(plan[1].x, new.White.x - 14); near(plan[2].x, new.Red.x + 14)
+  local after = Layout.compute(s)
+  local function go(board, lx, lz, partner, first)
+    local before = Layout.before(s, board)
+    local x, z = Layout.toWorld(before.seats.Blue, lx, lz)
+    local step = Mover.plan({{x = x, z = z}}, before, after, true, Upgrade.new(board, first, function() return partner end).place)[1]
+    lx, lz = Layout.toLocal(after.seats.Blue, step.x, step.z)
+    return {lx = lx, lz = lz, up = step.up}
+  end
+  local function on(name, p) near(p.lx, SPOTS[name].lx); near(p.lz, SPOTS[name].lz) end
+  for board = 1, 2 do on("deck", go(board, 12.9, 9.5)); on("grave", go(board, 13, 4.6)); on("exile", go(board, 13, -0.3)) end
+  on("cmdr1", go(1, -12.95, 9.65, true, true)); on("cmdr2", go(1, -12.95, 3.25, true, true))
+  on("cmdr1", go(1, -12.95, 7.49, true)); on("cmdr2", go(1, -12.95, 8.39, true))
+  on("cmdr1", go(2, -13.41, 9.05, true)); on("cmdr2", go(2, -13.41, 9.95, true)); on("cmdr1", go(2, -13.41, 9.95, false))
+  eq({go(2, -13.41, 9.05, true).up > 0, go(2, -13.41, 9.95, true).up}, {true, 0})
+  local tokens, p = require("mtg.room").TOKENS, go(2, 18.5, -8)
+  near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(2, 3, 1); near(p.lx, 3); near(p.lz, 3)
+  p = go(2, 3, -11); eq(p.lz > -8.5, true) -- it was on the buttons
+end)
+
+test("what lay between the rows of an older table isn't left on a board", function()
+  local s = seats(4, "rect")
+  local before, after = Layout.before(s, 2), Layout.compute(s)
+  local plan = Mover.plan({{x = 20, z = 0}, {x = -20, z = 0}, {x = 0, z = 0}}, before, after, true, function(_, x, z) return x, z, 0 end)
+  eq(#plan, 3)
+  for _, p in ipairs(plan) do eq(math.abs(p.x - after.extras.x) < after.extras.w, true) end
 end)

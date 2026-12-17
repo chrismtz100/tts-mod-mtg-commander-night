@@ -41,7 +41,9 @@ local function world()
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
     function o.getRotation() return o.turned end
     function o.setRotation(r) o.turned = {x = r[1], y = r[2], z = r[3]} end
-    function o.setScale() end
+    o.scale = {x = data.Transform and data.Transform.scaleX or 1, y = 1, z = data.Transform and data.Transform.scaleZ or 1}
+    function o.getScale() return o.scale end
+    function o.setScale(v) o.scale = {x = v[1], y = v[2], z = v[3]} end
     function o.setColorTint(c) o.tint = c end
     function o.setName(n) o.name = n end
     function o.setDescription() end
@@ -160,7 +162,7 @@ local function world()
 end
 
 local function unloadModules()
-  for m in pairs(package.loaded) do if m:find("^mtg%.") then package.loaded[m] = nil end end
+  for m in pairs(package.loaded) do if m:find("^mtg[%./]") then package.loaded[m] = nil end end
 end
 local function loadGlobal()
   unloadModules()
@@ -172,7 +174,7 @@ local function play(name, fn)
   test(name, function()
     local globals, modules = {}, {}
     for _, g in ipairs(FAKED) do globals[g] = _G[g] end
-    for m, v in pairs(package.loaded) do if m:find("^mtg%.") then modules[m] = v end end
+    for m, v in pairs(package.loaded) do if m:find("^mtg[%./]") then modules[m] = v end end
     local ok, err = pcall(function()
       local w = world()
       loadGlobal()
@@ -431,7 +433,7 @@ play("commanders in an older save move to the new command spot", function(w)
   start(w)
   local saved = onSave()
   saved.stamp, saved.board = nil, nil
-  local pose = MTG.Layout.before(MTG.state()).Red
+  local pose = MTG.Layout.before(MTG.state(), 1).seats.Red
   local x, z = MTG.Layout.toWorld(pose, -12.65, 9.6)
   local card = w.object({type = "Card", x = x, z = z})
   w.jobs = {}; loadGlobal(); start(w, saved)
@@ -530,7 +532,7 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
   eq({bag.name, #bag.getObjects(), bag.getObjects()[1].nickname}, {"Tokens: My deck", 1, "Treasure\nToken Artifact"})
   local lx, lz = MTG.Layout.toLocal(MTG.Layout.compute(MTG.state()).seats.Blue, bag.data.Transform.posX, bag.data.Transform.posZ)
-  near(lx, 18.5); near(lz, -8)
+  near(lx, 21.5); near(lz, -11)
   eq(bo.heard, {"Imported 100 cards and a bag with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
 end)
 
@@ -606,8 +608,8 @@ end)
 play("a full board takes nothing and says so", function(w)
   local host = table2(w)
   local pose = MTG.Layout.compute(MTG.state()).seats.Red
-  for lx = -14, 14, 2 do
-    for lz = -4, 11, 2 do
+  for lx = -17, 17, 2 do
+    for lz = -10, 13, 2 do
       local x, z = MTG.Layout.toWorld(pose, lx, lz)
       w.object({type = "Card", x = x, z = z})
     end
@@ -679,33 +681,50 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
   eq(w.seen["Red.backpreview.image"], ""); eq(w.seen["Red.importgo.enabled"], true)
 end)
 
-play("a save from before the side boards is carried over once, with nothing on another board", function(w)
-  local host = w.person("Host", "Red", true)
-  start(w)
-  for _ = 1, 2 do MTG.State.addSeat(MTG.state()) end
-  MTG.state().seats.Green.partner = true
-  local saved = onSave()
-  saved.board = nil
-  local old, cards = MTG.Layout.before(saved), {}
-  for c, pose in pairs(old) do
-    for _, at in ipairs({{-14.5, -11}, {14.5, 11}, {-12.95, 7.49}, {3, 2}}) do
-      local x, z = MTG.Layout.toWorld(pose, at[1], at[2])
-      cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = w.object({type = "Card", x = x, z = z})}
+play("saves with smaller boards are carried over once, with nothing on another board", function(w)
+  for board = 1, 2 do
+    w.people, w.objects, w.jobs = {}, {}, {}
+    loadGlobal()
+    local host = w.person("Host", "Red", true)
+    start(w)
+    for _ = 1, 2 do MTG.State.addSeat(MTG.state()) end
+    local saved = onSave()
+    saved.slots, saved.order = {Red = 0, Blue = 1, White = 2, Green = 3}, {"White", "Red", "Blue", "Green"} -- as it was then
+    saved.seats.Green.partner, saved.turn = true, "Red"
+    saved.board = board == 2 and 2 or nil
+    local old, cards = MTG.Layout.before(saved, board), {}
+    for c, pose in pairs(old.seats) do
+      for _, at in ipairs({{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}) do
+        local x, z = MTG.Layout.toWorld(pose, at[1], at[2])
+        cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = w.object({type = "Card", x = x, z = z})}
+      end
     end
-  end
-  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
-  local function check()
-    local seats = MTG.Layout.compute(MTG.state()).seats
-    for _, card in ipairs(cards) do
-      local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
-      if card.lx == -12.95 then eq(MTG.SeatPanel.spotAt(lx, lz, true), "cmdr1") else near(lx, card.lx); near(lz, card.lz) end
-      eq(card.o.locked, false)
+    w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
+    local function check()
+      eq(MTG.state().order, {"White", "Red", "Blue", "Green"}); eq(MTG.state().turn, "Red")
+      local seats = MTG.Layout.compute(MTG.state()).seats
+      for _, card in ipairs(cards) do
+        local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
+        if card.lx == 3 or card.lx == -14.5 then near(lx, card.lx); near(lz, card.lz + 2)
+        else eq(MTG.SeatPanel.spotAt(lx, lz, true), card.lx == -13 and "cmdr1" or "grave") end
+        eq(card.o.locked, false); near(card.o.scale.x, 1.05)
+      end
     end
+    check()
+    saved = onSave(); eq(saved.board, 3)
+    w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
+    check(); eq(host.color, "Red")
   end
-  check()
-  saved = onSave(); eq(saved.board, 2)
-  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
-  check(); eq(host.color, "Red")
+end)
+
+play("cards are 5% larger, unless someone chose another size", function(w)
+  local host = table2(w)
+  press(w, host); answer(w, deckOf(1, 3)); answer(w, SILENT)
+  for _, p in ipairs(piles()) do near(p.o.scale.x, 1.05) end
+  local plain, big = w.object({type = "Card"}), w.object({type = "Card"})
+  big.scale = {x = 2, y = 1, z = 2}
+  onObjectSpawn(plain); onObjectSpawn(big); w.pass(0.5)
+  eq({plain.scale.x, big.scale.x}, {1.05, 2})
 end)
 
 play("a token that leaves the bag is replaced once, and not while its kind is still inside", function(w)

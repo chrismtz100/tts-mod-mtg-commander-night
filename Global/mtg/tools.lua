@@ -3,6 +3,7 @@ local Layout = require("mtg.layout")
 local State = require("mtg.state")
 local Mover = require("mtg.mover")
 local Board = require("mtg.board")
+local Cards = require("mtg.cards")
 local SeatPanel = require("mtg.panels.seat")
 local Tools = {}
 
@@ -86,31 +87,14 @@ function Tools.stackCommanders(s, colour)
   front.setPosition({f.x, Board.SURFACE_Y + 0.08, f.z})
 end
 
--- The command zone has moved twice. These are its old places (lx, then lz of each spot): in the
--- first saves, and in those from before the side boards.
-local FIRST, SECOND = {lx = -12.95, cmdr1 = 9.65, cmdr2 = 3.25}, {lx = -12.95, cmdr1 = 7.49, cmdr2 = 8.39}
-function Tools.moveOldCommanders(s, first)
-  local was = first and FIRST or SECOND
-  for colour, seat in pairs(s.seats) do
-    cards(s, colour, function(o, lx, lz, pose)
-      local there = {}
-      for _, name in ipairs({"cmdr1", "cmdr2"}) do
-        if name == "cmdr1" or seat.partner then there[#there + 1] = name end
-      end
-      table.sort(there, function(a, b) return math.abs(lz - was[a]) < math.abs(lz - was[b]) end) -- the nearer spot
-      for _, name in ipairs(there) do
-        local spot = SeatPanel.SPOTS[name]
-        if math.abs(lx - was.lx) <= 1.35 and math.abs(lz - was[name]) <= 1.85 then
-          local x, z = Layout.toWorld(pose, spot.lx, spot.lz)
-          o.setPosition({x, o.getPosition().y + (name == "cmdr1" and 0.1 or 0), z})
-          break
-        end
-      end
-    end)
-  end
+-- Cards are 5% larger than TTS makes them. One that someone gave another size is left alone.
+function Tools.fitCard(o)
+  if o.type ~= "Card" and o.type ~= "Deck" then return end
+  local size = o.getScale()
+  if math.abs(size.x - 1) < 0.001 and math.abs(size.z - 1) < 0.001 then o.setScale({Cards.SCALE, size.y, Cards.SCALE}) end
 end
 
--- Puts everything on a seat and in its hand into one bag in the middle of the table, in one frame,
+-- Puts everything on a seat and in its hand into one bag among the extra pieces, in one frame,
 -- so nothing is seen on the way. Returns the number of things bagged.
 function Tools.bagSeat(s, colour, name)
   local pose, things = Layout.compute(s).seats[colour], {}
@@ -126,13 +110,13 @@ function Tools.bagSeat(s, colour, name)
   for i, o in ipairs(things) do contents[i] = o.getData() end
   local after = State.load(State.save(s)) -- the bag must be clear of the table as it will be without this seat
   State.removeSeat(after, colour)
-  local bags, layout = {}, Layout.compute(after)
+  local bags, layout, now = {}, Layout.compute(after), Layout.compute(s)
   for i, o in ipairs(getObjectsWithTag("removed-seat")) do -- a bag put on a bag would go inside it
     local p = o.getPosition()
-    local bx, bz = Layout.keepOn(layout, p.x, p.z)
+    local bx, bz = Layout.loose(now, layout, p.x, p.z, bags)
     bags[i] = {x = bx, z = bz}
   end
-  local x, z = Layout.clearSpare(after, bags)
+  local x, z = Layout.spare(layout, bags)
   spawnObjectData({data = {Name = "Bag", Nickname = name .. "'s cards", Locked = true,
     Tags = {"removed-seat", Mover.MOVING}, -- waits above the table; the move sets it down at the end
     Transform = {posX = x, posY = 6, posZ = z, rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},

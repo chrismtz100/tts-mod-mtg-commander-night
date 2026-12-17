@@ -35,7 +35,7 @@ end
 
 function State.new()
   return {
-    board = 2, -- 1 (not written in those saves) had no side boards
+    board = 3, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     clocks = {game = 0, turn = 0, running = false},
@@ -210,6 +210,11 @@ function State.newGame(s)
   end
   s.turn, s.alarm.fired = nil, false
   s.clocks = {game = 0, turn = 0, running = false}
+end
+
+-- For saves from when the columns of a rectangle were filled in another order: keeps the turn order.
+function State.reslot(s)
+  s.slots, s.board = Layout.rectSlots(s.order), State.new().board
 end
 
 function State.save(s) return copy(s) end

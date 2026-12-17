@@ -4,13 +4,19 @@
 -- A seat is a board of W x D with a side board on each side; HALF is half of all that.
 local Layout = {}
 
-Layout.W, Layout.D, Layout.GAP, Layout.RIM = 30, 24, 2, 1.8
-Layout.HALF, Layout.SIDE_X = 21.5, 18.5 -- the side boards are 6 wide, half an inch from the board
-Layout.RECT_HALF_GAP, Layout.MIN_R = 5, 16.5
-local D, GAP, RIM, HALF = Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
+Layout.W, Layout.D, Layout.GAP, Layout.RIM = 36, 28, 2, 1.8
+Layout.HALF, Layout.SIDE_X = 24.5, 21.5 -- the side boards are 6 wide, half an inch from the board
+Layout.MAT_D = 24 -- the playmat is as wide as the board and reaches this far from the end nearest the middle
+Layout.RECT_HALF_GAP, Layout.MIN_R = 1, 16.5
+Layout.EXTRAS_W = 18 -- the strip added on the left for the console and loose pieces
+Layout.FACE = {size = 78, x = -16.82, z = -11.05} -- the player's picture: pixels across, and its middle on the board
+local W, D, GAP, RIM, HALF = Layout.W, Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
 
-local COLUMN_X = {[0] = -HALF - GAP / 2, HALF + GAP / 2, -3 * HALF - 1.5 * GAP, 3 * HALF + 1.5 * GAP}
-local LEFT_TO_RIGHT = {2, 0, 1, 3}
+-- Columns of seats, in the order they are filled. The third to sixth seats go on the left, so that
+-- the empty seat is there too. All of them can't: TTS pulls things back that are 155 from its middle.
+local STEP = 2 * HALF + GAP
+local COLUMN_X = {[0] = STEP / 2, -STEP / 2, -3 * STEP / 2, 3 * STEP / 2}
+local LEFT_TO_RIGHT = {2, 1, 0, 3}
 
 local function slotOrder(used)
   local out = {}
@@ -54,29 +60,57 @@ function Layout.toWorld(pose, lx, lz)
   return pose.x + lx * math.cos(a) + lz * math.sin(a), pose.z - lx * math.sin(a) + lz * math.cos(a)
 end
 
--- half: half the width of a seat, if it isn't today's.
-function Layout.seatAt(seats, x, z, half)
+-- half, deep: half the width and depth of a seat, if they aren't today's.
+function Layout.seatAt(seats, x, z, half, deep)
   for colour, pose in pairs(seats) do
     local lx, lz = Layout.toLocal(pose, x, z)
-    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= D / 2 then return colour end
+    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= (deep or D / 2) then return colour end
   end
 end
 
+-- Where the console, the dice chest and loose pieces go on a rectangle: the empty seat furthest to
+-- the left, or a strip added at the left end when every seat is used. Half sizes are w and d.
+local function extrasPlace(state)
+  local used, left, right = {}, nil, nil
+  for _, slot in pairs(state.slots) do used[slot] = true end
+  for i, column in ipairs(LEFT_TO_RIGHT) do
+    if used[2 * column] or used[2 * column + 1] then left, right = left or i, i end
+  end
+  left, right = left or 3, right or 3 -- nobody: the first column
+  for i = left, right do
+    local column = LEFT_TO_RIGHT[i]
+    for _, top in ipairs({1, 0}) do
+      if not used[2 * column + top] then
+        local z = Layout.RECT_HALF_GAP + D / 2
+        return {x = COLUMN_X[column], z = top == 1 and z or -z, w = HALF, d = D / 2}, left, right
+      end
+    end
+  end
+  local x = COLUMN_X[LEFT_TO_RIGHT[left]] - HALF - GAP - Layout.EXTRAS_W / 2
+  return {x = x, z = 0, w = Layout.EXTRAS_W / 2, d = Layout.RECT_HALF_GAP + D, added = true}, left, right
+end
+
+-- Open places for bags of removed cards: two rows on the near side of the chest.
+local function rectSpares(extras)
+  local out = {}
+  for i = 0, 7 do out[i + 1] = {x = extras.x - 6.9 + 4.6 * (i % 4), z = extras.z - 8.4 - 4 * math.floor(i / 4)} end
+  return out
+end
+
 local function rect(state)
-  local seats, low, high = {}, nil, nil
+  local seats = {}
   for colour, slot in pairs(state.slots) do
-    local x = COLUMN_X[math.floor(slot / 2)]
     local top = slot % 2 == 1
     local z = Layout.RECT_HALF_GAP + D / 2
-    seats[colour] = {x = x, z = top and z or -z, yaw = top and 180 or 0}
-    low, high = math.min(low or x, x), math.max(high or x, x)
+    seats[colour] = {x = COLUMN_X[math.floor(slot / 2)], z = top and z or -z, yaw = top and 180 or 0}
   end
-  low, high = low or COLUMN_X[0], high or COLUMN_X[0]
-  local middle = (low + high) / 2
+  local extras, left, right = extrasPlace(state)
+  local low = extras.added and extras.x - extras.w or COLUMN_X[LEFT_TO_RIGHT[left]] - HALF
+  local high = COLUMN_X[LEFT_TO_RIGHT[right]] + HALF
   return {
-    seats = seats,
-    table = {sides = 4, x = middle, scaleX = (high - low) / 2 + HALF + 2.2, scaleZ = Layout.RECT_HALF_GAP + D + RIM},
-    console = {x = middle, scale = 1}, chest = {x = middle + 10.6, z = 0},
+    seats = seats, extras = extras, spares = rectSpares(extras),
+    table = {sides = 4, x = (low + high) / 2, scaleX = (high - low) / 2 + 2.2, scaleZ = Layout.RECT_HALF_GAP + D + RIM},
+    console = {x = extras.x, z = extras.z + 6, scale = 1}, chest = {x = extras.x, z = extras.z - 3},
   }
 end
 
@@ -92,42 +126,27 @@ local function round(state)
     x, z = Layout.toWorld({x = 0, z = 0, yaw = yaw}, 0, -(r - 0.78 * size - 1.2))
     life[colour] = {x = x, z = z, yaw = yaw}
   end
+  local spares, out = {}, r - 0.78 * size - 1.2
+  for k = 1, 8 do
+    local x, z = Layout.toWorld({x = 0, z = 0, yaw = 360 / n * (k + 0.5)}, 0, -out)
+    spares[k] = {x = x, z = z}
+  end
   local scale, middle = r + D + RIM, math.min(2.2, (r - 1.56 * size - 1.2) / 9)
   return {
-    seats = seats, life = life, lifeSize = size,
+    seats = seats, life = life, lifeSize = size, spares = spares,
     table = {sides = n, x = 0, scaleX = scale, scaleZ = scale},
-    console = {x = 0, scale = middle}, chest = {x = 0, z = 6 * middle},
+    console = {x = 0, z = 0, scale = middle}, chest = {x = 0, z = 6 * middle},
   }
 end
 
--- The nearest sensible place on the table for a loose thing: where it is, if that is on the table.
-function Layout.keepOn(layout, x, z)
+local function onTable(layout, x, z)
   local t, edge = layout.table, 2.4
-  if not layout.life then
-    local away = t.scaleX - edge
-    if math.abs(x - t.x) <= away and math.abs(z) <= t.scaleZ - edge then return x, z end
-    return math.max(t.x - away, math.min(t.x + away, x)), 0 -- the strip between the rows
-  end
-  local furthest = 0 -- how far it is towards the side it is nearest to
+  if not layout.life then return math.abs(x - t.x) <= t.scaleX - edge and math.abs(z) <= t.scaleZ - edge end
   for i = 0, t.sides - 1 do
     local a = math.rad(360 / t.sides * i)
-    furthest = math.max(furthest, -x * math.sin(a) - z * math.cos(a))
+    if -x * math.sin(a) - z * math.cos(a) > t.scaleX - edge then return false end
   end
-  local shrink = math.min(1, (t.scaleX - edge) / math.max(furthest, 1))
-  return x * shrink, z * shrink
-end
-
--- Open places in the middle for loose things, from k = 1: bags of removed cards. They are further
--- out than the chest and the places where dice land.
-function Layout.spare(state, k)
-  local layout = Layout.compute(state)
-  if not layout.life then
-    local away = math.min(20.5 + 4.5 * math.floor((k - 1) / 2), layout.table.scaleX - 2.4)
-    return layout.console.x + (k % 2 == 0 and 1 or -1) * away, 0
-  end
-  local n, first = #state.order, layout.life[state.order[1]]
-  local r = math.sqrt(first.x * first.x + first.z * first.z)
-  return Layout.toWorld({x = 0, z = 0, yaw = 360 / n * (k + 0.5)}, 0, -r)
+  return true
 end
 
 local function near(taken, x, z)
@@ -137,84 +156,109 @@ local function near(taken, x, z)
   return false
 end
 
--- The first of those places with none of the taken points within 3 inches.
-function Layout.clearSpare(state, taken)
-  local x, z
-  for k = 1, 8 do
-    x, z = Layout.spare(state, k)
-    if not near(taken, x, z) then return x, z end
-  end
-  -- All in use: step in towards the middle from the last one.
-  local t = Layout.compute(state).table
+-- Is this on the console or on the chest and its buttons?
+local function onFittings(layout, x, z)
+  local c, chest = layout.console, layout.chest
+  return math.abs(x - c.x) < 6.8 * c.scale + 1.2 and math.abs(z - c.z) < 3.3 * c.scale + 1.2
+    or math.abs(x - chest.x) < 4.1 and math.abs(z - chest.z) < 3.6
+end
+
+-- The first place for a bag of removed cards with none of the taken points within 3 inches.
+function Layout.spare(layout, taken)
+  for _, p in ipairs(layout.spares) do if not near(taken, p.x, p.z) then return p.x, p.z end end
+  local last = layout.spares[#layout.spares] -- all in use
+  if layout.extras then return Layout.open(layout, last.x, last.z, taken) end
+  local x, z = last.x, last.z -- step in towards the middle
   for _ = 1, 10 do
     if not near(taken, x, z) then break end
-    x = x + (x > t.x and -3 or 3)
+    local d = math.max(1, math.sqrt(x * x + z * z))
+    x, z = x - 3 * x / d, z - 3 * z / d
   end
   return x, z
 end
 
--- Like keepOn, but also steps inwards until it is clear of the taken points.
-function Layout.bringBack(layout, x, z, taken)
-  x, z = Layout.keepOn(layout, x, z)
-  for _ = 1, 10 do
-    if not near(taken, x, z) then break end
-    local dx, dz = layout.table.x - x, -z
-    local d = math.max(1, math.sqrt(dx * dx + dz * dz))
-    x, z = x + 3 * dx / d, z + 3 * dz / d
+-- An open place for a loose thing that can't stay where it was, at least 3 inches from the taken
+-- points. On a rectangle it is among the extra pieces, as near to x, z as can be.
+function Layout.open(layout, x, z, taken)
+  local e, found, best = layout.extras, nil, nil
+  if not e then return Layout.spare(layout, taken) end
+  for dx = -e.w + 1.5, e.w - 1.5, 1.5 do
+    for dz = -e.d + 1.5, e.d - 1.5, 1.5 do
+      local px, pz = e.x + dx, e.z + dz
+      local d = (px - x) * (px - x) + (pz - z) * (pz - z)
+      if (not best or d < best) and not near(taken, px, pz) and not onFittings(layout, px, pz) then
+        found, best = {x = px, z = pz}, d
+      end
+    end
   end
-  return x, z
+  if found then return found.x, found.z end
+  return e.x, e.z - e.d + 1.5
+end
+
+-- Where a loose thing goes when the table changes. Extra pieces travel with their place; others stay,
+-- unless that would leave them on someone's board or off the table.
+function Layout.loose(before, after, x, z, taken)
+  local a, b = before.extras, after.extras
+  if a and math.abs(x - a.x) <= a.w + 1 and math.abs(z - a.z) <= a.d + 1 then
+    if b and a.x == b.x and a.z == b.z then return x, z end
+    if not b then return Layout.open(after, x, z, taken) end
+    local px, pz = b.x + x - a.x, b.z + z - a.z
+    if math.abs(px - b.x) <= b.w - 1.2 and math.abs(pz - b.z) <= b.d - 1.2 and not near(taken, px, pz) then return px, pz end
+    return Layout.open(after, px, pz, taken)
+  end
+  local edge = (a == nil) ~= (b == nil) and 1.2 or 0 -- another kind of table: also clear of the boards' edges
+  if onTable(after, x, z) and not Layout.seatAt(after.seats, x, z, HALF + edge, D / 2 + edge) then return x, z end
+  return Layout.open(after, x, z, taken)
 end
 
 -- Where a player's camera looks: their whole board, with the hand below it. Nil without a seat.
 function Layout.view(state, colour)
   local pose = Layout.compute(state).seats[colour]
   if not pose then return nil end
-  local x, z = Layout.toWorld(pose, 0, -1.8)
-  return {position = {x, 1, z}, pitch = 65, yaw = pose.yaw % 360, distance = 45}
+  local x, z = Layout.toWorld(pose, 0, -2)
+  return {position = {x, 1, z}, pitch = 65, yaw = pose.yaw % 360, distance = 51}
 end
 
 function Layout.compute(state)
   return Layout.usesRound(state) and round(state) or rect(state)
 end
 
--- Where a seat's cannon aims: open table in the middle, clear of the console, the chest and the boards.
+-- Each right side board has a walled tray at its end nearest the middle, with the cannon behind it.
+Layout.TRAY = {x = Layout.SIDE_X, z = 10.4}
+
+-- Where a seat's dice land.
 function Layout.target(state, colour)
-  local layout = Layout.compute(state)
-  if layout.life then return 0, -6 * layout.console.scale end
-  local x, middle = layout.seats[colour].x, layout.console.x
-  local side = x > middle and 1 or -1
-  local spot = middle + (side > 0 and 17 or -13)
-  if math.abs(x - spot) > 32 then spot = x - side * 18 end -- far from the console: nearer to their own board
-  return spot, 0
+  return Layout.toWorld(Layout.compute(state).seats[colour], Layout.TRAY.x, Layout.TRAY.z - 0.6)
 end
 
-local atan2 = math.atan2 or math.atan -- TTS's Lua has only the first, newer Luas only the second
-
--- Where a seat's cannon stands, at the middle's end of the right side board, and which way it faces.
+-- Where a seat's cannon stands, and which way it faces.
 function Layout.cannon(state, colour)
-  local x, z = Layout.toWorld(Layout.compute(state).seats[colour], Layout.SIDE_X, 9)
-  local tx, tz = Layout.target(state, colour)
-  return {x = x, z = z, yaw = math.deg(atan2(tx - x, tz - z)) % 360}
+  local pose = Layout.compute(state).seats[colour]
+  local x, z = Layout.toWorld(pose, Layout.SIDE_X, 4)
+  return {x = x, z = z, yaw = pose.yaw % 360}
 end
 
--- Where the seats were before they had side boards, for saves from then.
-function Layout.before(state)
-  local seats, columns = {}, {[0] = -16, 16, -48, 48}
+-- The table as it was in older saves. board 1: seats of 30 x 24; board 2: with side boards, 43 wide.
+-- Call it before the slots are changed to today's.
+function Layout.before(state, board)
+  local deep, columns = 12, board == 1 and {[0] = -16, 16, -48, 48} or {[0] = -22.5, 22.5, -67.5, 67.5}
+  local out = {seats = {}, half = board == 1 and 15 or 21.5, deep = deep}
   if not Layout.usesRound(state) then
+    local z = board == 1 and 16.2 or 17
     for colour, slot in pairs(state.slots) do
       local top = slot % 2 == 1
-      seats[colour] = {x = columns[math.floor(slot / 2)], z = top and 16.2 or -16.2, yaw = top and 180 or 0}
+      out.seats[colour] = {x = columns[math.floor(slot / 2)], z = top and z or -z, yaw = top and 180 or 0}
     end
-    return seats
+    return out
   end
   local n = #state.order
-  local r = math.max(16.5, 32 / (2 * math.tan(math.pi / n)))
+  local r = math.max(16.5, (board == 1 and 32 or 45) / (2 * math.tan(math.pi / n)))
   for i, colour in ipairs(state.order) do
     local yaw = 360 / n * (i - 1)
-    local x, z = Layout.toWorld({x = 0, z = 0, yaw = yaw}, 0, -(r + D / 2))
-    seats[colour] = {x = x, z = z, yaw = yaw}
+    local x, z = Layout.toWorld({x = 0, z = 0, yaw = yaw}, 0, -(r + deep))
+    out.seats[colour] = {x = x, z = z, yaw = yaw}
   end
-  return seats
+  return out
 end
 
 return Layout

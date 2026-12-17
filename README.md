@@ -5,11 +5,11 @@
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
 - **Grows with the group.** When you load the table or join it, a window asks where you want to sit. **New seat** makes room, even mid-game, and every board moves with its cards.
-- **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle).
+- **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the clock, the settings and loose pieces sit at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name. Press **+ Partner** under your commander to add the second, which sits behind the first.
 - **Deck importer.** Press **Import** beside your Deck spot and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a bag of tokens that never runs out land on your board.
-- **Dice cannon.** Beside each board. Choose a die and how many, press **Fire!**, and they roll into the middle. A chest in the middle has every kind of die.
+- **Dice cannon.** Beside each board. Choose a die and how many, press **Fire!**, and they land in your own tray. A chest beside the clock has every kind of die.
 - **Counters.** Poison is always on your board. **+ Add counter** has more, for you or for a card, and takes any name you type.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
@@ -28,7 +28,7 @@ Press **Import**, paste the link to a public Archidekt deck and press **Import**
 
 ## Playing
 
-The host presses **Start** on the console in the middle. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
+The host presses **Start** on the console with the clock. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 
@@ -36,7 +36,7 @@ Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** st
 
 **Counters on cards:** drop a marker on a card and it travels with the card. Press − or +, or point at it and type a number.
 
-A removed seat's cards go into a bag in the middle of the table. TTS's **Rewind** has a point saved just before every change to the table. TTS also saves its own points, so it may be two or three steps back.
+A removed seat's cards go into a bag beside the dice chest. TTS's **Rewind** has a point saved just before every change to the table. TTS also saves its own points, so it may be two or three steps back.
 
 ### Make Space center on your own seat
 
@@ -49,7 +49,7 @@ Scripts are in `Global/`, and TTS loads them as a Project Folder: open the save,
 ```
 lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
-lua assets/make_things.lua # rebuild the cannon, chest, markers and boards
+lua assets/make_things.lua # rebuild the cannon, tray, chest, markers and boards
 python3 assets/make_mats.py # rebuild the playmats (needs pillow and numpy)
 ```
 

@@ -16,22 +16,28 @@ local getState, setState -- given by Global, which owns the live state
 
 function Mover.init(get, set) getState, setState = get, set end
 
--- Where each object goes. Listed are objects whose centre is on a seat that moves, and, if the new
--- layout is given, loose ones that would otherwise be left off the table. half is for Layout.seatAt.
-function Mover.plan(objects, oldSeats, newSeats, layout, half)
+-- Where each object goes. Listed are objects whose centre is on a seat that moves, and, if `keep`,
+-- loose ones that can't stay where they are. before and after are layouts. remap, for older saves:
+-- remap(colour, lx, lz) gives the place on today's board, and how much higher it lies.
+function Mover.plan(objects, before, after, keep, remap)
   local plan, taken = {}, {}
+  for _, o in ipairs(objects) do if o.stay then taken[#taken + 1] = {x = o.x, z = o.z} end end
   for i, o in ipairs(objects) do
-    local colour = not o.stay and Layout.seatAt(oldSeats, o.x, o.z, half)
-    local from, to = oldSeats[colour or ""], newSeats[colour or ""]
-    if from and to and (from.x ~= to.x or from.z ~= to.z or from.yaw ~= to.yaw) then
-      local x, z = Layout.toWorld(to, Layout.toLocal(from, o.x, o.z))
-      plan[#plan + 1] = {index = i, x = x, z = z, dyaw = to.yaw - from.yaw}
-    elseif layout and not to and not o.stay then
-      local x, z = Layout.keepOn(layout, o.x, o.z)
+    local colour = not o.stay and Layout.seatAt(before.seats, o.x, o.z, before.half, before.deep)
+    local from, to = before.seats[colour or ""], after.seats[colour or ""]
+    if from and to then
+      if remap or from.x ~= to.x or from.z ~= to.z or from.yaw ~= to.yaw then
+        local lx, lz = Layout.toLocal(from, o.x, o.z)
+        local up = 0
+        if remap then lx, lz, up = remap(colour, lx, lz) end
+        local x, z = Layout.toWorld(to, lx, lz)
+        plan[#plan + 1] = {index = i, x = x, z = z, dyaw = to.yaw - from.yaw, up = up}
+      end
+    elseif keep and not o.stay then
+      local x, z = Layout.loose(before, after, o.x, o.z, taken)
       if x ~= o.x or z ~= o.z then
-        x, z = Layout.bringBack(layout, x, z, taken)
         taken[#taken + 1] = {x = x, z = z}
-        plan[#plan + 1] = {index = i, x = x, z = z, dyaw = 0}
+        plan[#plan + 1] = {index = i, x = x, z = z, dyaw = 0, up = 0}
       end
     end
   end
@@ -102,15 +108,15 @@ local function pose(o)
   return {o = o, x = p.x, y = p.y, z = p.z, rx = r.x, ry = r.y, rz = r.z, stay = o.hasTag(MOVING)}
 end
 
-local function put(q, x, z, dyaw)
-  q.o.setPosition({x, q.y, z}); q.o.setRotation({q.rx, q.ry + dyaw, q.rz})
+local function put(q, x, z, dyaw, up)
+  q.o.setPosition({x, q.y + (up or 0), z}); q.o.setRotation({q.rx, q.ry + dyaw, q.rz})
 end
 
--- Puts the seats and all that is on them in the places for the new state. from: where the seats
--- are now; half: half their width, if it isn't today's.
-local function relocate(old, new, from, half, loading)
+-- Puts the seats and all that is on them in the places for the new state. before: the layout as it
+-- is now. upgrade, when it is from an older save: see upgrade.lua.
+local function relocate(old, new, before, upgrade)
   local after = Layout.compute(new)
-  local to = after.seats
+  local from, to = before.seats, after.seats
   local loose, hands, unlock, hidden = {}, {}, {}, {}
   for i, o in ipairs(Mover.looseObjects()) do loose[i] = pose(o) end
   for colour in pairs(old.seats) do
@@ -125,10 +131,10 @@ local function relocate(old, new, from, half, loading)
   end
 
   local ok, err = pcall(function()
-    local plan = Mover.plan(loose, from, to, after, half)
+    local plan = Mover.plan(loose, before, after, true, upgrade and upgrade.place)
     for _, step in ipairs(plan) do
       local q = loose[step.index]
-      local owner = Layout.seatAt(from, q.x, q.z, half)
+      local owner = Layout.seatAt(from, q.x, q.z, before.half, before.deep)
       if q.o.is_face_down and owner then hide(q.o, owner) end
     end
     for _, q in ipairs(hands) do hide(q.o, q.colour) end
@@ -136,15 +142,16 @@ local function relocate(old, new, from, half, loading)
       if not q.o.locked then q.o.addTag(MOVING); q.o.locked = true; unlock[#unlock + 1] = q.o end
     end
     Board.syncHands(new)
-    for _, step in ipairs(plan) do put(loose[step.index], step.x, step.z, step.dyaw) end
+    for _, step in ipairs(plan) do put(loose[step.index], step.x, step.z, step.dyaw, step.up) end
     for _, q in ipairs(hands) do
       local a, b = from[q.colour], to[q.colour]
       if b then
-        local x, z = Layout.toWorld(b, Layout.toLocal(a, q.x, q.z))
+        local lx, lz = Layout.toLocal(a, q.x, q.z)
+        local x, z = Layout.toWorld(b, lx, lz - (upgrade and upgrade.hand or 0))
         put(q, x, z, b.yaw - a.yaw)
       end
     end
-    Board.sync(new, loading)
+    Board.sync(new, upgrade ~= nil)
   end)
 
   if ok then setState(new) else
@@ -160,7 +167,7 @@ local function move(change)
   local new = State.load(State.save(old))
   local changed, problem = pcall(change, new)
   if not changed then return false, problem, {}, {} end
-  return relocate(old, new, Layout.compute(old).seats)
+  return relocate(old, new, Layout.compute(old))
 end
 
 -- Saves a rewind point, then holds further ones back until the move is over.
@@ -229,10 +236,10 @@ function Mover.next()
   end, quiet, WAIT_SECONDS, tooLong)
 end
 
--- For loading a save from before the side boards: brings everything from the old places to today's.
-function Mover.carry(oldSeats, done)
+-- For loading an older save: brings everything from the old places to today's.
+function Mover.carry(before, upgrade, done)
   busy = true
-  settle({done = done}, relocate(getState(), getState(), oldSeats, 15, true))
+  settle({done = done}, relocate(getState(), getState(), before, upgrade))
 end
 
 -- For loading: frees anything that was saved or rewound to in the middle of a move.

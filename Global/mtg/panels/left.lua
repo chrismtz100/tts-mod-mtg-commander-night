@@ -5,7 +5,7 @@ local State = require("mtg.state")
 local LETHAL = require("mtg.panels.seat").LETHAL
 local LeftPanel = {}
 
-local WIDTH, HEIGHT, ROW = 300, 1200, 128
+local WIDTH, HEIGHT, ROW = 300, 1400, 128
 LeftPanel.DEADLY = 10 -- poison counters
 
 function LeftPanel.document(s, colour)

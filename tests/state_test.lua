@@ -241,13 +241,13 @@ end)
 
 test("places in line count only seats with someone in them", function()
   local s = State.new()
-  for _ = 1, 4 do State.addSeat(s) end -- in order: White, Red, Blue, Green
+  for _ = 1, 4 do State.addSeat(s) end -- in order: Red, White, Green, Blue
   local all = {White = true, Red = true, Blue = true, Green = true}
   eq(State.place(s, "Red", all), nil)
   s.turn = "Red"
-  eq({State.place(s, "Red", all), State.place(s, "Blue", all), State.place(s, "Green", all), State.place(s, "White", all)}, {0, 1, 2, 3})
-  eq(State.place(s, "White", {White = true, Red = true, Green = true}), 2)
-  eq(State.place(s, "White", {White = true}), 1)
+  eq({State.place(s, "Red", all), State.place(s, "White", all), State.place(s, "Green", all), State.place(s, "Blue", all)}, {0, 1, 2, 3})
+  eq(State.place(s, "Blue", {White = true, Red = true, Blue = true}), 2)
+  eq(State.place(s, "Blue", {Blue = true}), 1)
 end)
 
 test("counters", function()
