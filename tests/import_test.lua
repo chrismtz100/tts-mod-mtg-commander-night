@@ -1,0 +1,189 @@
+-- Reading decks and tokens, building cards, and finding room on a mat.
+local Archidekt = require("mtg.archidekt")
+local Tokens = require("mtg.tokens")
+local Cards = require("mtg.cards")
+local Room = require("mtg.room")
+
+local function uid(n) return string.format("ab%06d-1111-2222-3333-444444444444", n) end
+local function entry(n, name, category, more)
+  local e = {quantity = 1, categories = category and {category} or nil,
+    card = {uid = uid(n), oracleCard = {name = name, layout = "normal", superTypes = {}, types = {"Creature"}, subTypes = {"Elf"}, faces = {}}}}
+  for k, v in pairs(more or {}) do
+    if k == "layout" or k == "faces" or k == "subTypes" then e.card.oracleCard[k] = v else e[k] = v end
+  end
+  return e
+end
+local function deck(cards, more)
+  local d = {name = "Test", customCards = {}, cards = cards, categories = {
+    {name = "Boss", isPremier = true, includedInDeck = true}, {name = "Ramp", isPremier = false, includedInDeck = true},
+    {name = "Maybeboard", isPremier = false, includedInDeck = false}}}
+  for k, v in pairs(more or {}) do d[k] = v end
+  return Archidekt.read(d)
+end
+local function names(cards)
+  local out = {}
+  for i, c in ipairs(cards) do out[i] = c.name end
+  return out
+end
+
+test("Archidekt deck links are recognised in the forms people paste", function()
+  for _, link in ipairs({"https://archidekt.com/decks/123/my_deck", "http://www.archidekt.com/decks/123", "archidekt.com/decks/123#x",
+    "https://archidekt.com/decks/123?view=1", "https://Archidekt.com/decks/123/", "https://archidekt.com/api/decks/123/"}) do
+    eq(link .. tostring(Archidekt.deckId(link)), link .. "123")
+  end
+  for _, link in ipairs({"", "https://moxfield.com/decks/123", "https://archidekt.com/folders/123", "https://evil.com/archidekt.com/decks/123",
+    "https://archidekt.com/decks/abc", "123"}) do
+    eq(link .. tostring(Archidekt.deckId(link)), link .. "nil")
+  end
+end)
+
+test("a deck is split into commanders and the rest, with quantities", function()
+  local d = deck({entry(1, "Chief", "Boss"), entry(2, "Forest", "Ramp", {quantity = 3}), entry(3, "Loose"), entry(4, "Odd", "Gone"),
+    entry(5, "Maybe", "Maybeboard"), entry(6, "Cut", "Ramp", {deletedAt = "2026-01-01"})})
+  eq(names(d.commanders), {"Chief"}); eq(names(d.cards), {"Forest", "Forest", "Forest", "Loose", "Odd"})
+  eq(d.odd, nil); eq(d.name, "Test"); eq(d.commanders[1].type, "Creature — Elf")
+end)
+
+test("a Background goes behind the commander it belongs to", function()
+  local d = deck({entry(1, "Past", "Boss", {subTypes = {"Background"}}), entry(2, "Chief", "Boss")})
+  eq(names(d.commanders), {"Chief", "Past"})
+end)
+
+test("no commander, or more than two, puts every card in the deck", function()
+  local none, many = deck({entry(1, "A", "Ramp")}), deck({entry(1, "A", "Boss"), entry(2, "B", "Boss", {quantity = 2})})
+  eq({none.odd, #none.commanders, #none.cards}, {"none", 0, 1})
+  eq({many.odd, #many.commanders, #many.cards}, {"many", 0, 3})
+end)
+
+test("custom cards and cards without a printing are skipped by name", function()
+  local broken = entry(1, "No print", "Ramp")
+  broken.card.uid = nil
+  local d = deck({broken, entry(2, "Fine", "Ramp")}, {customCards = {{name = "Mine"}, {}}})
+  eq(d.skipped, {"No print", "Mine", "a custom card"}); eq(names(d.cards), {"Fine"})
+end)
+
+test("only cards with two real sides get a second picture", function()
+  local faces = {{name = "Day", types = {"Creature"}}, {name = "Night", types = {"Artifact"}}}
+  local d = deck({entry(1, "Day // Night", "Ramp", {layout = "transform", faces = faces}), entry(2, "Fire // Ice", "Ramp", {layout = "split", faces = faces})})
+  local two, one = d.cards[1], d.cards[2]
+  eq({two.name, two.backName, one.name, one.back}, {"Day", "Night", "Fire // Ice"})
+  eq(two.front, "https://card-images.archidekt.com/large/front/a/b/" .. uid(1) .. ".jpg")
+  eq(two.back, "https://card-images.archidekt.com/large/back/a/b/" .. uid(1) .. ".jpg")
+end)
+
+test("something that isn't a deck reads as nothing", function()
+  eq(Archidekt.read(nil), nil); eq(Archidekt.read("x"), nil); eq(Archidekt.read({detail = "Not found."}), nil)
+end)
+
+test("cards are asked about once each, 75 at a time", function()
+  local cards = {}
+  for i = 1, 80 do cards[i] = {id = uid(i)}; cards[i + 80] = {id = uid(i)} end
+  local b = Tokens.batches(cards)
+  eq({#b, #b[1], #b[2]}, {2, 75, 5}); eq(Tokens.body({"a"}), {identifiers = {{id = "a"}}}); eq(Tokens.batches({}), {})
+end)
+
+test("tokens and emblems are found, the cards themselves are not", function()
+  local ids = Tokens.made({{data = {{all_parts = {{id = "me", component = "combo_piece", type_line = "Creature — Elf"},
+    {id = "t1", component = "token", type_line = "Token Artifact — Treasure"}, {id = "e", component = "combo_piece", type_line = "Emblem — Elspeth"}}}, {}}},
+    {data = {{all_parts = {{id = "t1", component = "token", type_line = "x"}}}}}})
+  eq(ids, {"t1", "e"})
+end)
+
+test("printings of one token count once, but different tokens with one name don't", function()
+  local cards = Tokens.unique({{data = {{id = uid(1), oracle_id = "treasure", name = "Treasure", type_line = "Token Artifact", layout = "token"},
+    {id = uid(2), oracle_id = "treasure", name = "Treasure", type_line = "Token Artifact", layout = "token"},
+    {id = uid(3), oracle_id = "elf1", name = "Elf", layout = "token"}, {id = uid(4), oracle_id = "elf2", name = "Elf", layout = "token"},
+    {id = uid(5), oracle_id = "inc", name = "Incubator // Phyrexian", layout = "double_faced_token",
+      card_faces = {{name = "Incubator", type_line = "Token Artifact"}, {name = "Phyrexian", type_line = "Token Creature"}}}}}})
+  eq(names(cards), {"Treasure", "Elf", "Elf", "Incubator"})
+  eq(cards[4].backName, "Phyrexian"); eq(cards[4].back ~= nil, true); eq(cards[1].back, nil)
+end)
+
+local AT = {x = 1, y = 2, z = 3, yaw = 180, down = true}
+local function sample(n)
+  local out = {}
+  for i = 1, n do out[i] = {name = "C" .. i, type = "Land", front = "f" .. i} end
+  return out
+end
+
+test("a pile is a deck whose pictures match its cards", function()
+  local cards = sample(3)
+  cards[2].back, cards[2].backName, cards[2].backType = "b2", "Other", "Artifact"
+  local d = Cards.pile(cards, "BACK", AT)
+  eq({d.Name, #d.ContainedObjects, #d.DeckIDs}, {"Deck", 3, 3})
+  eq({d.Transform.posX, d.Transform.rotY, d.Transform.rotZ}, {1, 180, 180})
+  local seen = {}
+  for i, o in ipairs(d.ContainedObjects) do
+    eq(o.CardID, d.DeckIDs[i])
+    local key = tostring(math.floor(o.CardID / 100))
+    eq({o.CustomDeck[key].FaceURL, d.CustomDeck[key].FaceURL, o.CustomDeck[key].BackURL}, {"f" .. i, "f" .. i, "BACK"})
+    eq(seen[key], nil); seen[key] = true
+    eq(o.Nickname, "C" .. i .. "\nLand")
+    if o.States then
+      local s = o.States["2"]
+      local k2 = tostring(math.floor(s.CardID / 100))
+      eq({i, s.Nickname, s.CustomDeck[k2].FaceURL, s.CustomDeck[k2].BackURL}, {2, "Other\nArtifact", "b2", "BACK"})
+      eq(seen[k2], nil); seen[k2] = true
+    end
+  end
+  eq(d.ContainedObjects[2].States ~= nil, true)
+end)
+
+test("one card is a card, face up unless asked", function()
+  local d = Cards.pile(sample(1), "", {x = 0, y = 1, z = 0, yaw = 0})
+  eq({d.Name, d.Transform.rotZ, d.CustomDeck["1"].BackURL}, {"Card", 0, Cards.BACK})
+end)
+
+test("shuffling keeps every card", function()
+  local list = Cards.shuffle(sample(99))
+  local seen, moved = {}, 0
+  for i, c in ipairs(list) do seen[c.name] = true; if c.name ~= "C" .. i then moved = moved + 1 end end
+  local n = 0
+  for _ in pairs(seen) do n = n + 1 end
+  eq({#list, n, moved > 50}, {99, 99, true})
+end)
+
+local SPOTS = require("mtg.panels.seat").SPOTS
+local ALL = {deck = true, commanders = 2, zone = true, tokens = true}
+local function clear(p, t) return math.abs(p.lx - t.lx) >= 1.1 + t.hx or math.abs(p.lz - t.lz) >= 1.55 + t.hz end
+local function check(plan, things)
+  local piles = {plan.deck, plan.tokens}
+  for _, c in ipairs(plan.commanders) do piles[#piles + 1] = c end
+  for i, p in ipairs(piles) do
+    for _, t in ipairs(things) do if not clear(p, t) then error("lands on something") end end
+    for j, q in ipairs(piles) do
+      local zone = plan.zone and i > 2 and j > 2
+      if i ~= j and not zone and not clear(p, {lx = q.lx, lz = q.lz, hx = 1.1, hz = 1.55}) then error("piles touch") end
+    end
+    if math.abs(p.lx) > 13 or p.lz > 9.7 or p.lz - 1.55 < -4 then error("off the mat") end
+  end
+end
+
+test("on an empty board everything gets its own spot", function()
+  local p = Room.plan({}, ALL)
+  eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
+  eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})
+  eq({p.tokens.lz, p.tokens.lx > 9}, {9, true}) -- beside the deck, below the Import button
+  check(p, {})
+end)
+
+test("a taken deck spot sends the new deck to clear mat, clear of tapped cards and dice", function()
+  local things = {{lx = SPOTS.deck.lx, lz = SPOTS.deck.lz, hx = 1.1, hz = 1.55}, {lx = 9.5, lz = 8, hx = 1.55, hz = 1.1}, {lx = 4, lz = 5, hx = 0.4, hz = 0.4}}
+  local p = Room.plan(things, ALL)
+  eq(p.deck.lx < 11, true); check(p, things)
+end)
+
+test("a taken command spot sends the commanders beside the deck", function()
+  local things = {{lx = SPOTS.cmdr1.lx, lz = SPOTS.cmdr1.lz, hx = 1.1, hz = 1.55}}
+  local p = Room.plan(things, ALL)
+  eq(p.zone, false); check(p, things)
+  p = Room.plan({}, {deck = true, commanders = 1, zone = false})
+  eq({p.zone, #p.commanders, p.tokens}, {false, 1})
+  eq(math.abs(p.commanders[1].lx - p.deck.lx) < 4, true)
+end)
+
+test("a full mat has no room", function()
+  local things = {}
+  for x = -14, 14, 2 do for z = -4, 11, 2 do things[#things + 1] = {lx = x, lz = z, hx = 1.1, hz = 1.55} end end
+  eq(Room.plan(things, ALL), nil)
+end)

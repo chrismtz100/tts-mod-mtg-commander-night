@@ -1,0 +1,46 @@
+-- Turns cards into the data TTS spawns objects from. Pure data, no TTS calls.
+local Cards = {}
+
+Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/cardback.jpg"
+
+function Cards.shuffle(list)
+  for i = #list, 2, -1 do
+    local j = math.random(i)
+    list[i], list[j] = list[j], list[i]
+  end
+  return list
+end
+
+-- at = {x, y, z, yaw, down}; down means face down.
+local function transform(at)
+  return {posX = at.x, posY = at.y, posZ = at.z, rotX = 0, rotY = at.yaw, rotZ = at.down and 180 or 0, scaleX = 1, scaleY = 1, scaleZ = 1}
+end
+
+-- Every picture needs a number of its own within the pile.
+local function single(n, name, kind, face, back, at)
+  return {Name = "Card", Nickname = name .. (kind ~= "" and "\n" .. kind or ""), Transform = transform(at), CardID = n * 100,
+    Hands = true, SidewaysCard = false, CustomDeck = {[tostring(n)] = {FaceURL = face, BackURL = back, NumWidth = 1, NumHeight = 1,
+      BackIsHidden = true, UniqueBack = false, Type = 0}}}
+end
+
+-- One object for these cards: a card, or a deck if there are more. A two-sided card's other face is
+-- its second state, so its back stays an ordinary card back.
+function Cards.pile(cards, back, at)
+  back = back ~= "" and back or Cards.BACK
+  local contents, ids, pictures, n = {}, {}, {}, 0
+  for i, card in ipairs(cards) do
+    n = n + 1
+    local o = single(n, card.name, card.type or "", card.front, back, at)
+    ids[i], pictures[tostring(n)] = o.CardID, o.CustomDeck[tostring(n)]
+    if card.back then
+      n = n + 1
+      o.States = {["2"] = single(n, card.backName, card.backType or "", card.back, back, at)}
+    end
+    contents[i] = o
+  end
+  if #contents == 1 then return contents[1] end
+  return {Name = "Deck", Transform = transform(at), Hands = false, SidewaysCard = false, DeckIDs = ids,
+    CustomDeck = pictures, ContainedObjects = contents}
+end
+
+return Cards
