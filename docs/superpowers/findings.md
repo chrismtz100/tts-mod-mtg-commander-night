@@ -22,3 +22,8 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 - **`WebRequest` asks the host for permission for every new website.** Loading a picture in VisualUI asks nothing. So a pasted playmat link is checked by showing a preview, not by a request.
 - **Links to `cards.scryfall.io` do not load in TTS.** Scryfall answers 400 "generic_user_agent" to a default Unity-style request. The importer is unaffected: it serves pictures from its own host.
 - The importer's first use asks the host to allow its service. It currently redirects to `importer.rikrassen.com`. Not tested: the prompt itself and clicking the importer's own panel.
+
+## Hotseat testing
+
+- After a hotseat load, TTS seats the players and runs its own first-turn setup. Until that is done, the native turn colour stays Grey and panels are not drawn. Do not move players before it finishes.
+- Each handover pauses the table for a moment. Every hotseat player counts as the host, so "not the host" must be checked by calling `onPanelAction` with `host=false`.

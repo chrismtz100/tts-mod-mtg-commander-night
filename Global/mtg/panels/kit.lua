@@ -1,0 +1,95 @@
+-- Small helpers for VisualUI panels. Documents are plain tables; Kit.show sends only what changed.
+local Kit = {}
+
+function Kit.new(id, width, height, style)
+  local root = {component = "tts.stack", props = {gap = 0}, children = {}, style = {width = width, height = height, padding = 0}}
+  for k, v in pairs(style or {}) do root.style[k] = v end
+  return {format = "tts-ui", version = 1, id = id, root = "root", nodes = {root = root}}
+end
+
+function Kit.add(doc, id, component, x, y, w, h, props, style, event)
+  local node = {component = component, props = props, style = {position = "absolute", left = x, top = y,
+    width = w, height = h, padding = 0, radius = 0}}
+  for k, v in pairs(style or {}) do node.style[k] = v end
+  if event then node.events = {[event] = {callback = "act"}} end
+  doc.nodes[id] = node
+  local children = doc.nodes.root.children
+  children[#children + 1] = id
+  return node
+end
+
+function Kit.box(doc, id, x, y, w, h, background, style)
+  local node = Kit.add(doc, id, "tts.stack", x, y, w, h, {gap = 0}, style)
+  node.style.background = background
+  return node
+end
+
+-- One line of text, centred vertically in its box.
+function Kit.text(doc, id, x, y, w, h, text, size, style)
+  local tall = size * 1.3
+  local node = Kit.add(doc, id, "tts.text", x, y + (h - tall) / 2, w, tall, {text = text}, style)
+  node.style.fontSize, node.style.whiteSpace = size, "nowrap"
+  node.style.color = node.style.color or "#ffffff"
+  return node
+end
+
+function Kit.button(doc, id, x, y, w, h, label, size, style, help)
+  local node = Kit.add(doc, id, "tts.button", x, y, w, h, {label = label, help = help or ""}, style, "activate")
+  node.style.fontSize = size
+  node.style.radius = style and style.radius or 8
+  node.style.background = node.style.background or "#394244"
+  node.style.color = node.style.color or "#ffffff"
+  return node
+end
+
+local function editsFor(op, id, old, new, edits)
+  for name, value in pairs(new) do
+    if old[name] ~= value then edits[#edits + 1] = {op = op, id = id, name = name, value = value} end
+  end
+end
+
+-- The edits that turn one document into another, or nil when the controls themselves differ.
+function Kit.diff(old, new)
+  for id in pairs(old.nodes) do if not new.nodes[id] then return nil end end
+  local edits = {}
+  for id, node in pairs(new.nodes) do
+    local before = old.nodes[id]
+    if not before then return nil end
+    editsFor("property", id, before.props, node.props, edits)
+    editsFor("style", id, before.style, node.style, edits)
+  end
+  return edits
+end
+
+local shown = {} -- owner key -> the document last sent
+
+function Kit.show(ui, key, doc, placement)
+  local edits = shown[key] and Kit.diff(shown[key], doc)
+  if not edits then
+    ui.setDocument(doc, placement)
+  else
+    for first = 1, #edits, 100 do
+      local batch = {}
+      for i = first, math.min(first + 99, #edits) do batch[#batch + 1] = edits[i] end
+      ui.edit(batch)
+    end
+  end
+  shown[key] = doc
+end
+
+function Kit.hide(ui, key)
+  if shown[key] then ui.setDocument(""); shown[key] = nil end
+end
+
+-- Makes the next Kit.show send this control's property again, after a player typed over it.
+function Kit.resend(key, id, name)
+  local node = shown[key] and shown[key].nodes[id]
+  if node then node.props[name] = {} end
+end
+
+function Kit.flat(width, height, scale)
+  return {space = "object", width = width, height = height, position = {0, 0.61, 0}, rotation = {90, 0, 0},
+    units_per_pixel = 0.02 * (scale or 1)}
+end
+
+return Kit

@@ -1,0 +1,121 @@
+local Kit = require("mtg.panels.kit")
+local SeatPanel = require("mtg.panels.seat")
+local Mats = require("mtg.mats")
+local State = require("mtg.state")
+local Clocks = require("mtg.clocks")
+
+local function game(n)
+  local s = State.new()
+  for i = 1, n do State.addSeat(s) end
+  return s
+end
+local function panel(s, colour, ctx) return SeatPanel.document(s, colour, ctx or {names = {}}) end
+
+test("no change means no edits", function()
+  local s = game(4)
+  eq(Kit.diff(panel(s, "Red"), panel(s, "Red")), {})
+end)
+
+test("a life change edits only the life number", function()
+  local s = game(4)
+  local before = panel(s, "Red")
+  State.setLife(s, "Red", 33)
+  eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "life", name = "value", value = "33"}})
+end)
+
+test("a different set of controls needs a whole new document", function()
+  local s = game(2)
+  local before = panel(s, "Red")
+  State.addSeat(s)
+  eq(Kit.diff(before, panel(s, "Red")), nil)
+end)
+
+test("one damage chip per other seat, in turn order", function()
+  for n = 2, 8 do
+    local s = game(n)
+    local nodes = panel(s, "Red").nodes
+    local count = 0
+    for c in pairs(s.seats) do if nodes["dmgn." .. c .. ".1"] then count = count + 1 end end
+    eq(count, n - 1); eq(nodes["dmgn.Red.1"], nil)
+  end
+end)
+
+test("a second damage number only when that player has a partner", function()
+  local s = game(3)
+  eq(panel(s, "Red").nodes["dmgn.Blue.2"], nil)
+  State.setPartner(s, "Blue", true)
+  eq(panel(s, "Red").nodes["dmgn.Blue.2"].props.text, "0")
+end)
+
+test("damage is red at 21 from one commander only", function()
+  local s = game(2)
+  State.setPartner(s, "Blue", true)
+  State.addDamage(s, "Red", "Blue", 1, 14); State.addDamage(s, "Red", "Blue", 2, 14)
+  local n = panel(s, "Red").nodes
+  eq(n["dmgn.Blue.1"].style.color, SeatPanel.PLAIN); eq(n["dmgn.Blue.2"].style.color, SeatPanel.PLAIN)
+  State.addDamage(s, "Red", "Blue", 1, 7)
+  n = panel(s, "Red").nodes
+  eq(n["dmgn.Blue.1"].style.color, SeatPanel.LETHAL); eq(n["dmgn.Blue.2"].style.color, SeatPanel.PLAIN)
+end)
+
+test("the second command spot needs a partner", function()
+  local s = game(2)
+  eq(panel(s, "Red").nodes["spot.cmdr2"], nil)
+  State.setPartner(s, "Red", true)
+  if not panel(s, "Red").nodes["spot.cmdr2"] then error("no second spot") end
+end)
+
+test("the ring shows only on the current seat", function()
+  local s = game(2); s.turn = "Blue"
+  eq(panel(s, "Blue").nodes.root.style.background, SeatPanel.HEX.Blue)
+  eq(panel(s, "Red").nodes.root.style.background, SeatPanel.NO_RING)
+end)
+
+test("timer shows this turn, then the last one", function()
+  local s = game(2)
+  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 65)
+  eq(panel(s, "Red").nodes.timer.props.text, "1:05")
+  Clocks.startTurn(s, "Blue", true)
+  eq(panel(s, "Red").nodes.timer.props.text, "1:05"); eq(panel(s, "Blue").nodes.timer.props.text, "0:00")
+  eq(panel(s, "Red").nodes.average.props.text, "avg 1:05"); eq(panel(s, "Blue").nodes.average.props.text, "avg –")
+end)
+
+test("hurry up shows on the late seat with its time still there", function()
+  local s = game(2)
+  Clocks.setAlarm(s, true, 1); Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 61)
+  local red, blue = panel(s, "Red").nodes, panel(s, "Blue").nodes
+  eq(red.hurry.props.visible, true); eq(red.average.props.visible, false); eq(red.timer.props.text, "1:01")
+  eq(blue.hurry.props.visible, false); eq(blue.average.props.visible, true)
+end)
+
+test("names come from the people sitting there", function()
+  local s = game(2)
+  eq(panel(s, "Red", {names = {Red = "Sam"}}).nodes.name.props.text, "Sam"); eq(panel(s, "Blue").nodes.name.props.text, "Blue")
+end)
+
+test("spots match the drawn boxes", function()
+  for name, spot in pairs(SeatPanel.SPOTS) do
+    eq(SeatPanel.spotAt(spot.lx, spot.lz), name)
+  end
+  eq(SeatPanel.spotAt(0, 4), nil)
+end)
+
+test("mats resolve names, links and defaults", function()
+  eq(#Mats.GALLERY, 8)
+  eq(Mats.url("Tide", "Red"), Mats.GALLERY[2].url); eq(Mats.url("http://x/a.png", "Red"), "http://x/a.png")
+  eq(Mats.url("", "Red"), Mats.GALLERY[1].url); eq(Mats.url("", "Pink"), Mats.GALLERY[8].url)
+end)
+
+test("only web links are accepted", function()
+  eq(Mats.isLink("https://a.com/b.png"), true); eq(Mats.isLink("http://a.com/b.png"), true)
+  for _, bad in ipairs({"hello", "", "file:///a.png", "ftp://a/b", "https://", "https://a b"}) do eq(Mats.isLink(bad), false) end
+  eq(Mats.isLink(nil), false)
+end)
+
+test("control names use only characters TTS accepts", function()
+  local s = game(8)
+  for _, c in ipairs(s.order) do State.setPartner(s, c, true) end
+  for id in pairs(panel(s, "Red").nodes) do
+    if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
+  end
+end)
