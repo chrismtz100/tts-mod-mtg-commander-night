@@ -12,28 +12,24 @@ The table is built and works on one computer. Tasks 1 to 10 of the [plan](superp
 
 ## Setting up
 
-Three things are **not in this repository** and travel in `mtg-table-transfer.zip`. Keep that file off GitHub: two of them contain the importer, which is rikrassen's work.
-
-| In the zip | Goes to |
-|---|---|
-| `mtg-dynamic-table.json`: the playable table, two clean seats and the importer | TTS's `Saves` folder. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\` |
-| `importer.json`: the importer alone | `assets/importer.json` in this folder (git-ignored) |
-| `progress.md`: the build log | `.superpowers/sdd/2026-12-16-mtg-dynamic-table/progress.md` (git-ignored) |
-
-Then:
+Everything needed is in this repository except the deck importer. That is rikrassen's work and has no licence to share it here, so each computer gets it from the Workshop (step 5).
 
 1. Clone the repository and install Lua (5.5.1 was used). Python with pillow and numpy is needed only to redraw playmats.
 2. In the clone, run:
    ```
    git config user.email "66785488+chrismtz100@users.noreply.github.com"
    git update-index --skip-worktree tts-project.json
+   mkdir -p .superpowers/sdd/2026-12-16-mtg-dynamic-table
+   cp docs/superpowers/build-log.md .superpowers/sdd/2026-12-16-mtg-dynamic-table/progress.md
    lua tests/run.lua
    ```
-   The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load.
-3. In TTS, load the save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
-4. For Claude to drive TTS, connect the `tabletop-simulator` MCP server there. The build also used the `superpowers` plugin. Claude's conversation and memory do not move with the repository.
+   The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load. The copy puts the build log where the `superpowers` plugin looks for it.
+3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats and no importer. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
+4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
+5. Add the importer. Subscribe to the [MTG Deck/Draft/Cube Importer](https://steamcommunity.com/sharedfiles/filedetails/?id=2265064081), put the importer object on the table, and give it the tag `mtg-importer`. Save the table, then load it again: it should move to its place beside the console. This step has not been tried yet; on the first computer the object was added to the save file directly.
+6. For Claude to drive TTS, connect the `tabletop-simulator` MCP server there. The build also used the `superpowers` plugin. Claude's conversation and memory do not move with the repository.
 
-Without the zip: load any blank table, link the folder, and Save & Play. The scripts are written to build two seats by themselves, but this route was not tried from scratch. Add the importer from the Workshop and give it the tag `mtg-importer`.
+**Never commit a save that contains the importer.** The save in TTS's folder has it after step 5; the copy in `assets/` must not.
 
 ## What is left
 
