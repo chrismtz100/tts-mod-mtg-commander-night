@@ -1,0 +1,5 @@
+# The mod's scripts keep LF line endings, as Tabletop Simulator writes them.
+*.lua    text eol=lf
+*.ttslua text eol=lf
+*.xml    text eol=lf
+tts-project.json text eol=lf
