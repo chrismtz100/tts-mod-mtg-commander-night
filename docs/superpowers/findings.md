@@ -37,3 +37,21 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 - `Tables.setTable("None")` deletes every hand zone and makes ten default ones, even when the table is already None. Cards held in hand then spill out. Only call it when `Tables.getTable()` (which returns `Table_None`) differs.
 - `project_save-and-play` refreshes only the scripts in the save file and restarts from that file. Objects and script state need a full save.
 - TTS's turn control cannot hold an empty seat's turn. With `Turns.enable` on, it moves the turn to someone seated.
+
+## "Done when" checks (2026-12-16)
+
+One computer, in singleplayer and hotseat. Nobody else has connected yet.
+
+| Spec line | Result |
+|---|---|
+| 2 to 8 players and back, both shapes | Pass for Round 4 to 8 and back to 2, and Rectangle with 2, 4, 5, 6 and 8. Rectangle with 3 and 7 is covered only by `tests/` |
+| Fifth player joins a four-player Round game | Pass: every card on the boards and in hands compared before and after |
+| Switching shape mid-game | Pass, same comparison |
+| Two commanders tracked separately, red only at 21 from one | Pass |
+| Turn timers, averages, reminder | Pass: 3.00 s and 1.00 s turns gave an average of 2.00. The reminder appeared after its set minute |
+| Only the host opens settings | Pass by calling the action as a non-host. Not seen from a real non-host's screen |
+| Scoreboard matches; collapsing affects one player | Totals match. Collapsing seen on one screen only |
+| Saving and reloading | Pass: state identical, hands kept. Rewind also works |
+| Session with a friend | **Not done** |
+
+Script diagnostics: no errors, five type-hint warnings (`global.lua`, `board.lua`, three in `panels/seat.lua`).

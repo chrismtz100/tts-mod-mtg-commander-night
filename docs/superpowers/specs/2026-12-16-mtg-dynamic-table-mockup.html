@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Magic table mockup</title>
+<style>
+:root{--room:#191c1d;--panel:#222728;--line:#3a4243;--text:#ece6d8;--dim:#a9aca3;--felt:#26342f;--rim:#6a4a34;--turn:#da1918}
+*{box-sizing:border-box}
+body{margin:0;background:var(--room);color:var(--text);font:15px/1.45 "Avenir Next",Avenir,"Segoe UI",sans-serif;height:100vh;display:grid;grid-template:auto 1fr/1fr 350px;overflow:hidden}
+button{font:inherit;color:inherit;background:#2f3637;border:1px solid var(--line);border-radius:6px;padding:6px 12px;cursor:pointer}
+button:hover{background:#3b4445}
+button:focus-visible,[tabindex]:focus-visible{outline:2px solid #f3cf72;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{background:var(--text);color:#191c1d;border-color:var(--text)}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line);background:var(--panel)}
+.grp{display:flex;gap:6px;align-items:center}
+.grp>span{color:var(--dim);margin-right:2px}
+#count{min-width:74px;text-align:center;font-variant-numeric:tabular-nums}
+#turnNow{margin-left:auto;font-weight:600;display:flex;align-items:center;gap:8px}
+.dot{width:13px;height:13px;border-radius:50%;display:inline-block;flex:none}
+#stage{position:relative;overflow:hidden;display:flex;min-width:0;min-height:0}
+#svg{width:100%;height:100%;transition:transform .6s}
+#stage.tilt #svg{transform:perspective(1300px) rotateX(36deg) scale(1.06) translateY(-3%)}
+#note{position:absolute;left:18px;bottom:12px;color:var(--dim);font-size:13px;max-width:60ch;margin:0}
+#world,.seat,.life{transition:transform .8s cubic-bezier(.3,.8,.3,1)}
+.seat{cursor:pointer}
+.seat.new{animation:in .6s}
+@keyframes in{from{opacity:0}}
+.ring{fill:none;stroke-width:7;opacity:0}
+.seat.turn .ring{opacity:1;animation:pulse .7s 3}
+.seat.turn .halo{opacity:.45}
+.halo{fill:none;stroke-width:20;opacity:0}
+@keyframes pulse{50%{stroke-width:15}}
+.slot{fill:rgba(0,0,0,.28);stroke:rgba(255,255,255,.5);stroke-dasharray:5 4}
+.lbl{fill:#fff;font-size:9px;text-anchor:middle;paint-order:stroke;stroke:rgba(0,0,0,.65);stroke-width:2.5px}
+.card{stroke:#111;stroke-width:1}
+.num{font-weight:700;text-anchor:middle;dominant-baseline:central;font-variant-numeric:tabular-nums}
+#turnNow{font-variant-numeric:tabular-nums}
+.demo{border:1px dashed var(--line);border-radius:8px;padding:5px 10px}
+#settings{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:350px;max-width:calc(100% - 24px);max-height:calc(100% - 24px);overflow:auto;background:#1b2322;border:6px solid var(--rim);border-radius:12px;padding:14px 18px;box-shadow:0 18px 50px rgba(0,0,0,.6)}
+#settings[hidden]{display:none}
+#settings h2{font-size:18px;margin:0;display:flex;justify-content:space-between;align-items:center}
+#settings p{margin:4px 0 0;color:var(--dim);font-size:13px}
+#settings .row{border-top:1px solid var(--line);padding:9px 0}
+#settings h2+p{margin-bottom:10px}
+.btn{cursor:pointer}.btn:hover rect,.btn:focus-visible rect{fill:#56635f}
+.clk{font-variant-numeric:tabular-nums}
+#console{transition:transform .8s cubic-bezier(.3,.8,.3,1)}
+.hurry-on{display:none}
+.hurry .hurry-on,.hurry-c .hurry-on{display:inline}
+.hurry .avg,.hurry-c .calm{display:none}
+.hurry .tnow{fill:#ff8b7e}
+.hurry-on text{animation:march .9s linear infinite}
+.hurry-on rect{animation:flash 1s steps(2,jump-none) infinite}
+@keyframes march{to{transform:translateX(-92px)}}
+@keyframes flash{from{fill:#b3140f}to{fill:#e8352c}}
+aside{border-left:1px solid var(--line);background:var(--panel);overflow-y:auto;padding:16px 18px}
+aside h2{font-size:19px;margin:0;display:flex;align-items:center;gap:9px}
+aside h3{font-size:15px;margin:20px 0 8px}
+aside p{margin:6px 0;color:var(--dim);font-size:13px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+.step{display:flex;align-items:center;gap:5px}
+.step b{min-width:34px;text-align:center;font-variant-numeric:tabular-nums}
+.step button{padding:1px 10px}
+.big b{font-size:32px;min-width:62px}
+.big button{padding:6px 14px}
+table{width:100%;border-collapse:collapse}
+th{font-weight:500;color:var(--dim);font-size:13px;text-align:center;padding:2px}
+td{padding:4px 0;border-top:1px solid var(--line)}
+td .step{justify-content:center}
+td.none{text-align:center;color:var(--dim)}
+.lethal{color:#ff6a5c}
+.mats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
+.mats button{height:40px;padding:0;border-width:2px}
+.mats button[aria-pressed=true]{border-color:#f3cf72}
+.url{display:flex;gap:6px;margin-top:9px}
+.url input{flex:1;min-width:0;font:inherit;color:inherit;background:#171a1b;border:1px solid var(--line);border-radius:6px;padding:6px 8px}
+@media(max-width:860px){body{height:auto;overflow:auto;grid-template:auto 60vh auto/1fr}aside{border-left:0;border-top:1px solid var(--line)}#turnNow{margin-left:0}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <div class="grp demo"><span>Mockup only</span><button id="tilt" aria-pressed="false">Tilt view</button><button id="f1">Skip 1 min</button><button id="f5">Skip 5 min</button></div>
+  <div id="turnNow"></div><button id="end">End turn</button>
+</header>
+<main id="stage">
+  <svg id="svg" viewBox="0 0 1000 700" role="group" aria-label="Table seen from above">
+    <defs id="defs"></defs>
+    <g id="world"><g id="top"></g><g id="seats"></g><g id="lives"></g><g id="console"></g></g>
+  </svg>
+  <p id="note"></p>
+  <section id="settings" aria-label="Table settings" hidden>
+    <h2>Table settings <button id="closeS">Close</button></h2><p>Opens on the table. Only the host can see or use it.</p>
+    <div class="row"><span>Shape</span><span class="step"><button id="rect">Rectangle</button><button id="round">Round</button></span></div>
+    <div class="row"><span>Players</span><span class="step"><button id="less" aria-label="Remove a player">−</button><b id="count"></b><button id="more" aria-label="Add player">+</button></span></div>
+    <div class="row"><span>Starting life</span><span class="step"><button id="l40">40</button><button id="l20">20</button></span></div>
+    <div class="row"><span>Turn reminder</span><span class="step"><button id="alOff">Off</button><button id="alOn">On</button></span></div>
+    <div class="row"><span>Remind after</span><span class="step"><button id="alLess" aria-label="Fewer minutes">−</button><b id="alMin" style="min-width:64px"></b><button id="alMore" aria-label="More minutes">+</button></span></div>
+    <div class="row"><span>Clocks</span><span class="step"><button id="pause2"></button></span></div>
+    <div class="row"><span>Life, tax, damage and clocks</span><button id="newGame">New game</button></div>
+  </section>
+</main>
+<aside id="side"></aside>
+<script>
+// Units: 10 = one inch. A seat is 30 x 22 inches, as in the design.
+const W=300,D=220,GAP=20,NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+const COL=[['Red','#da1918'],['Blue','#1f87ff'],['White','#ffffff'],['Green','#31b32b'],['Orange','#f4641d'],['Purple','#a020f0'],['Yellow','#e7e52c'],['Pink','#f570ce']];
+const MATS=[['Ember','#4a1712','#b4552b'],['Tide','#0f2b46','#3d86a0'],['Dune','#6f5a3a','#cdb582'],['Grove','#15301c','#5b8347'],['Dusk','#2d2140','#93567a'],['Slate','#24292d','#66737b'],['Moss','#33391b','#8d8b45'],['Frost','#3c5566','#b7ced6']];
+let startLife=40,game=4325,turnT=580,running=true,alarm={on:true,min:10};
+let P=[],shape='rect',turn=0,sel=0;
+const add=id=>({id,life:startLife,mat:id,partner:id===1,tax:[0,0],dmg:{},last:0,total:0,turns:0,fresh:true});
+for(let i=0;i<4;i++)P.push(add(i));
+P[0].dmg={1:[14,6]};P[0].life=20;P[0].tax=[2,0];P[2].life=31;P[3].life=27;
+P.forEach((p,i)=>{p.fresh=false;p.turns=[4,4,4,3][i];p.total=[1310,742,905,388][i];p.last=[0,168,251,97][i]});
+let slots={0:0,1:1,2:2,3:3};           // rectangle slots: even = bottom row, odd = top row
+const name=id=>COL[id][0],hex=id=>COL[id][1],get=id=>P.find(p=>p.id===id);
+const cwSlots=n=>{const b=[],t=[];for(let i=0;i<n;i++)(i%2?t:b).push(i);return b.reverse().concat(t)};
+const isRound=()=>shape==='round'&&P.length>2;
+function order(){const s=cwSlots(P.length);P.sort((a,b)=>s.indexOf(slots[a.id])-s.indexOf(slots[b.id]))}
+function reslot(){const s=cwSlots(P.length);slots={};P.forEach((p,i)=>slots[p.id]=s[i])}
+order();
+
+function layout(){
+  const n=P.length,out={seats:{},lives:{},poly:[]};
+  if(isRound()){
+    const r=Math.max(165,(W+GAP)/(2*Math.tan(Math.PI/n))),ls=Math.min(60,24+r*.11),ap=r+D+18,v=ap/Math.cos(Math.PI/n);
+    P.forEach((p,i)=>{const a=360/n*i;out.seats[p.id]=[0,0,a,r];out.lives[p.id]=[0,0,a,r-ls*.78-12]});
+    for(let i=0;i<n;i++){const t=Math.PI/2+Math.PI*(2*i+1)/n;out.poly.push([v*Math.cos(t),v*Math.sin(t)])}
+    out.lifeSize=ls;out.con=Math.min(2.2,(r-ls*1.56-12)/90);
+  }else{
+    const cols=Math.ceil(n/2),hw=cols*(W+GAP)/2+12,hh=42+D+18;
+    P.forEach(p=>{const s=slots[p.id],x=((s>>1)-(cols-1)/2)*(W+GAP);out.seats[p.id]=[x,0,s%2?180:0,42];out.lives[p.id]=[x,0,s%2?180:0,42+D/2]});
+    out.con=1;out.poly=[[-hw,-hh],[hw,-hh],[hw,hh],[-hw,hh]];
+  }
+  return out;
+}
+const tf=([x,y,a,r],dy=0)=>`translate(${x}px,${y}px) rotate(${a}deg) translate(0px,${r+dy}px)`;
+function card(x,y,fill,tapped){return `<rect class="card" x="${x}" y="${y}" width="25" height="35" rx="2" fill="${fill}"${tapped?` transform="rotate(90 ${x+12.5} ${y+17.5})"`:''}/>`}
+function slot(x,y,t){return `<rect class="slot" x="${x}" y="${y}" width="27" height="37" rx="3"/><text class="lbl" x="${x+13.5}" y="${y+47}">${t}</text>`}
+function seatArt(p){
+  const tones=['#c9b98f','#8da58a','#a78873','#8e9cab'],back='#4a3324';let s='';
+  s+=`<rect x="-150" y="0" width="300" height="220" rx="6" fill="url(#m${p.mat})"/><path d="M-150 150Q-60 70 20 120T150 60V214a6 6 0 0 1-6 6H-144a6 6 0 0 1-6-6Z" fill="#000" opacity=".13"/>`;
+  for(let i=0;i<4;i++)s+=card(-82+i*36,14,tones[(i+p.id)%4],(i+p.id)%3===0);
+  for(let i=0;i<5;i++)s+=card(-90+i*34,66,tones[(i*2+p.id)%4],i<(p.id%3)+1);
+  s+=slot(-143,8,'Cmdr 1')+card(-142,9,'#d8b65c');
+  if(p.partner)s+=slot(-143,64,'Cmdr 2')+card(-142,65,'#d8b65c');
+  s+=slot(116,4,'Deck')+card(117,5,back)+slot(116,56,'Grave')+slot(116,108,'Exile');
+  s+=`<rect x="-150" y="162" width="300" height="58" rx="6" fill="#111617" opacity=".9"/>`;
+  ['Draw','Untap','Playmat','End turn'].forEach((t,i)=>s+=`<g class="btn"${i===3?' data-end="1"':''}><rect x="${-52+i*49}" y="193" width="46" height="22" rx="4" fill="#394244"/><text class="lbl" style="stroke:none" x="${-29+i*49}" y="207.5">${t}</text></g>`);
+  s+=`<circle cx="-139" cy="177" r="5" fill="${hex(p.id)}"/><text x="-130" y="181.5" fill="#fff" font-size="12.5" font-weight="700">${name(p.id)}</text>`;
+  s+=`<text class="clk tnow" x="-52" y="183" font-size="18" font-weight="700"></text><text class="clk avg" x="143" y="181.5" font-size="12" fill="#c9c7bb" text-anchor="end"></text>`;
+  s+=`<clipPath id="c${p.id}"><rect x="14" y="166" width="132" height="23" rx="4"/></clipPath><g class="hurry-on" clip-path="url(#c${p.id})"><rect x="14" y="166" width="132" height="23"/><text x="18" y="182.5" font-size="13" font-weight="800" fill="#fff" textLength="368" xml:space="preserve">${'HURRY UP  '.repeat(4)}</text></g>`;
+  for(let i=0;i<7;i++)s+=`<rect class="card" x="${-62+i*17}" y="${246+Math.abs(i-3)*2}" width="25" height="35" rx="2" fill="${back}" transform="rotate(${(i-3)*4} ${-50+i*17} 280)"/>`;
+  s+=`<rect class="halo" stroke="${hex(p.id)}" x="-157" y="-7" width="314" height="234" rx="11"/><rect class="ring" stroke="${hex(p.id)}" x="-155" y="-5" width="310" height="230" rx="9"/>`;
+  return s;
+}
+$('defs').innerHTML=MATS.map((m,i)=>`<linearGradient id="m${i}" x1="0" y1="0" x2="1" y2="1"><stop stop-color="${m[1]}"/><stop offset="1" stop-color="${m[2]}"/></linearGradient>`).join('');
+
+function node(parent,key,cls){
+  let g=parent.querySelector(`[data-k="${key}"]`);
+  if(!g){g=document.createElementNS(NS,'g');g.dataset.k=key;g.setAttribute('class',cls);parent.appendChild(g);g.isNew=true}
+  return g;
+}
+function draw(){
+  const L=layout(),n=P.length,cur=P[turn].id,size=isRound()?L.lifeSize:24;
+  const pts=L.poly.map(p=>p.join()).join(' ');
+  $('top').innerHTML=`<polygon points="${pts}" fill="var(--felt)" stroke="var(--rim)" stroke-width="16" stroke-linejoin="round"/>`;
+  [['seats','seat'],['lives','life']].forEach(([id])=>[...$(id).children].forEach(g=>{if(!get(+g.dataset.k))g.remove()}));
+  P.forEach(p=>{
+    const g=node($('seats'),p.id,'seat');g.style.transform=tf(L.seats[p.id]);
+    g.setAttribute('class','seat'+(p.id===cur?' turn':'')+(p.fresh?' new':''));p.fresh=false;
+    const key=[p.mat,p.partner].join();if(g.art!==key){g.innerHTML=seatArt(p);g.art=key}
+    g.setAttribute('tabindex','0');g.setAttribute('role','button');g.setAttribute('aria-label',name(p.id)+' seat');
+    g.onclick=e=>{if(e.target.closest('[data-end]')&&P[turn]===p)return endTurn();sel=p.id;draw()};g.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();sel=p.id;draw()}};
+    const l=node($('lives'),p.id,'life');const q=[...L.lives[p.id]];let dx=0;
+    l.style.transform=tf(q,isRound()?0:94);l.style.pointerEvents='none';
+    if(!isRound())dx=-108;
+    l.innerHTML=`<circle cx="${dx}" r="${size*.78}" fill="#101415" stroke="${hex(p.id)}" stroke-width="${size*.09}"${isRound()?'':' opacity="0"'}/><text class="num" x="${dx}" font-size="${size}" fill="#fff">${p.life}</text>`;
+  });
+  const pad=14,xs=L.poly.map(p=>p[0]),ys=L.poly.map(p=>p[1]);
+  P.forEach(p=>{const[x,y,a,r]=L.seats[p.id],t=a*Math.PI/180;[-70,70].forEach(u=>{const v=r+286;xs.push(x+u*Math.cos(t)-v*Math.sin(t));ys.push(y+u*Math.sin(t)+v*Math.cos(t))})});
+  const x0=Math.min(...xs)-pad,x1=Math.max(...xs)+pad,y0=Math.min(...ys)-pad,y1=Math.max(...ys)+pad,k=Math.min(1000/(x1-x0),670/(y1-y0));
+  $('world').style.transform=`translate(500px,340px) scale(${k}) translate(${-(x0+x1)/2}px,${-(y0+y1)/2}px)`;
+  
+  $('count').textContent=n;$('less').disabled=n<=2;$('more').disabled=n>=8;
+  $('note').textContent=shape==='round'&&n===2?'With two players, Round looks the same as Rectangle. Add a third to see it change.':'Settings are on the console in the middle of the table. Click a seat to see its controls.';
+  drawConsole(L.con);side();clocks();
+}
+const mm=t=>{const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
+const avg=p=>p.turns?mm(Math.round(p.total/p.turns)):'–';
+const late=()=>alarm.on&&turnT>=alarm.min*60;
+function drawConsole(k){
+  const c=$('console'),cur=P[turn].id;c.style.transform=`scale(${k})`;
+  c.innerHTML=`<rect x="-76" y="-37" width="152" height="74" rx="7" fill="#111617" stroke="var(--rim)" stroke-width="3"/>
+  <text class="lbl" style="stroke:none;fill:#a9aca3" x="-58" y="-22" >Game</text>
+  <text class="num clk" id="gclk" y="-19" font-size="22" fill="#fff"></text>
+  <g class="calm"><circle cx="-46" cy="3" r="4.5" fill="${hex(cur)}"/><text class="clk" id="tclk" x="-37" y="7.5" font-size="13" font-weight="700" fill="#fff"></text></g>
+  <clipPath id="cc"><rect x="-70" y="-7" width="140" height="20" rx="4"/></clipPath><g class="hurry-on" clip-path="url(#cc)"><rect x="-70" y="-7" width="140" height="20"/><text x="-66" y="7.5" font-size="13" font-weight="800" fill="#fff" textLength="368" xml:space="preserve">${'HURRY UP  '.repeat(4)}</text></g>
+  <g class="btn" id="cPause" role="button" tabindex="0"><rect x="-70" y="17" width="67" height="16" rx="4" fill="#394244"/><text class="lbl" style="stroke:none" x="-36.5" y="28">${running?'Pause':'Resume'}</text></g>
+  <g class="btn" id="cSet" role="button" tabindex="0"><rect x="3" y="17" width="67" height="16" rx="4" fill="#394244"/><text class="lbl" style="stroke:none" x="36.5" y="28">Settings</text></g>`;
+  const on=(id,f)=>{$(id).onclick=f;$(id).onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();f()}}};
+  on('cPause',toggleRun);on('cSet',()=>{$('settings').hidden=false;$('closeS').focus()});
+  ['rect','round'].forEach(x=>$(x).setAttribute('aria-pressed',shape===x));
+  $('l40').setAttribute('aria-pressed',startLife===40);$('l20').setAttribute('aria-pressed',startLife===20);
+  $('alOn').setAttribute('aria-pressed',alarm.on);$('alOff').setAttribute('aria-pressed',!alarm.on);
+  $('alMin').textContent=alarm.min+' min';$('pause2').textContent=running?'Pause':'Resume';
+}
+function clocks(){
+  const cur=P[turn],h=late();
+  P.forEach(p=>{const g=$('seats').querySelector(`[data-k="${p.id}"]`),me=p===cur,t=g.querySelector('.tnow');
+    t.textContent=mm(me?turnT:p.last);t.setAttribute('fill',me?'#fff':'#8d918a');g.querySelector('.avg').textContent='avg '+avg(p);g.classList.toggle('hurry',me&&h)});
+  $('console').setAttribute('class',h?'hurry-c':'');$('gclk').textContent=mm(game);$('tclk').textContent=name(cur.id)+' '+mm(turnT);
+  $('turnNow').innerHTML=`<i class="dot" style="background:${hex(cur.id)}"></i>${name(cur.id)}’s turn, ${mm(turnT)}${running?'':' (paused)'}`;
+  const p=get(sel),e=$('sideT');if(e)e.textContent=mm(p===cur?turnT:p.last);
+}
+function toggleRun(){running=!running;draw()}
+function skip(s){if(running){game+=s;turnT+=s;clocks()}}
+setInterval(()=>skip(1),1000);
+function endTurn(){const p=P[turn];p.last=turnT;p.total+=turnT;p.turns++;turn=(turn+1)%P.length;turnT=0;draw()}
+const step=(k,v,c='')=>`<span class="step ${c}"><button data-a="${k},-1" aria-label="Decrease">−</button><b>${v}</b><button data-a="${k},1" aria-label="Increase">+</button></span>`;
+function side(){
+  const p=get(sel),a=document.activeElement&&document.activeElement.dataset.a;
+  let h=`<h2><i class="dot" style="background:${hex(p.id)}"></i>${name(p.id)}’s seat</h2><p>In the game, these controls sit on the seat itself.</p><div class="row"><span>Life</span>${step('life',p.life,'big')}</div><h3>Turn time</h3><div class="row"><span>${P[turn]===p?'This turn':'Last turn'}</span><b class="clk" id="sideT"></b></div><div class="row"><span>Average over ${p.turns} ${p.turns===1?'turn':'turns'}</span><b class="clk">${avg(p)}</b></div>`;
+  h+=`<h3>Commanders</h3><div class="row"><span>Cmdr 1 tax</span>${step('tax,0',p.tax[0])}</div>`;
+  if(p.partner)h+=`<div class="row"><span>Cmdr 2 tax</span>${step('tax,1',p.tax[1])}</div>`;
+  h+=`<button data-a="partner">${p.partner?'Remove partner':'Add partner'}</button><h3>Commander damage taken</h3><table><tr><th></th><th>Cmdr 1</th><th>Cmdr 2</th></tr>`;
+  P.filter(o=>o!==p).forEach(o=>{
+    const d=p.dmg[o.id]||[0,0],cell=c=>`<td class="${d[c]>=21?'lethal':''}">${step(`dmg,${o.id},${c}`,d[c])}</td>`;
+    h+=`<tr><td><i class="dot" style="background:${hex(o.id)}"></i> ${name(o.id)}</td>${cell(0)}${o.partner?cell(1):'<td class="none">none</td>'}</tr>`});
+  h+=`</table><p>Turns red at 21 from one commander. Damage also comes off life.</p><h3>Playmat</h3><div class="mats">`;
+  MATS.forEach((m,i)=>h+=`<button data-a="mat,${i}" title="${m[0]}" aria-label="${m[0]} playmat" aria-pressed="${p.mat===i}" style="background:linear-gradient(135deg,${m[1]},${m[2]})"></button>`);
+  h+=`</div><div class="url"><input aria-label="Image link" placeholder="Or paste an image link" disabled><button disabled>Use</button></div><p>Pasting a link is switched off in this mockup.</p>`;
+  $('side').innerHTML=h;
+  if(a){const b=$('side').querySelector(`[data-a="${a}"]`);if(b)b.focus()}
+}
+$('side').onclick=e=>{
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const p=get(sel),a=b.dataset.a.split(',');
+  if(a[0]==='life')p.life+=+a[1];
+  if(a[0]==='tax')p.tax[a[1]]=Math.max(0,p.tax[a[1]]+2*a[2]);
+  if(a[0]==='partner')p.partner=!p.partner;
+  if(a[0]==='mat')p.mat=+a[1];
+  if(a[0]==='dmg'){const d=p.dmg[a[1]]=p.dmg[a[1]]||[0,0],nv=Math.max(0,d[a[2]]+ +a[3]);p.life-=nv-d[a[2]];d[a[2]]=nv}
+  draw();
+};
+function keepTurn(f){const c=P[turn].id;f();turn=Math.max(0,P.findIndex(p=>p.id===c))}
+$('more').onclick=()=>keepTurn(()=>{const id=COL.findIndex((c,i)=>!get(i));P.push(add(id));if(isRound())reslot();else{slots[id]=P.length-1;order()}sel=id;draw()})||draw();
+$('less').onclick=()=>{const gone=Math.max(...P.map(p=>p.id)),was=slots[gone],n=P.length;
+  if(P[turn].id===gone){turn=(turn+1)%n;turnT=0}
+  keepTurn(()=>{P=P.filter(p=>p.id!==gone);P.forEach(p=>delete p.dmg[gone]);delete slots[gone];if(was!==n-1||isRound())reslot()});
+  if(sel===gone)sel=P[0].id;draw()};
+$('rect').onclick=()=>{if(shape!=='rect'){reslot();shape='rect';draw()}};
+$('round').onclick=()=>{shape='round';draw()};
+$('end').onclick=endTurn;$('f1').onclick=()=>skip(60);$('f5').onclick=()=>skip(300);
+$('closeS').onclick=()=>$('settings').hidden=true;document.addEventListener('keydown',e=>{if(e.key==='Escape')$('settings').hidden=true});
+$('l40').onclick=()=>{startLife=40;draw()};$('l20').onclick=()=>{startLife=20;draw()};
+$('alOn').onclick=()=>{alarm.on=true;draw()};$('alOff').onclick=()=>{alarm.on=false;draw()};
+$('alLess').onclick=()=>{alarm.min=Math.max(1,alarm.min-1);draw()};$('alMore').onclick=()=>{alarm.min=Math.min(60,alarm.min+1);draw()};
+$('pause2').onclick=toggleRun;
+$('newGame').onclick=()=>{P.forEach(p=>Object.assign(p,{life:startLife,tax:[0,0],dmg:{},last:0,total:0,turns:0}));game=turnT=0;draw()};
+$('tilt').onclick=()=>{const t=$('stage').classList.toggle('tilt');$('tilt').setAttribute('aria-pressed',t)};
+// Optional start state, e.g. #round,6,tilt
+const q=location.hash.slice(1).split(',');
+if(+q[1])while(P.length<Math.min(8,+q[1]))$('more').click();
+if(q[0]==='round')$('round').click();
+if(q[2]==='tilt')$('tilt').click();if(q[2]==='late')turnT=605;if(q[2]==='set')$('settings').hidden=false;
+sel=0;turn=P.findIndex(p=>p.id===0);draw();
+</script>
+</body>
+</html>

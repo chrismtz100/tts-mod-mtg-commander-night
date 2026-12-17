@@ -211,7 +211,7 @@ None of these has been tried yet. Each could change the design, so check them in
 
 ## Mockup
 
-`.superpowers/brainstorm/6755-1797474002/content/table-mockup-v2.html` shows both shapes, the timers, the reminder and the settings panel. Its colours and playmats are placeholders.
+`2026-12-16-mtg-dynamic-table-mockup.html` in this folder shows both shapes, the timers, the reminder and the settings panel. Its colours and playmats are placeholders.
 
 ## Left to the builder
 
