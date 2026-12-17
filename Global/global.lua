@@ -264,6 +264,7 @@ local function resize(change, done, before)
   local old
   Mover.resize(function(new)
     old = Layout.compute(s).seats
+    Cannon.clear() -- the middle moves, so fired dice would end up on someone's board
     change(new)
   end, function(ok, message)
     if not ok then

@@ -190,11 +190,14 @@ function SeatPanel.face(colour, picture)
   return d
 end
 
+local faced = {} -- panel -> true once it has been set; a save may still show who sat there last
 local function showFace(colour, picture)
   local o = Board.sideObject("face", colour)
   if not o then return end
   if picture then Kit.show(o.VisualUI, o.guid, SeatPanel.face(colour, picture), Kit.flat(FACE, FACE))
-  else Kit.hide(o.VisualUI, o.guid) end
+  elseif faced[o.guid] then Kit.hide(o.VisualUI, o.guid)
+  else o.VisualUI.setDocument("") end
+  faced[o.guid] = true
 end
 
 local snapped = {} -- seat object -> whether its snap points include a partner

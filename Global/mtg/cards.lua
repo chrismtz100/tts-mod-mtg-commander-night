@@ -51,7 +51,7 @@ function Cards.bag(cards, back, at, name)
     contents[i].Memo = card.id
   end
   return {Name = "Bag", Nickname = name, Description = "Drag a token out, or right-click and Search to pick one. It never runs out.",
-    Tags = {"refill"}, Transform = transform(at), ColorDiffuse = {r = 0.42, g = 0.29, b = 0.2},
+    Tags = {"refill"}, Transform = transform(at), ColorDiffuse = {r = 0.62, g = 0.45, b = 0.3},
     Bag = {Order = 1}, ContainedObjects = contents} -- first in, first out: dragging goes through them in turn
 end
 

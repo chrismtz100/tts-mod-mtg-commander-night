@@ -85,10 +85,10 @@ function Cannon.fire(job)
   end
 end
 
--- Takes away the dice this seat shot, except those someone has picked up since.
+-- Takes away the dice this seat shot, or everyone's, except those someone has picked up since.
 function Cannon.clear(colour)
   for _, o in ipairs(getObjectsWithTag(Cannon.SHOT)) do
-    if o.memo == colour and not o.held_by_color then o.destruct() end
+    if (not colour or o.memo == colour) and not o.held_by_color then o.destruct() end
   end
 end
 

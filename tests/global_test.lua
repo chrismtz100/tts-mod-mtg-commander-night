@@ -748,6 +748,15 @@ play("a shot whose seat goes away, or whose dice are taken, says nothing", funct
   eq(MTG.state().seats.Blue, nil); eq(#host.heard, 0)
 end)
 
+play("fired dice go when the table changes, because the middle moves", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-right", "fire"); w.pass(1.2)
+  eq(#getObjectsWithTag("cannon-shot") > 0, true)
+  w.click(host, "mtg-console", "settings"); w.click(host, "mtg-settings", "players.1"); w.pass(10)
+  eq(#MTG.state().order, 3)
+  eq(#getObjectsWithTag("cannon-shot"), 0)
+end)
+
 play("a die dropped on your own cannon is fired, on someone else's it isn't", function(w)
   local _, bo = table2(w)
   local mine, theirs = MTG.Layout.cannon(MTG.state(), "Blue"), MTG.Layout.cannon(MTG.state(), "Red")
