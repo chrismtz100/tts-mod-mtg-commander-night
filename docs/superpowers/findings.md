@@ -149,3 +149,35 @@ Checked on one computer, alone, with no script errors. Real decks were used:
 | Custom card back | Used, and kept after saving and loading |
 
 Not checked: importing as a player who isn't the host, a deck with custom Archidekt cards (none was found), a private deck (one that doesn't exist gives the same message), and the messages for a busy or broken website, which are covered by `tests/` only.
+
+## Fourth round: side boards (2026-12-17)
+
+How TTS behaves:
+
+- The Tab line and panels are both see-through, and TTS paints the one whose centre is nearest to the camera last. A board's panel was painted over the line. Scripts can't change the order. Solid objects never cover the line, so playmats and board backs are now solid models.
+- Buttons stop working on a panel that lies under the surface cards rest on. The tabletop's collider is therefore 0.05 inch higher than what is drawn, and the solid layers lie between the two.
+- **On the table, a picture in a panel is drawn only if it covers the middle of the panel.** Otherwise its place stays empty, without an error. The Steam picture has a small panel of its own for this reason. Windows on the screen don't have the problem.
+- With `ambient_type` 1 the light takes its colour from the background picture. The fireplace made white things lavender. It is now a gradient (type 2).
+- A new object can't be given a speed until it has stopped spawning and two more frames have passed.
+- Dice roll on by about 13% of the distance, so the cannon aims at 0.87 of it.
+- An object ignores typed numbers until its `max_typed_number` is set, even if it has `onNumberTyped`.
+- A bag with `Order = 1` gives the first thing put in. A copy that goes back in lands at the end, so dragging goes through the tokens in turn.
+- `steamcommunity.com/profiles/<id>/?xml=1` holds the address of a player's picture, also for private profiles, without a key.
+
+Checked on one computer, alone, with no script errors:
+
+| Check | Result |
+|---|---|
+| Tab line across two boards, in two directions | Whole; hidden only where it crosses a button |
+| The cannon, all eight seats of a round table, three shots each | Every die stopped in the middle, at most 12 inches from the aim |
+| A coin dragged from the chest and dropped on the cannon | Fired, result in chat |
+| The owner's three decks | 98, 103 and 100 cards, the totals on Archidekt; bags with 6, 17 and 21 tokens |
+| The same token taken four times | Four copies; the bag still held all six kinds |
+| A marker dropped on a card, then the card dragged; a number typed on a marker | Travels with it; number set, and kept after saving and loading |
+| Eight players, Round to Rectangle with cards, bags and a marker out | Everything moved with its board |
+| Counters, partner, playmat, hand after saving and loading | Kept |
+| A real game from before this round | Every card on its own board; life, damage, clocks and border kept |
+| Place in line with eight players (seats filled by a stand-in) | "You're next" to "7th in line" |
+| Speed | About 140 frames per second with two seats |
+
+Not checked: the Steam lookup in TTS itself (the owner must allow the website; the page was read outside TTS, and a sample picture was shown), another person's screen, and pressing these buttons as someone who isn't the host.

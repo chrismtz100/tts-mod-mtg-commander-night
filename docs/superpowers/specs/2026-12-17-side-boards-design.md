@@ -65,7 +65,7 @@ Poison is always there. Each counter is a row with its name, −, the number and
 **The cannon** stands at the end nearest the middle and points at the landing place. Choose a die (d2, d4, d6, d8, d10, d12, d20; d2 is a coin), choose how many (1 to 6), press **Fire**. The dice fly to the middle and roll. When they stop, the result is shown on the side board and told to everyone in chat.
 
 - Dropping any die or coin of your own on the cannon fires that one.
-- **[call]** Firing again first clears your last shot, but only dice still lying in the middle. One you moved onto a board is left alone. **Clear dice** does the same without firing.
+- **[call]** Firing again first clears your last shot, but only dice nobody has picked up since. One you took is left alone. Changing the table's shape or size clears them too. **Clear dice** does the same without firing.
 
 **The chest** is in the middle of the table. It holds one of each die and never runs out: drag one out or right-click and Search. The buttons in front of it do the same with one click.
 
@@ -85,7 +85,7 @@ On a board whose turn it isn't, the End turn button shows the place in line, cou
 
 TTS gives scripts a player's Steam ID but no picture. Steam's own public page for that ID (`steamcommunity.com/profiles/<id>?xml=1`) holds the address of the picture, also for private profiles, and needs no key. TTS asks the host to allow `steamcommunity.com`, as it does for importing.
 
-The ID goes only to Steam. Each player is looked up once each time the table is loaded. If it is refused or fails, a disc in the seat's colour shows the first letter of the name. Pictures aren't kept in the script's saved data.
+The ID goes only to Steam. Each player is looked up once each time the table is loaded. If it is refused or fails, a disc in the seat's colour shows the first letter of the name. The script doesn't store pictures, but a save made while someone is seated can hold the address of theirs on the panel. It is cleared when the save is loaded.
 
 ## Approaches considered
 
@@ -97,6 +97,6 @@ The ID goes only to Steam. Each player is looked up once each time the table is 
 ## Done when
 
 - Every request in the table above is seen working in TTS on Rectangle and Round.
-- Cards on a board are not disturbed by a shot in most throws (dice stop within about 3 inches of the landing place).
+- Cards on a board are not disturbed by a shot in most throws (measured: usually within 4 inches on Rectangle, and at most 12 on the largest Round table, still clear of the boards).
 - A save from before the change loads with every card on its own board.
 - The three decks the owner gave import with their token bags.

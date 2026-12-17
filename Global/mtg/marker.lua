@@ -21,6 +21,7 @@ function onNumberTyped(_, typed) set(typed); return true end
 function onSave() return tostring(n) end
 function onLoad(saved)
   n = tonumber(saved) or 1
+  self.max_typed_number = 9999 -- without it TTS ignores typed numbers
   local name = self.getName()
   local function button(id, x, label)
     return {component = "tts.button", props = {label = label}, events = {activate = {callback = id}},

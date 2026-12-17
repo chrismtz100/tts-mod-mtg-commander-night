@@ -4,11 +4,13 @@ Written 2026-12-16. To resume with Claude Code, open this folder and say: **"Rea
 
 ## Where things stand
 
-The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 170 passed, 0 failed.
+The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 199 passed, 0 failed.
 
 On 2026-12-17 a second round was finished: choosing a seat, Space, snapping, the command zone, the two settings windows and the fireplace. See its [design](superpowers/specs/2026-12-16-table-comfort-design.md) and [plan](superpowers/plans/2026-12-16-table-comfort.md).
 
 On the same day the table got its own deck importer, for Archidekt links, and stopped using rikrassen's. See its [design](superpowers/specs/2026-12-17-card-importer-design.md) and [plan](superpowers/plans/2026-12-17-card-importer.md).
+
+The night after, the boards got side boards with counters, a dice cannon and a token bag, and the owner's list of 13 changes was built. See its [design](superpowers/specs/2026-12-17-side-boards-design.md), [plan](superpowers/plans/2026-12-17-side-boards.md) and [notes for the owner](NOTES-2026-12-17.md).
 
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
@@ -59,10 +61,10 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 
 ## What is left
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, and whether TTS's own turn marker behaves when the current player leaves.
-2. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024). Publishing has not been approved. Nothing in the table needs anyone's permission any more.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves.
+2. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024), which still shows the table before the side boards. Publishing has not been approved. Nothing in the table needs anyone's permission any more.
 
-Also not seen on screen: a spectator's **Choose a seat** button (the script shows it, but screenshots don't work for spectators). The scene looks a little dim; nothing was changed.
+Also not seen on screen: a spectator's **Choose a seat** button (the script shows it, but screenshots don't work for spectators).
 
 ## What the owner has agreed to
 
@@ -88,8 +90,12 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
 | `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
 | `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
+| `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
+| `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
+| `Global/mtg/refill.lua` | Keeps the token bags and the dice chest full |
+| `Global/mtg/avatars.lua` | Steam pictures |
 | `Global/mtg/mats.lua` | Playmat gallery and links |
-| `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background |
+| `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background and the light |
 | `Global/mtg/panels/` | What each panel shows |
 | `tests/global_test.lua` | Runs the whole Global script against a small stand-in for TTS |
 
