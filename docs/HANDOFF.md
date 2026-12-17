@@ -4,7 +4,7 @@ Written 2026-12-16. To resume with Claude Code, open this folder and say: **"Rea
 
 ## Where things stand
 
-The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done and its fixes are in, but **those fixes have not been run inside TTS yet**. `lua tests/run.lua` gives 113 passed, 0 failed.
+The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 113 passed, 0 failed.
 
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
@@ -56,12 +56,11 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 
 ## What is left
 
-1. **Check the review fixes in TTS.** See "Final review" in [findings](superpowers/findings.md) for what changed and the five checks to do.
-2. **Play with a friend.** Check from their screen: joining (also two people at once), hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
-3. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
-4. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
+1. **Play with a friend.** Check from their screen: joining (also two people about a second apart), hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
+2. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
+3. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
 
-Also not checked: rewinding across a seat removal (adding a seat was checked), the HURRY UP text on the console at its final size, and a spectator's view of Join table. The scene looks a little dim; nothing was changed.
+Also not checked: a spectator's view of Join table. The scene looks a little dim; nothing was changed.
 
 ## What the owner has agreed to
 

@@ -58,7 +58,7 @@ Script diagnostics: no errors, five type-hint warnings (`global.lua`, `board.lua
 
 ## Final review (2026-12-16)
 
-One pass over all the scripts. Each fault below was shown first by a failing test in `tests/global_test.lua`, then fixed. That file uses a stand-in for TTS, so **none of this has been run in the game yet**.
+One pass over all the scripts. Each fault below was shown first by a failing test in `tests/global_test.lua`, then fixed. That file uses a stand-in for TTS; the table after it says what was then checked in the game.
 
 | Fault | Fix |
 |---|---|
@@ -71,12 +71,23 @@ One pass over all the scripts. Each fault below was shown first by a failing tes
 | Confirming two removals quickly could leave no seats | The last seat is never removed |
 | A playmat picker stayed open for the next person at that colour | It closes when its player leaves the colour |
 
-Checks to do in TTS:
+Checked in TTS on Windows, alone at the table, with no script errors:
 
-1. Load the table: no errors, and all panels appear.
-2. Open settings, save, reload: settings are closed, and the Settings button opens and closes them. The same after a rewind.
-3. Add a seat and remove one holding cards. Both still work, and the bag holds everything.
-4. Hold a card and add a seat: after 15 seconds the host is told who it is waiting for.
-5. With friends: two people press Join about a second apart and get different seats.
+| Check | Result |
+|---|---|
+| Settings and picker open, full save, reload | Both come back closed, and Settings opens and closes |
+| Adding seats in Round | Pass, one hand zone per seat |
+| Removing a seat with a deck, loose cards and a hand | All 52 cards in the bag, and the turn passed on |
+| Rewinding across that removal | Pass: seat, cards and life are back |
+| Holding a card for over 15 seconds | Nothing changed, and the message named the holder |
+| Picking up a card while the rewind point is saved | The move waited, then finished |
+| An error while bagging | Reported, and the next change went through |
+| HURRY UP on the console | Fits and is easy to read |
+
+Not checked: two real people joining about a second apart. That needs friends.
+
+- On the host, `player.changeColor` takes effect at once.
+- TTS stores its own rewind points every 10 seconds or so, also right after a move. The point from before a change can be two or three steps back; use the slider in the Rewind panel.
+- TTS keeps you in the seat you had before a load or rewind. If you were a spectator, you still are.
 
 Seen but left alone: if a new tabletop model never downloads, the old top is removed after 60 seconds (`Board.sync`), and cards could fall. Rewind would bring them back. How TTS reports a failed download needs checking first.

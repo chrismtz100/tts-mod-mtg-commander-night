@@ -15,7 +15,7 @@ The host presses **Start** on the console in the middle. **Settings**, also on t
 
 Put your deck on the **Deck** spot for the **Draw** button to work. Putting a card on a commander spot fills in its name. **Untap** straightens the cards on your mat, except those on the marked spots.
 
-A removed seat's cards go into a bag in the middle of the table. TTS's **Rewind** has a point saved just before every change to the table.
+A removed seat's cards go into a bag in the middle of the table. TTS's **Rewind** has a point saved just before every change to the table. TTS also saves its own points, so it may be two or three steps back.
 
 ## Working on it
 
