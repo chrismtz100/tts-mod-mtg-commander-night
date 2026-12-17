@@ -97,6 +97,70 @@ local function round(state)
   }
 end
 
+-- The nearest sensible place on the table for a loose thing: where it is, if that is on the table.
+function Layout.keepOn(layout, x, z)
+  local t, edge = layout.table, 2.4
+  if not layout.life then
+    local away = t.scaleX - edge
+    if math.abs(x - t.x) <= away and math.abs(z) <= t.scaleZ - edge then return x, z end
+    return math.max(t.x - away, math.min(t.x + away, x)), 0 -- the strip between the rows
+  end
+  local furthest = 0 -- how far it is towards the side it is nearest to
+  for i = 0, t.sides - 1 do
+    local a = math.rad(360 / t.sides * i)
+    furthest = math.max(furthest, -x * math.sin(a) - z * math.cos(a))
+  end
+  local shrink = math.min(1, (t.scaleX - edge) / math.max(furthest, 1))
+  return x * shrink, z * shrink
+end
+
+-- Open places in the middle for loose things: the importer (k = 0) and bags of removed cards.
+function Layout.spare(state, k)
+  local layout = Layout.compute(state)
+  if not layout.life then
+    local away = math.min(10.5 + 4.5 * math.floor(k / 2), layout.table.scaleX - 2.4)
+    return layout.console.x + (k % 2 == 0 and 1 or -1) * away, 0
+  end
+  local n, first = #state.order, layout.life[state.order[1]]
+  local r = math.sqrt(first.x * first.x + first.z * first.z)
+  return Layout.toWorld({x = 0, z = 0, yaw = 360 / n * (k + 0.5)}, 0, -r)
+end
+
+local function near(taken, x, z)
+  for _, p in ipairs(taken) do
+    if (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 9 then return true end
+  end
+  return false
+end
+
+-- The first of those places, after the importer's, with none of the taken points within 3 inches.
+function Layout.clearSpare(state, taken)
+  local x, z
+  for k = 1, 8 do
+    x, z = Layout.spare(state, k)
+    if not near(taken, x, z) then return x, z end
+  end
+  -- All in use: step in towards the middle from the last one.
+  local t = Layout.compute(state).table
+  for _ = 1, 10 do
+    if not near(taken, x, z) then break end
+    x = x + (x > t.x and -3 or 3)
+  end
+  return x, z
+end
+
+-- Like keepOn, but also steps inwards until it is clear of the taken points.
+function Layout.bringBack(layout, x, z, taken)
+  x, z = Layout.keepOn(layout, x, z)
+  for _ = 1, 10 do
+    if not near(taken, x, z) then break end
+    local dx, dz = layout.table.x - x, -z
+    local d = math.max(1, math.sqrt(dx * dx + dz * dz))
+    x, z = x + 3 * dx / d, z + 3 * dz / d
+  end
+  return x, z
+end
+
 function Layout.compute(state)
   return Layout.usesRound(state) and round(state) or rect(state)
 end

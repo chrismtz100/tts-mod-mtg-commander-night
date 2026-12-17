@@ -72,6 +72,7 @@ function State.removeSeat(s, colour)
   if s.turn == colour then
     s.turn = s.order[at % #s.order + 1]
     if s.turn == colour then s.turn = nil end
+    s.clocks.turn, s.alarm.fired = 0, false
   end
   table.remove(s.order, at)
   s.seats[colour], s.slots[colour] = nil, nil

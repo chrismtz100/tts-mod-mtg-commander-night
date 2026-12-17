@@ -1,4 +1,5 @@
 local Layout = require("mtg.layout")
+local State = require("mtg.state")
 local ALL = {"Red","Blue","White","Green","Orange","Purple","Yellow","Pink"}
 local FOUR = {Red = 0, Blue = 1, White = 2, Green = 3}
 
@@ -113,4 +114,44 @@ test("seatAt uses the centre point", function()
   eq(Layout.seatAt(seats, -2, -5), "Red")
   eq(Layout.seatAt(seats, 0, 0), nil)
   eq(Layout.seatAt(seats, -16, -40), nil)
+end)
+
+test("spare places in the middle are clear of seats, life totals and the console", function()
+  for _, shape in ipairs({"rect", "round"}) do
+    for n = 2, 8 do
+      local s = State.new()
+      for i = 1, n do State.addSeat(s) end
+      State.setShape(s, shape)
+      local l = Layout.compute(s)
+      for k = 0, 2 do
+        local x, z = Layout.spare(s, k)
+        local w, h = k == 0 and 3.2 or 1.2, k == 0 and 1.9 or 1.2 -- half the size of the importer, or of a bag
+        for _, p in pairs(l.seats) do
+          local lx, lz = Layout.toLocal(p, x, z)
+          if math.abs(lx) < 15 + w and math.abs(lz) < 12 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
+        end
+        for _, p in pairs(l.life or {}) do
+          local lx, lz = Layout.toLocal(p, x, z)
+          if math.abs(lx) < 1.2 * l.lifeSize + w and math.abs(lz) < 0.78 * l.lifeSize + h then
+            error(shape .. n .. " spare " .. k .. " on a life total")
+          end
+        end
+        if math.abs(x - l.console.x) < 6.8 * l.console.scale + w and math.abs(z) < 3.3 * l.console.scale + h then
+          error(shape .. n .. " spare " .. k .. " on the console")
+        end
+      end
+    end
+  end
+end)
+
+test("spare places are always on the table", function()
+  for n = 1, 8 do
+    local s = State.new()
+    for i = 1, n do State.addSeat(s) end
+    local t = Layout.compute(s).table
+    for k = 0, 8 do
+      local x = Layout.spare(s, k)
+      if math.abs(x - t.x) > t.scaleX - 2.4 then error(n .. " seats, spare " .. k .. " is off the table") end
+    end
+  end
 end)

@@ -4,8 +4,10 @@ local State = require("mtg.state")
 local Board = require("mtg.board")
 local Mover = {}
 
+Mover.MOVING = "seat-moving"
 local WAIT_SECONDS = 15  -- how long to wait for people to let go of cards
 local UNHIDE_AFTER = 0.6
+local MOVING = Mover.MOVING -- marks what we froze or hid, so a save made mid-move can be put right
 
 local queue, busy = {}, false
 local searching = {}     -- player colour -> true while they look through a deck or bag
@@ -13,15 +15,23 @@ local getState, setState -- given by Global, which owns the live state
 
 function Mover.init(get, set) getState, setState = get, set end
 
--- Where each object goes. Only objects whose centre is on a seat that moves are listed.
-function Mover.plan(objects, oldSeats, newSeats)
-  local plan = {}
+-- Where each object goes. Listed are objects whose centre is on a seat that moves, and, if the new
+-- layout is given, loose ones that would otherwise be left off the table.
+function Mover.plan(objects, oldSeats, newSeats, layout)
+  local plan, taken = {}, {}
   for i, o in ipairs(objects) do
-    local colour = Layout.seatAt(oldSeats, o.x, o.z)
+    local colour = not o.stay and Layout.seatAt(oldSeats, o.x, o.z)
     local from, to = oldSeats[colour or ""], newSeats[colour or ""]
     if from and to and (from.x ~= to.x or from.z ~= to.z or from.yaw ~= to.yaw) then
       local x, z = Layout.toWorld(to, Layout.toLocal(from, o.x, o.z))
       plan[#plan + 1] = {index = i, x = x, z = z, dyaw = to.yaw - from.yaw}
+    elseif layout and not to and not o.stay then
+      local x, z = Layout.keepOn(layout, o.x, o.z)
+      if x ~= o.x or z ~= o.z then
+        x, z = Layout.bringBack(layout, x, z, taken)
+        taken[#taken + 1] = {x = x, z = z}
+        plan[#plan + 1] = {index = i, x = x, z = z, dyaw = 0}
+      end
     end
   end
   return plan
@@ -88,7 +98,7 @@ end
 
 local function pose(o)
   local p, r = o.getPosition(), o.getRotation()
-  return {o = o, x = p.x, y = p.y, z = p.z, rx = r.x, ry = r.y, rz = r.z}
+  return {o = o, x = p.x, y = p.y, z = p.z, rx = r.x, ry = r.y, rz = r.z, stay = o.hasTag(MOVING)}
 end
 
 local function put(q, x, z, dyaw)
@@ -100,7 +110,8 @@ local function move(change)
   local new = State.load(State.save(old))
   local changed, problem = pcall(change, new)
   if not changed then return false, problem, {}, {} end
-  local from, to = Layout.compute(old).seats, Layout.compute(new).seats
+  local after = Layout.compute(new)
+  local from, to = Layout.compute(old).seats, after.seats
 
   local loose, hands, unlock, hidden = {}, {}, {}, {}
   for i, o in ipairs(Mover.looseObjects()) do loose[i] = pose(o) end
@@ -112,18 +123,19 @@ local function move(change)
     end
   end
   local function hide(o, colour)
-    o.setHiddenFrom(everyoneBut(colour)); hidden[#hidden + 1] = o
+    o.addTag(MOVING); o.setHiddenFrom(everyoneBut(colour)); hidden[#hidden + 1] = o
   end
 
   local ok, err = pcall(function()
-    local plan = Mover.plan(loose, from, to)
+    local plan = Mover.plan(loose, from, to, after)
     for _, step in ipairs(plan) do
       local q = loose[step.index]
-      if q.o.is_face_down then hide(q.o, Layout.seatAt(from, q.x, q.z)) end
+      local owner = Layout.seatAt(from, q.x, q.z)
+      if q.o.is_face_down and owner then hide(q.o, owner) end
     end
     for _, q in ipairs(hands) do hide(q.o, q.colour) end
     for _, q in ipairs(loose) do
-      if not q.o.locked then q.o.locked = true; unlock[#unlock + 1] = q.o end
+      if not q.o.locked then q.o.addTag(MOVING); q.o.locked = true; unlock[#unlock + 1] = q.o end
     end
     Board.syncHands(new)
     for _, step in ipairs(plan) do put(loose[step.index], step.x, step.z, step.dyaw) end
@@ -145,8 +157,19 @@ local function move(change)
   return ok, err, unlock, hidden
 end
 
+-- Saves a rewind point, then holds further ones back until the move is over.
+local function rewindPoint(continue)
+  local went = false
+  local function once()
+    if not went then went = true; continue() end
+  end
+  storeRewindState(once, true)
+  Wait.time(once, 2) -- carry on even if TTS never answers
+end
+
 local function finish(job, ok, message)
   busy = false
+  allowRewindStore()
   if job.done then job.done(ok, message) end
   Mover.next()
 end
@@ -154,9 +177,16 @@ end
 local function settle(job, ok, err, unlock, hidden)
   local started = Time.time
   local function release()
+    for _, o in ipairs(getObjectsWithTag(MOVING)) do
+      if o.hasTag("removed-seat") and o.locked then -- a new bag, waiting above the table
+        local p = o.getPosition()
+        o.setPosition({p.x, Board.SURFACE_Y + 0.3, p.z}); o.locked = false
+      end
+    end
     for _, o in ipairs(unlock) do if not o.isDestroyed() then o.locked = false end end
     Wait.time(function()
       for _, o in ipairs(hidden) do if not o.isDestroyed() then o.setHiddenFrom({}) end end
+      for _, o in ipairs(getObjectsWithTag(MOVING)) do o.removeTag(MOVING) end
       finish(job, ok, not ok and tostring(err) or nil)
     end, UNHIDE_AFTER)
   end
@@ -169,7 +199,9 @@ function Mover.next()
   local job = table.remove(queue, 1)
   local function start()
     local function go() settle(job, move(job.change)) end
-    if job.before then job.before(go) else go() end
+    rewindPoint(function()
+      if job.before then job.before(go) else go() end
+    end)
   end
   local function tooLong()
     local names = busyNames()
@@ -177,6 +209,13 @@ function Mover.next()
     finish(job, false, "Waiting for " .. who .. " to let go of cards")
   end
   Wait.condition(start, function() return #busyNames() == 0 and not cardsInFlight() end, WAIT_SECONDS, tooLong)
+end
+
+-- For loading: frees anything that was saved or rewound to in the middle of a move.
+function Mover.recover()
+  for _, o in ipairs(getObjectsWithTag(MOVING)) do
+    o.locked = false; o.setHiddenFrom({}); o.removeTag(MOVING)
+  end
 end
 
 -- Queues change(state), which edits a copy of the state. `before`, if given, runs once the table

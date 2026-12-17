@@ -125,7 +125,17 @@ function Board.sync(s)
   removeExtra("mtg-seat", s.seats)
   for colour, pose in pairs(layout.life or {}) do syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
+  Board.placeImporter(s)
   for _, name in ipairs({"console", "settings", "scores", "join", "picker"}) do syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}) end
+end
+
+-- The deck importer is an ordinary object in the save; we only keep it in its place.
+function Board.placeImporter(s)
+  local o = tagged("mtg-importer")
+  if not o then return end
+  local x, z = Layout.spare(s, 0)
+  o.setPosition({x, Board.SURFACE_Y + 0.1, z}); o.setRotation({0, 180, 0})
+  o.locked = true
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end

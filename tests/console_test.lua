@@ -75,3 +75,11 @@ test("the life panel shows that seat's life and name", function()
   local n = LifePanel.document(s, "Red", ctx).nodes
   eq(n.life.props.text, "-5"); eq(n.name.props.text, "Sam")
 end)
+
+test("choosing a seat to remove lists empty seats first", function()
+  local s = game(4)
+  local n = Settings.document(s, {names = {Red = "Sam"}, host = "Blue", removing = true}).nodes
+  local function place(c) local b = n["remove." .. c].style return b.top * 10 + b.left end
+  for _, c in ipairs({"Blue", "White", "Green"}) do eq(place(c) < place("Red"), true) end
+  eq(n["remove.Red"].props.label:find("Sam") ~= nil, true); eq(n.players, nil)
+end)

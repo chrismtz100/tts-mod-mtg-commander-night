@@ -1,5 +1,6 @@
 -- Everyday card tools: draw, untap and reading commander names.
 local Layout = require("mtg.layout")
+local State = require("mtg.state")
 local Mover = require("mtg.mover")
 local SeatPanel = require("mtg.panels.seat")
 local Tools = {}
@@ -46,6 +47,50 @@ function Tools.commanderAt(s, o)
   local i = spot == "cmdr1" and 1 or spot == "cmdr2" and s.seats[colour].partner and 2
   local name = o.getName():match("^[^\n]+")
   if i and name then return colour, i, name end
+end
+
+-- Puts everything on a seat and in its hand into one bag in the middle of the table, in one frame,
+-- so nothing is seen on the way. Returns the number of things bagged.
+function Tools.bagSeat(s, colour, name)
+  local pose, things = Layout.compute(s).seats[colour], {}
+  for _, o in ipairs(Mover.looseObjects()) do
+    local p = o.getPosition()
+    local lx, lz = Layout.toLocal(pose, p.x, p.z)
+    if math.abs(lx) <= Layout.W / 2 and math.abs(lz) <= Layout.D / 2 then things[#things + 1] = o end
+  end
+  for _, o in ipairs(Player[colour].getHandObjects(1)) do things[#things + 1] = o end
+  if #things == 0 then return 0 end
+
+  local contents = {}
+  for i, o in ipairs(things) do contents[i] = o.getData() end
+  local after = State.load(State.save(s)) -- the bag must be clear of the table as it will be without this seat
+  State.removeSeat(after, colour)
+  local bags, layout = {}, Layout.compute(after)
+  for i, o in ipairs(getObjectsWithTag("removed-seat")) do -- a bag put on a bag would go inside it
+    local p = o.getPosition()
+    local bx, bz = Layout.keepOn(layout, p.x, p.z)
+    bags[i] = {x = bx, z = bz}
+  end
+  local x, z = Layout.clearSpare(after, bags)
+  spawnObjectData({data = {Name = "Bag", Nickname = name .. "'s cards", Locked = true,
+    Tags = {"removed-seat", Mover.MOVING}, -- waits above the table; the move sets it down at the end
+    Transform = {posX = x, posY = 6, posZ = z, rotX = 0, rotY = 0, rotZ = 0, scaleX = 1, scaleY = 1, scaleZ = 1},
+    ColorDiffuse = {r = 0.42, g = 0.29, b = 0.2}, ContainedObjects = contents}})
+  for _, o in ipairs(things) do o.destruct() end
+  return #things
+end
+
+-- The importer drops decks on the rows of buttons below the mat. Lift anything that appears there
+-- by itself onto the mat.
+function Tools.liftImported(s, o)
+  if o.type ~= "Card" and o.type ~= "Deck" then return end
+  local p, seats = o.getPosition(), Layout.compute(s).seats
+  local colour = Layout.seatAt(seats, p.x, p.z)
+  if not colour or o.held_by_color then return end
+  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
+  if lz >= SeatPanel.MAT_BOTTOM then return end
+  local x, z = Layout.toWorld(seats[colour], lx, lz + 10)
+  o.setPosition({x, math.max(p.y, 1.5), z})
 end
 
 return Tools

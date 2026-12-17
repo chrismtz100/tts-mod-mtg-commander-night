@@ -16,7 +16,7 @@ local Mats = require("mtg.mats")
 
 local s = State.new()
 local flash = false -- flips each second while someone is late
-local settingsOpen = false
+local settingsOpen, removing = false, false -- removing: the panel is asking which seat should go
 local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, link} while they pick a playmat
 local linkTries = 0  -- links entered so far
@@ -46,7 +46,7 @@ end
 local function context()
   local names, h = {}, host()
   for colour in pairs(occupied()) do names[colour] = Player[colour].steam_name end
-  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen,
+  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name, seatFree = freeSeat() ~= nil}
 end
 
@@ -73,10 +73,11 @@ end
 local function syncTurns()
   local here, order = occupied(), {}
   for _, colour in ipairs(s.order) do if here[colour] then order[#order + 1] = colour end end
-  if not s.turn or #order == 0 then Turns.enable = false return end
+  -- It also can't hold an empty seat's turn: it would push the turn on to someone else.
+  if not s.turn or not here[s.turn] then Turns.enable = false return end
   Turns.type, Turns.order = 2, order
   Turns.enable = true
-  if here[s.turn] and Turns.turn_color ~= s.turn then Turns.turn_color = s.turn end
+  if Turns.turn_color ~= s.turn then Turns.turn_color = s.turn end
 end
 
 -- Brings the clocks up to this moment. Anything that starts, stops or resets them calls it first.
@@ -152,7 +153,7 @@ end
 
 -- Table settings
 
-local function resize(change, done)
+local function resize(change, done, before)
   Mover.resize(change, function(ok, message)
     if not ok then
       local h = host()
@@ -161,7 +162,7 @@ local function resize(change, done)
     if done then done(ok) end
     syncTurns()
     refresh()
-  end)
+  end, before)
 end
 
 -- Runs the action, after asking the host first when `ask` is true.
@@ -178,7 +179,10 @@ local function setShape(a, shape)
 end
 
 local function changePlayers(a, by)
-  if by ~= "1" then return end
+  if by == "-1" then
+    if #s.order > 1 then removing = true end
+    return
+  end
   if #s.order >= #State.COLORS then return tell(a.actor, "The table is full at eight players.") end
   confirmed(s.shape == "round" and Mover.gameInProgress(), "Add a seat? Every board moves with its cards.",
     function() resize(function(new) State.addSeat(new) end) end)
@@ -274,10 +278,32 @@ local screenActions = {
   use = function(a) if choosing[a.actor] and choosing[a.actor].link then setMat(a, choosing[a.actor].link) end end,
 }
 
+local function removeSeat(a, colour)
+  if not s.seats[colour] or #s.order < 2 then return end
+  local name = Player[colour].seated and Player[colour].steam_name or colour
+  confirmed(true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
+    resize(function(new) State.removeSeat(new, colour) end, nil, function(go)
+      if not s.seats[colour] then return go() end
+      if s.turn == colour then
+        local others = occupied()
+        others[colour] = nil
+        local nextUp = State.nextTurn(s, others)
+        if nextUp then setTurn(nextUp) end
+      end
+      Tools.bagSeat(s, colour, name)
+      if Player[colour].seated then Player[colour].changeColor("Grey") end
+      Wait.frames(go, 5)
+    end)
+  end)
+  removing = false
+end
+
 local hostActions = {
   clocks = toggleClocks,
-  settings = function() settingsOpen = not settingsOpen end,
-  close = function() settingsOpen = false end,
+  settings = function() settingsOpen, removing = not settingsOpen, false end,
+  close = function() settingsOpen, removing = false, false end,
+  back = function() removing = false end,
+  remove = removeSeat,
   shape = setShape,
   players = changePlayers,
   startlife = function(a, life) s.startLife = tonumber(life) end,
@@ -335,13 +361,26 @@ function onPlayerDisconnect(player)
   peopleChanged()
 end
 
+function onObjectSpawn(object)
+  if object.type ~= "Card" and object.type ~= "Deck" then return end
+  Wait.frames(function() if not object.isDestroyed() then Tools.liftImported(s, object) end end, 2)
+end
+
 function onObjectSearchStart(object, colour) Mover.setSearching(colour, true) end
 function onObjectSearchEnd(object, colour) Mover.setSearching(colour, false) end
 
+function onSave()
+  return JSON.encode(State.save(s))
+end
+
 function onLoad(saved)
-  Tables.setTable("None")
-  State.addSeat(s); State.addSeat(s)
-  Wait.frames(function() -- saved hand zones are not listed yet in onLoad
+  -- Only when needed: setting the table throws away every saved hand zone, and the hands spill out.
+  if not tostring(Tables.getTable()):find("None") then Tables.setTable("None") end
+  local ok, old = pcall(function() return saved and saved ~= "" and JSON.decode(saved) end)
+  if ok and type(old) == "table" then s = State.load(old) end
+  if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
+  Mover.recover()
+  Wait.frames(function() -- after setTable, the new zones are listed a frame later
     Board.sync(s)
     peopleChanged()
   end, 1)

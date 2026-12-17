@@ -199,3 +199,17 @@ test("save and load give the same table back, unshared", function()
   eq(copy, s)
   copy.seats.Red.life = 1; eq(s.seats.Red.life, 37)
 end)
+
+test("removing the current player starts the next player's turn at zero", function()
+  local s = State.new()
+  for i = 1, 3 do State.addSeat(s) end
+  s.turn, s.clocks.turn, s.alarm.fired = s.order[1], 500, true
+  local nextUp = s.order[2]
+  State.removeSeat(s, s.order[1])
+  eq(s.turn, nextUp); eq(s.clocks.turn, 0); eq(s.alarm.fired, false)
+end)
+
+test("a saved game without some newer fields still loads", function()
+  local s = State.load({order = {"Red"}, slots = {Red = 0}, seats = {Red = {life = 12}}})
+  eq(s.seats.Red.life, 12); eq(s.seats.Red.tax, {0, 0}); eq(s.clocks.game, 0); eq(s.shape, "rect")
+end)

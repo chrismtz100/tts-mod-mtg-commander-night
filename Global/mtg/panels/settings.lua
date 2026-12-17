@@ -17,12 +17,31 @@ local function stepper(d, id, value, y, text)
   Kit.button(d, id .. ".1", 780, y + 12, 90, 72, "+", 48)
 end
 
+-- Which seat should go? Empty ones first.
+local function chooseSeat(d, s, ctx)
+  local empty, taken = {}, {}
+  for _, c in ipairs(s.order) do
+    local list = ctx.names[c] and taken or empty
+    list[#list + 1] = c
+  end
+  for _, c in ipairs(taken) do empty[#empty + 1] = c end
+  Kit.text(d, "which", 30, 112, 840, 60, "Remove which seat? Its cards go into a bag on the table.", 34, {color = "#c9c7bb"})
+  for i, c in ipairs(empty) do
+    local x, y = 30 + ((i - 1) % 2) * 425, 190 + math.floor((i - 1) / 2) * 120
+    Kit.button(d, "remove." .. c, x, y, 415, 100, c .. (ctx.names[c] and " – " .. ctx.names[c] or " – empty"), 34)
+  end
+  Kit.button(d, "back", 30, 690, 415, 80, "Back", 38)
+  return d
+end
+
 -- ctx.host is the host's colour
 function Settings.document(s, ctx)
   local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#1b2322", radius = 26, borderWidth = 12, borderColor = "#6a4a34"})
   d.nodes.root.props.visibleTo = ctx.host
   Kit.text(d, "title", 30, 24, 500, 76, "Table settings", 52, {fontStyle = "bold"})
   Kit.button(d, "close", 690, 26, 180, 72, "Close", 38)
+
+  if ctx.removing then return chooseSeat(d, s, ctx) end
 
   local y = 112
   local function row(id, label)
