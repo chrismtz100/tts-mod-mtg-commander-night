@@ -13,6 +13,7 @@ SeatPanel.PLAIN, SeatPanel.LETHAL = "#ffffff", "#ff6a5c"
 local HEX, DIM = SeatPanel.HEX, "#b9ab98"
 
 local WIDTH, HEIGHT, MAT = 1500, 1200, 800
+local FACE = 94
 local SPOT_W, SPOT_H = 135, 185
 
 -- Where cards go, in pixels from the top left of the seat. The partner's card lies behind the
@@ -145,10 +146,9 @@ function SeatPanel.document(s, colour, ctx)
 
   local y = MAT + 10
   local name, picture = ctx.names[colour] or colour, (ctx.pictures or {})[colour]
-  Kit.box(d, "dot", 20, y + 8, 94, 94, HEX[colour], {radius = 47})
+  Kit.box(d, "dot", 20, y + 8, FACE, FACE, HEX[colour], {radius = FACE / 2}).props.visible = not picture
   Kit.text(d, "letter", 20, y + 8, 94, 94, State.cut(name, 1), 54,
     {textAlign = "center", fontStyle = "bold", textOutlineWidth = 2, textOutlineColor = "#000000c0"}).props.visible = not picture
-  Kit.add(d, "picture", "tts.image", 27, y + 15, 80, 80, {image = picture or "", scale = "crop", visible = picture ~= nil}, {radius = 40})
   Kit.text(d, "name", 132, y, 396, 110, name, 52,
     {fontStyle = "bold", overflow = "hidden", textOverflow = "ellipsis"})
   Kit.text(d, "timer", 540, y, 320, 110, Clocks.format(mine and s.clocks.turn or seat.last), 84,
@@ -181,6 +181,22 @@ function SeatPanel.document(s, colour, ctx)
   return d
 end
 
+-- The player's picture, in place of the disc with their letter. It has a small panel of its own:
+-- on the table, TTS only draws a picture that covers the middle of its panel.
+function SeatPanel.face(colour, picture)
+  local d = Kit.new("face", FACE, FACE)
+  Kit.box(d, "ring", 0, 0, FACE, FACE, HEX[colour], {radius = FACE / 2})
+  Kit.add(d, "picture", "tts.image", 7, 7, FACE - 14, FACE - 14, {image = picture, scale = "crop"}, {radius = FACE / 2 - 7})
+  return d
+end
+
+local function showFace(colour, picture)
+  local o = Board.sideObject("face", colour)
+  if not o then return end
+  if picture then Kit.show(o.VisualUI, o.guid, SeatPanel.face(colour, picture), Kit.flat(FACE, FACE))
+  else Kit.hide(o.VisualUI, o.guid) end
+end
+
 local snapped = {} -- seat object -> whether its snap points include a partner
 local PLACEMENT = Kit.flat(WIDTH, HEIGHT)
 
@@ -188,6 +204,7 @@ function SeatPanel.update(s, colour, ctx)
   local o = Board.seatObject(colour)
   if not o then return end
   Kit.show(o.VisualUI, o.guid, SeatPanel.document(s, colour, ctx), PLACEMENT)
+  showFace(colour, (ctx.pictures or {})[colour])
   Board.syncMat(colour, Mats.url(s.seats[colour].mat, colour))
   Board.setRing(colour, s.turn == colour and SeatPanel.ringColour(s, colour) or nil)
   local partner = s.seats[colour].partner

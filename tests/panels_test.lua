@@ -193,10 +193,11 @@ end)
 test("a picture replaces the first letter of the name", function()
   local s, at = game(2), {names = {Red = "Élan"}}
   local n = panel(s, "Red", at).nodes
-  eq({n.letter.props.text, n.letter.props.visible, n.picture.props.visible}, {"É", true, false})
+  eq({n.letter.props.text, n.letter.props.visible, n.dot.props.visible}, {"É", true, true})
   at.pictures = {Red = "https://a/b.jpg"}
   n = panel(s, "Red", at).nodes
-  eq({n.letter.props.visible, n.picture.props.visible, n.picture.props.image}, {false, true, "https://a/b.jpg"})
+  eq({n.letter.props.visible, n.dot.props.visible}, {false, false})
+  eq(SeatPanel.face("Red", "https://a/b.jpg").nodes.picture.props.image, "https://a/b.jpg")
 end)
 
 test("side boards fit, with names TTS accepts", function()

@@ -122,8 +122,8 @@ local function syncChest(at)
 end
 
 local function syncSeat(s, colour, pose)
-  local function side(x)
-    local wx, wz = Layout.toWorld(pose, x, 0)
+  local function side(x, z)
+    local wx, wz = Layout.toWorld(pose, x, z or 0)
     return {x = wx, z = wz, yaw = pose.yaw}
   end
   slab("mtg-ring", colour, pose, UNLIT, 2 * (Layout.HALF + RING), Layout.D + 2 * RING, WHITE)
@@ -134,6 +134,7 @@ local function syncSeat(s, colour, pose)
     place(mat, {x, MAT_Y, z}, pose.yaw)
   end
   Board.syncPanel("mtg-seat", colour, pose)
+  Board.syncPanel("mtg-face", colour, side(-13.66, -5.3)) -- over the disc on the seat panel
   Board.syncPanel("mtg-left", colour, side(-Layout.SIDE_X))
   Board.syncPanel("mtg-right", colour, side(Layout.SIDE_X))
   local cannon = Layout.cannon(s, colour)
@@ -211,7 +212,7 @@ function Board.sync(s, loading)
   Board.syncHands(s)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "left", "right", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"seat", "face", "left", "right", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
   syncChest(layout.chest)
   Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end

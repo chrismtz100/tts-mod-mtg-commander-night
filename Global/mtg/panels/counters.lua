@@ -7,7 +7,7 @@ local CountersPanel = {}
 CountersPanel.PLAYER = {"Energy", "Experience", "Rad", "Storm", "Treasure", "Tickets", "Mana", "Cards drawn"}
 
 local BORDER = 5
-local WIDTH, HEIGHT = 680 + 2 * BORDER, 468 + 2 * BORDER -- positions count from inside the border
+local WIDTH, HEIGHT = 680 + 2 * BORDER, 490 + 2 * BORDER -- positions count from inside the border
 local DIM = "#d3c7b5"
 
 -- windows = {[colour of the person choosing] = anything}; tries: names used so far. A box keeps its

@@ -5,7 +5,7 @@ local State = require("mtg.state")
 local Avatars = require("mtg.avatars")
 
 test("a shot comes down where it should", function()
-  for _, d in ipairs({8, 15, 25, 40}) do
+  for _, d in ipairs({8, 15, 25, 40, 75}) do
     local v, y, x = Cannon.speed(d) * math.sqrt(0.5), 4.17, 0
     local up = v
     while y > 1.4 do x, y, up = x + v / 1000, y + up / 1000, up - 25 / 1000 end
@@ -25,7 +25,7 @@ test("every cannon faces its landing place from its own side board", function()
         local far = math.sqrt((x - cannon.x) ^ 2 + (z - cannon.z) ^ 2)
         local a = math.rad(cannon.yaw)
         near(cannon.x + far * math.sin(a), x, 0.01); near(cannon.z + far * math.cos(a), z, 0.01)
-        if far < 6 or far > 66 then error(shape .. n .. " " .. c .. " shoots " .. far) end
+        if far < 6 or far > 75 then error(shape .. n .. " " .. c .. " shoots " .. far) end
       end
     end
   end
