@@ -79,6 +79,13 @@ function State.removeSeat(s, colour)
   syncOrder(s)
 end
 
+-- A seat a newcomer may have: nobody has it and nobody has played from it.
+function State.unusedSeat(s, taken, hasCards)
+  for _, c in ipairs(s.order) do
+    if not taken[c] and s.turn ~= c and s.seats[c].turns == 0 and not hasCards(c) then return c end
+  end
+end
+
 function State.setShape(s, shape)
   if shape ~= "rect" and shape ~= "round" then return end
   s.shape = shape

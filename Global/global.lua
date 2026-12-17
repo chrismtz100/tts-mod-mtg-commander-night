@@ -9,10 +9,20 @@ local SeatPanel = require("mtg.panels.seat")
 local Console = require("mtg.panels.console")
 local Settings = require("mtg.panels.settings")
 local LifePanel = require("mtg.panels.life")
+local Scores = require("mtg.panels.scores")
+local Join = require("mtg.panels.join")
+local Picker = require("mtg.panels.picker")
+local Mats = require("mtg.mats")
 
 local s = State.new()
 local flash = false -- flips each second while someone is late
 local settingsOpen = false
+local collapsed = {} -- colours that folded their scoreboard away
+local choosing = {}  -- colour -> {seat, link} while they pick a playmat
+local linkTries = 0  -- links entered so far
+local promised = {}  -- seats held for someone who is about to sit down
+local joining = {}   -- steam id -> true from clicking Join until it is settled
+local asking = {}    -- people waiting for the host's answer, first come first
 
 Mover.init(function() return s end, function(new) s = new end)
 
@@ -26,10 +36,18 @@ local function host()
   for _, p in ipairs(Player.getPlayers()) do if p.host then return p end end
 end
 
+-- A seat a newcomer can take without touching anyone's board.
+local function freeSeat()
+  local taken = occupied()
+  for colour in pairs(promised) do taken[colour] = true end
+  return State.unusedSeat(s, taken, function(colour) return #Mover.cardsAt(colour) > 0 end)
+end
+
 local function context()
   local names, h = {}, host()
   for colour in pairs(occupied()) do names[colour] = Player[colour].steam_name end
-  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen}
+  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen,
+    people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name, seatFree = freeSeat() ~= nil}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -40,6 +58,9 @@ local function refresh()
   Console.update(s, ctx)
   Settings.update(s, ctx)
   LifePanel.update(s, ctx)
+  Scores.update(s, ctx)
+  Join.update(s, ctx)
+  Picker.update(choosing, linkTries)
 end
 
 local function tell(colour, message)
@@ -106,6 +127,7 @@ local seatActions = {
   partner = function(a, c) State.setPartner(s, c, not s.seats[c].partner) end,
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
   untap = function(a, c) Tools.untap(s, c) end,
+  playmat = function(a, c) choosing[a.actor] = {seat = c} end,
   endturn = endTurn,
 }
 
@@ -130,12 +152,13 @@ end
 
 -- Table settings
 
-local function resize(change)
+local function resize(change, done)
   Mover.resize(change, function(ok, message)
     if not ok then
       local h = host()
       if h then tell(h.color, "The table didn't change. " .. (message or "")) end
     end
+    if done then done(ok) end
     syncTurns()
     refresh()
   end)
@@ -160,6 +183,96 @@ local function changePlayers(a, by)
   confirmed(s.shape == "round" and Mover.gameInProgress(), "Add a seat? Every board moves with its cards.",
     function() resize(function(new) State.addSeat(new) end) end)
 end
+
+-- Joining
+
+local function findPerson(steam)
+  for _, p in ipairs(Player.getPlayers()) do
+    if p.steam_id == steam and not s.seats[p.color] then return p end
+  end
+end
+
+local function sit(steam, colour)
+  local p = findPerson(steam)
+  if p and not occupied()[colour] then p.changeColor(colour) end
+  promised[colour], joining[steam] = nil, nil
+end
+
+local function addSeatFor(steam)
+  local added
+  resize(function(new) added = State.addSeat(new) end, function(ok)
+    if ok and added then
+      promised[added] = true
+      sit(steam, added)
+    else
+      joining[steam] = nil
+      local p = findPerson(steam)
+      if p then p.print("The table couldn't make room just now. Try again in a moment.", {r = 1, g = 0.9, b = 0.6}) end
+    end
+  end)
+end
+
+local function join(a)
+  local person = findPerson(a.steam)
+  if not person or joining[a.steam] then return end
+  joining[a.steam] = true
+  local seat = freeSeat()
+  if seat then
+    promised[seat] = true
+    return sit(a.steam, seat)
+  end
+  if #s.order >= #State.COLORS then
+    joining[a.steam] = nil
+    return person.print("The table is full.", {r = 1, g = 0.9, b = 0.6})
+  end
+  if s.shape == "round" and Mover.gameInProgress() and not a.host then
+    asking[#asking + 1] = {steam = a.steam, name = person.steam_name}
+    return person.print("Waiting for the host to let you in.", {r = 1, g = 0.9, b = 0.6})
+  end
+  addSeatFor(a.steam)
+end
+
+local function answer(yes)
+  return function(a)
+    if not a.host or #asking == 0 then return end
+    local steam = table.remove(asking, 1).steam
+    if yes then return addSeatFor(steam) end
+    joining[steam] = nil
+    local p = findPerson(steam)
+    if p then p.print("The host said not now.", {r = 1, g = 0.9, b = 0.6}) end
+  end
+end
+
+-- TTS can seat people at colours this table has no seat for. Give them a free seat, or let them watch.
+local function seatStrays()
+  for _, p in ipairs(Player.getPlayers()) do
+    if p.color ~= "Grey" and p.color ~= "Black" and not s.seats[p.color] then p.changeColor(freeSeat() or "Grey") end
+  end
+end
+
+-- Playmats
+
+local function setMat(a, mat)
+  local choice = choosing[a.actor]
+  if not choice then return end
+  if s.seats[choice.seat] then s.seats[choice.seat].mat = mat end
+  choosing[a.actor] = nil
+end
+
+local screenActions = {
+  join = join, letin = answer(true), notnow = answer(false),
+  scores = function(a, what) collapsed[a.actor] = what == "hide" or nil end,
+  close = function(a) choosing[a.actor] = nil end,
+  mat = setMat,
+  link = function(a)
+    local choice, link = choosing[a.actor], Mats.trim(a.value)
+    if not choice or link == "" then return end
+    linkTries = linkTries + 1
+    choice.link = Mats.isLink(link) and link or nil
+    if not choice.link then tell(a.actor, "That isn't a web link, so your playmat wasn't changed. It should start with https://") end
+  end,
+  use = function(a) if choosing[a.actor] and choosing[a.actor].link then setMat(a, choosing[a.actor].link) end end,
+}
 
 local hostActions = {
   clocks = toggleClocks,
@@ -193,6 +306,9 @@ function onPanelAction(a)
     if not a.host then return tell(a.actor, "Only the host can use these.") end
     hostActions[name](a, parts[1])
     refresh()
+  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")) then
+    screenActions[name](a, parts[1])
+    refresh()
   end
 end
 
@@ -205,26 +321,35 @@ function onObjectDrop(colour, object)
   end, function() return object.isDestroyed() or object.resting end, 5)
 end
 
-function onPlayerChangeColor(colour)
-  Wait.frames(function() syncTurns(); refresh() end, 2)
+local function peopleChanged()
+  Wait.frames(function() seatStrays(); syncTurns(); refresh() end, 2)
+end
+
+function onPlayerChangeColor(colour) peopleChanged() end
+function onPlayerConnect(player) peopleChanged() end
+function onPlayerDisconnect(player)
+  Mover.setSearching(player.color, false)
+  choosing[player.color] = nil
+  for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
+  joining[player.steam_id] = nil
+  peopleChanged()
 end
 
 function onObjectSearchStart(object, colour) Mover.setSearching(colour, true) end
 function onObjectSearchEnd(object, colour) Mover.setSearching(colour, false) end
-function onPlayerDisconnect(player)
-  Mover.setSearching(player.color, false)
-  Wait.frames(function() syncTurns(); refresh() end, 2)
-end
 
 function onLoad(saved)
   Tables.setTable("None")
   State.addSeat(s); State.addSeat(s)
-  Wait.frames(function() Board.sync(s); refresh() end, 1) -- saved hand zones are not listed yet in onLoad
+  Wait.frames(function() -- saved hand zones are not listed yet in onLoad
+    Board.sync(s)
+    peopleChanged()
+  end, 1)
   Wait.time(tick, 1, -1)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Kit = Kit,
+MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Kit = Kit,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

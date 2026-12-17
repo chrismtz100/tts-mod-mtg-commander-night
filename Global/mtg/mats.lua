@@ -16,7 +16,12 @@ function Mats.url(mat, colour)
 end
 
 function Mats.isLink(text)
-  return type(text) == "string" and text:match("^https?://[^%s/]+[^%s]*$") ~= nil
+  return type(text) == "string" and text:find("^https?://%w") ~= nil and not text:find("%s")
+end
+
+-- Two small patterns: TTS's Lua gives up on one that does both ends of a long link.
+function Mats.trim(text)
+  return (tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
 end
 
 return Mats

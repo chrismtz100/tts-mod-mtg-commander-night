@@ -13,7 +13,7 @@ local TOPS = { -- the rim sits a hair lower, so cards lie flat across the join
 }
 local FORWARDER = [[
 function act(player, event)
-  Global.call("onPanelAction", {object = self, actor = player.color, host = player.host,
+  Global.call("onPanelAction", {object = self, actor = player.color, steam = player.steam_id, host = player.host,
     id = event.id, event = event.event, value = event.value})
 end]]
 
@@ -70,6 +70,7 @@ end
 local function syncPanel(tag, memo, pose, scale)
   local position = {pose.x, Board.SURFACE_Y - 0.6, pose.z}
   local o = tagged(tag, memo)
+  if o and o.getLuaScript() ~= FORWARDER then o.destruct(); o = nil end -- from an older save
   if not o then
     o = spawnObjectData({data = {Name = "BlockSquare", Nickname = "MTG panel", Transform = transform(position, pose.yaw),
       ColorDiffuse = {r = 0.1, g = 0.1, b = 0.1}, Locked = true, Grid = false, Snap = false,
@@ -124,12 +125,12 @@ function Board.sync(s)
   removeExtra("mtg-seat", s.seats)
   for colour, pose in pairs(layout.life or {}) do syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  for _, name in ipairs({"console", "settings"}) do syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}) end
+  for _, name in ipairs({"console", "settings", "scores", "join", "picker"}) do syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}) end
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
-function Board.consoleObject() return tagged("mtg-console", "console") end
-function Board.settingsObject() return tagged("mtg-settings", "settings") end
+-- name: console, settings, scores, join or picker
+function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
 return Board

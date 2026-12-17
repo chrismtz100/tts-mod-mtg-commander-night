@@ -27,3 +27,10 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 
 - After a hotseat load, TTS seats the players and runs its own first-turn setup. Until that is done, the native turn colour stays Grey and panels are not drawn. Do not move players before it finishes.
 - Each handover pauses the table for a moment. Every hotseat player counts as the host, so "not the host" must be checked by calling `onPanelAction` with `host=false`.
+
+## TTS Lua traps found while building
+
+- `player.getHoldingObjects()` returns nil for a spectator, not an empty table.
+- `("...long text..."):match("^%s*(.-)%s*$")` fails with "pattern too complex". Trim with two separate `gsub` calls.
+- A text box keeps what was typed while it has focus, whatever the script sets. To clear it, replace it with a box under a new name.
+- VisualUI control names allow letters, digits, dots, underscores and hyphens only.

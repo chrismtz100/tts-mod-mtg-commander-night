@@ -29,7 +29,7 @@ function Console.document(s, ctx)
 end
 
 function Console.update(s, ctx)
-  local o = Board.consoleObject()
+  local o = Board.panelObject("console")
   if not o then return end
   local scale = Layout.compute(s).console.scale
   Kit.show(o.VisualUI, o.guid, Console.document(s, ctx), Kit.flat(WIDTH, HEIGHT, scale))

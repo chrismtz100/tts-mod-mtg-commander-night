@@ -51,7 +51,7 @@ function Settings.document(s, ctx)
 end
 
 function Settings.update(s, ctx)
-  local o = Board.settingsObject()
+  local o = Board.panelObject("settings")
   if not o then return end
   if not ctx.settingsOpen then return Kit.hide(o.VisualUI, o.guid) end
   local pose = Layout.compute(s).seats[ctx.host]

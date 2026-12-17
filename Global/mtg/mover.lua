@@ -67,7 +67,8 @@ function Mover.setSearching(colour, on) searching[colour] = on or nil end
 local function busyNames()
   local names = {}
   for _, p in ipairs(Player.getPlayers()) do
-    if searching[p.color] or #p.getHoldingObjects() > 0 then names[#names + 1] = p.steam_name or p.color end
+    local held = p.getHoldingObjects() or {} -- nil for spectators
+    if searching[p.color] or #held > 0 then names[#names + 1] = p.steam_name or p.color end
   end
   return names
 end

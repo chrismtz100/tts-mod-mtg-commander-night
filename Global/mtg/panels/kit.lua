@@ -1,6 +1,8 @@
 -- Small helpers for VisualUI panels. Documents are plain tables; Kit.show sends only what changed.
 local Kit = {}
 
+Kit.VIEWERS = {"Red", "Blue", "White", "Green", "Orange", "Purple", "Yellow", "Pink", "Grey", "Black"}
+
 function Kit.new(id, width, height, style)
   local root = {component = "tts.stack", props = {gap = 0}, children = {}, style = {width = width, height = height, padding = 0}}
   for k, v in pairs(style or {}) do root.style[k] = v end
@@ -13,8 +15,9 @@ function Kit.add(doc, id, component, x, y, w, h, props, style, event)
   for k, v in pairs(style or {}) do node.style[k] = v end
   if event then node.events = {[event] = {callback = "act"}} end
   doc.nodes[id] = node
-  local children = doc.nodes.root.children
-  children[#children + 1] = id
+  local parent = doc.nodes[doc.parent or "root"] -- set doc.parent to draw inside another control
+  parent.children = parent.children or {}
+  parent.children[#parent.children + 1] = id
   return node
 end
 
@@ -42,6 +45,13 @@ function Kit.button(doc, id, x, y, w, h, label, size, style, help)
   return node
 end
 
+-- Shows a control to these colours only. An empty list hides it from everyone.
+function Kit.only(node, colours)
+  node.props.visible = #colours > 0
+  node.props.visibleTo = #colours > 0 and table.concat(colours, ", ") or "Black"
+  return node
+end
+
 local function editsFor(op, id, old, new, edits)
   for name, value in pairs(new) do
     if old[name] ~= value then edits[#edits + 1] = {op = op, id = id, name = name, value = value} end
@@ -64,7 +74,8 @@ end
 local shown, scales = {}, {} -- owner key -> the document last sent, and at what size
 
 function Kit.show(ui, key, doc, placement)
-  local same = shown[key] and scales[key] == placement.units_per_pixel
+  local size = (placement.units_per_pixel or 0) + (placement.y or 0) -- what can change without a new layout
+  local same = shown[key] and scales[key] == size
   local edits = same and Kit.diff(shown[key], doc)
   if not edits then
     ui.setDocument(doc, placement)
@@ -75,7 +86,7 @@ function Kit.show(ui, key, doc, placement)
       ui.edit(batch)
     end
   end
-  shown[key], scales[key] = doc, placement.units_per_pixel
+  shown[key], scales[key] = doc, size
 end
 
 function Kit.hide(ui, key)

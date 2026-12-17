@@ -119,3 +119,7 @@ test("control names use only characters TTS accepts", function()
     if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
   end
 end)
+
+test("a pasted link loses the spaces around it", function()
+  eq(Mats.trim("  https://a.com/b.png \n"), "https://a.com/b.png"); eq(Mats.trim(nil), ""); eq(Mats.trim("   "), "")
+end)
