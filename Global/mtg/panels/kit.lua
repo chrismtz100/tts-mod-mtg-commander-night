@@ -61,10 +61,11 @@ function Kit.diff(old, new)
   return edits
 end
 
-local shown = {} -- owner key -> the document last sent
+local shown, scales = {}, {} -- owner key -> the document last sent, and at what size
 
 function Kit.show(ui, key, doc, placement)
-  local edits = shown[key] and Kit.diff(shown[key], doc)
+  local same = shown[key] and scales[key] == placement.units_per_pixel
+  local edits = same and Kit.diff(shown[key], doc)
   if not edits then
     ui.setDocument(doc, placement)
   else
@@ -74,7 +75,7 @@ function Kit.show(ui, key, doc, placement)
       ui.edit(batch)
     end
   end
-  shown[key] = doc
+  shown[key], scales[key] = doc, placement.units_per_pixel
 end
 
 function Kit.hide(ui, key)

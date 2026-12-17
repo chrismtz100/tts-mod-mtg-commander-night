@@ -1,0 +1,77 @@
+local Kit = require("mtg.panels.kit")
+local Console = require("mtg.panels.console")
+local Settings = require("mtg.panels.settings")
+local LifePanel = require("mtg.panels.life")
+local State = require("mtg.state")
+local Clocks = require("mtg.clocks")
+
+local function game(n)
+  local s = State.new()
+  for i = 1, n do State.addSeat(s) end
+  return s
+end
+local ctx = {names = {Red = "Sam"}, host = "Blue"}
+local function console(s) return Console.document(s, ctx).nodes end
+local function settings(s) return Settings.document(s, ctx).nodes end
+
+test("the clock button says what it will do", function()
+  local s = game(2)
+  eq(console(s).clocks.props.label, "Start")
+  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true)
+  eq(console(s).clocks.props.label, "Pause")
+  Clocks.setRunning(s, false)
+  eq(console(s).clocks.props.label, "Resume")
+end)
+
+test("the console shows the game clock and whose turn it is", function()
+  local s = game(2)
+  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 3700)
+  Clocks.startTurn(s, "Red", false); Clocks.advance(s, 5)
+  local n = console(s)
+  eq(n.game.props.text, "1:01:45"); eq(n.name.props.text, "Sam"); eq(n.timer.props.text, "0:05")
+end)
+
+test("the console hurries with the time still shown", function()
+  local s = game(2)
+  Clocks.setAlarm(s, true, 1); Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 60)
+  local n = console(s)
+  eq(n.hurrytext.props.visible, true); eq(n.name.props.visible, false); eq(n.timer.props.text, "1:00")
+  Clocks.startTurn(s, "Blue", true)
+  n = console(s)
+  eq(n.hurrytext.props.visible, false); eq(n.name.props.visible, true)
+end)
+
+test("a tick changes only a few things on the console", function()
+  local s = game(2)
+  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true)
+  local before = Console.document(s, ctx)
+  Clocks.advance(s, 1)
+  eq(#Kit.diff(before, Console.document(s, ctx)), 2)
+end)
+
+test("only the host's colour can see the settings", function()
+  eq(settings(game(2)).root.props.visibleTo, "Blue")
+end)
+
+test("settings show the current choices", function()
+  local s = game(3)
+  Clocks.setAlarm(s, true, 12)
+  local n = settings(s)
+  eq(n.players.props.text, "3"); eq(n.minutes.props.text, "12 min")
+  eq(n["shape.rect"].style.background, Settings.ON); eq(n["shape.round"].style.background, Settings.OFF)
+  eq(n["alarm.on"].style.background, Settings.ON); eq(n["startlife.40"].style.background, Settings.ON)
+  eq(n["startlife.20"].style.background, Settings.OFF)
+end)
+
+test("panel names are ones TTS accepts", function()
+  for _, nodes in ipairs({console(game(8)), settings(game(8)), LifePanel.document(game(8), "Red", ctx).nodes}) do
+    for id in pairs(nodes) do if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end end
+  end
+end)
+
+test("the life panel shows that seat's life and name", function()
+  local s = game(3)
+  State.setLife(s, "Red", -5)
+  local n = LifePanel.document(s, "Red", ctx).nodes
+  eq(n.life.props.text, "-5"); eq(n.name.props.text, "Sam")
+end)

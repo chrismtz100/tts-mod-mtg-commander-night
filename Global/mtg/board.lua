@@ -124,11 +124,12 @@ function Board.sync(s)
   removeExtra("mtg-seat", s.seats)
   for colour, pose in pairs(layout.life or {}) do syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  syncPanel("mtg-console", "console", {x = layout.console.x, z = 0, yaw = 0})
+  for _, name in ipairs({"console", "settings"}) do syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}) end
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 function Board.consoleObject() return tagged("mtg-console", "console") end
+function Board.settingsObject() return tagged("mtg-settings", "settings") end
 
 return Board

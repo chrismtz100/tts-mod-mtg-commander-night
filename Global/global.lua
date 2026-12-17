@@ -6,9 +6,13 @@ local Mover = require("mtg.mover")
 local Tools = require("mtg.tools")
 local Kit = require("mtg.panels.kit")
 local SeatPanel = require("mtg.panels.seat")
+local Console = require("mtg.panels.console")
+local Settings = require("mtg.panels.settings")
+local LifePanel = require("mtg.panels.life")
 
 local s = State.new()
 local flash = false -- flips each second while someone is late
+local settingsOpen = false
 
 Mover.init(function() return s end, function(new) s = new end)
 
@@ -18,10 +22,14 @@ local function occupied()
   return out
 end
 
+local function host()
+  for _, p in ipairs(Player.getPlayers()) do if p.host then return p end end
+end
+
 local function context()
-  local names = {}
+  local names, h = {}, host()
   for colour in pairs(occupied()) do names[colour] = Player[colour].steam_name end
-  return {names = names, flash = flash}
+  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -29,6 +37,9 @@ local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
 local function refresh()
   local ctx = context()
   for colour in pairs(s.seats) do SeatPanel.update(s, colour, ctx) end
+  Console.update(s, ctx)
+  Settings.update(s, ctx)
+  LifePanel.update(s, ctx)
 end
 
 local function tell(colour, message)
@@ -47,9 +58,25 @@ local function syncTurns()
   if here[s.turn] and Turns.turn_color ~= s.turn then Turns.turn_color = s.turn end
 end
 
+-- Brings the clocks up to this moment. Anything that starts, stops or resets them calls it first.
+local lastTime
+local function catchUp()
+  local now = Time.time
+  local passed = now - (lastTime or now)
+  lastTime = now
+  if not Clocks.advance(s, passed) then return end
+  for _, p in ipairs(Player.getPlayers()) do
+    if p.color == s.turn then
+      p.broadcast("HURRY UP! Your turn has passed " .. s.alarm.min .. (s.alarm.min == 1 and " minute." or " minutes."),
+        {r = 1, g = 0.3, b = 0.25})
+    end
+  end
+end
+
 -- The only way a turn changes.
 function setTurn(colour)
   if not s.seats[colour] then return end
+  catchUp()
   if not s.turn then Clocks.setRunning(s, true) end
   Clocks.startTurn(s, colour, true)
   syncTurns()
@@ -82,6 +109,73 @@ local seatActions = {
   endturn = endTurn,
 }
 
+-- Clocks
+
+local function toggleClocks(a)
+  catchUp()
+  if s.clocks.running then return Clocks.setRunning(s, false) end
+  if s.turn then return Clocks.setRunning(s, true) end
+  local first = State.nextTurn(s, occupied())
+  if first then setTurn(first) else tell(a.actor, "Nobody is sitting at the table yet.") end
+end
+
+local function tick()
+  catchUp()
+  if not s.clocks.running then return end
+  flash = Clocks.isLate(s) and not flash
+  local ctx = context()
+  if s.turn then SeatPanel.update(s, s.turn, ctx) end
+  Console.update(s, ctx)
+end
+
+-- Table settings
+
+local function resize(change)
+  Mover.resize(change, function(ok, message)
+    if not ok then
+      local h = host()
+      if h then tell(h.color, "The table didn't change. " .. (message or "")) end
+    end
+    syncTurns()
+    refresh()
+  end)
+end
+
+-- Runs the action, after asking the host first when `ask` is true.
+local function confirmed(ask, question, action)
+  local h = host()
+  if not ask or not h then return action() end
+  h.showConfirmDialog(question, action)
+end
+
+local function setShape(a, shape)
+  if shape == s.shape then return end
+  confirmed(Mover.gameInProgress(), "Switch the table's shape? Every board moves with its cards.",
+    function() resize(function(new) State.setShape(new, shape) end) end)
+end
+
+local function changePlayers(a, by)
+  if by ~= "1" then return end
+  if #s.order >= #State.COLORS then return tell(a.actor, "The table is full at eight players.") end
+  confirmed(s.shape == "round" and Mover.gameInProgress(), "Add a seat? Every board moves with its cards.",
+    function() resize(function(new) State.addSeat(new) end) end)
+end
+
+local hostActions = {
+  clocks = toggleClocks,
+  settings = function() settingsOpen = not settingsOpen end,
+  close = function() settingsOpen = false end,
+  shape = setShape,
+  players = changePlayers,
+  startlife = function(a, life) s.startLife = tonumber(life) end,
+  alarm = function(a, on) Clocks.setAlarm(s, on == "on", s.alarm.min) end,
+  minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
+  newgame = function()
+    confirmed(true, "Start a new game? Life, tax, damage, commanders and clocks reset. Cards stay where they are.",
+      function() catchUp(); State.newGame(s); syncTurns(); refresh() end)
+  end,
+}
+
 function onPanelAction(a)
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
@@ -94,6 +188,10 @@ function onPanelAction(a)
       if name == "life" then Kit.resend(a.object.guid, "life", "value") end
       tell(a.actor, "Only " .. colour .. " or the host can change that.")
     end
+    refresh()
+  elseif (a.object.hasTag("mtg-console") or a.object.hasTag("mtg-settings")) and hostActions[name] then
+    if not a.host then return tell(a.actor, "Only the host can use these.") end
+    hostActions[name](a, parts[1])
     refresh()
   end
 end
@@ -122,10 +220,11 @@ function onLoad(saved)
   Tables.setTable("None")
   State.addSeat(s); State.addSeat(s)
   Wait.frames(function() Board.sync(s); refresh() end, 1) -- saved hand zones are not listed yet in onLoad
+  Wait.time(tick, 1, -1)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools,
+MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Kit = Kit,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}
