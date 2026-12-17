@@ -97,7 +97,7 @@ local function thingsOn(pose)
     local isCard = o.type == "Card" or o.type == "Deck"
     local p = o.getPosition()
     local lx, lz = Layout.toLocal(pose, p.x, p.z)
-    if (isCard or not o.locked) and math.abs(lx) < Layout.W / 2 + 2 and math.abs(lz) < Layout.D / 2 + 2 then
+    if (isCard or not o.locked) and math.abs(lx) < Layout.HALF + 2 and math.abs(lz) < Layout.D / 2 + 2 then
       local size, turn = o.getBoundsNormalized().size, math.rad(o.getRotation().y - pose.yaw)
       local c, s = math.abs(math.cos(turn)) / 2, math.abs(math.sin(turn)) / 2
       out[#out + 1] = {lx = lx, lz = lz, hx = c * size.x + s * size.z, hz = s * size.x + c * size.z}
@@ -134,7 +134,7 @@ local TOKEN_PROBLEMS = {silent = "Scryfall couldn't be reached. The host may nee
 
 local function summary(deck, tokens, plan, problem)
   local out = {"Imported " .. count(#deck.cards + #deck.commanders, "card")
-    .. (#tokens > 0 and " and " .. count(#tokens, "token") or "") .. " from \"" .. deck.name .. "\"."}
+    .. (#tokens > 0 and " and a bag with " .. count(#tokens, "token") or "") .. " from \"" .. deck.name .. "\"."}
   if deck.odd == "none" then out[#out + 1] = "Archidekt doesn't mark a commander for this deck, so every card is in the deck." end
   if deck.odd == "many" then out[#out + 1] = "Archidekt marks more than two commanders, so every card is in the deck." end
   if #deck.commanders > 0 and not plan.zone then
@@ -166,7 +166,11 @@ local function land(job, deck, tokens, problem)
   end
   for i = #deck.commanders, 1, -1 do put({deck.commanders[i]}, plan.commanders[i], i == 1 and 0.15 or 0.05) end
   if plan.deck then put(Cards.shuffle(deck.cards), plan.deck, 1.2, true) end
-  if plan.tokens then put(tokens, plan.tokens, 0.3) end
+  if plan.tokens then
+    local x, z = Layout.toWorld(pose, plan.tokens.lx, plan.tokens.lz)
+    spawnObjectData({data = Cards.bag(tokens, seat.back, {x = x, y = Board.SURFACE_Y + 0.5, z = z, yaw = (pose.yaw + 180) % 360},
+      "Tokens: " .. deck.name)})
+  end
   finish(job, true, summary(deck, tokens, plan, problem))
 end
 

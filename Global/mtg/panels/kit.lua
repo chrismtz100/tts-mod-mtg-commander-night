@@ -40,7 +40,7 @@ function Kit.button(doc, id, x, y, w, h, label, size, style, help)
   local node = Kit.add(doc, id, "tts.button", x, y, w, h, {label = label, help = help or ""}, style, "activate")
   node.style.fontSize = size
   node.style.radius = style and style.radius or 8
-  node.style.background = node.style.background or "#394244"
+  node.style.background = node.style.background or "#4a3d33"
   node.style.color = node.style.color or "#ffffff"
   return node
 end

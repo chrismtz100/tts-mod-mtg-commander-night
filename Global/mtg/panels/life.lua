@@ -8,9 +8,9 @@ local LifePanel = {}
 local WIDTH, HEIGHT = 480, 312
 
 function LifePanel.document(s, colour, ctx)
-  local d = Kit.new("life", WIDTH, HEIGHT, {background = "#111617e6", radius = 60, borderWidth = 16, borderColor = HEX[colour]})
+  local d = Kit.new("life", WIDTH, HEIGHT, {background = "#1a1512e6", radius = 60, borderWidth = 16, borderColor = HEX[colour]})
   Kit.text(d, "name", 40, 28, WIDTH - 80, 60, ctx.names[colour] or colour, 40,
-    {textAlign = "center", color = "#c9c7bb", overflow = "hidden", textOverflow = "ellipsis"})
+    {textAlign = "center", color = "#d3c7b5", overflow = "hidden", textOverflow = "ellipsis"})
   local life = tostring(s.seats[colour].life)
   Kit.text(d, "life", 30, 84, WIDTH - 60, 200, life, #life > 4 and 110 or 170,
     {textAlign = "center", fontStyle = "bold", color = HEX[colour]})

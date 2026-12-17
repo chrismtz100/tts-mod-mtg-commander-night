@@ -4,6 +4,7 @@ local Room = {}
 
 local HX, HZ, GAP = 1.15, 1.6, 0.35 -- half a card, and the space left around it
 Room.HX, Room.HZ = HX, HZ
+Room.TOKENS = {lx = 18.5, lz = -8} -- the marked place on the right side board
 local STEP, LEFT, RIGHT, BOTTOM, TOP = 0.5, -10, 10, -2, 9 -- between the columns of marked spots, below the Import button
 
 local function clear(things, lx, lz)
@@ -50,7 +51,7 @@ function Room.plan(things, want)
     if not plan.commanders[i] then return nil end
   end
   if want.tokens then
-    plan.tokens = take(nearest(taken, centre.lx, centre.lz))
+    plan.tokens = take(clear(taken, Room.TOKENS.lx, Room.TOKENS.lz) and at(Room.TOKENS) or nearest(taken, centre.lx, centre.lz))
     if not plan.tokens then return nil end
   end
   return plan

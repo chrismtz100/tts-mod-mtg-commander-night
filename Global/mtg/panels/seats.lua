@@ -10,17 +10,17 @@ local BORDER, ROW, GAP = 4, 46, 12
 local WIDTH, ASK = 560 + 2 * BORDER, 160 + 2 * BORDER -- positions count from inside the border
 
 local function ask(d, y, ctx)
-  Kit.only(Kit.box(d, "ask", 0, y, WIDTH, ASK, "#1b2322f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), {ctx.host})
+  Kit.only(Kit.box(d, "ask", 0, y, WIDTH, ASK, "#241d18f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), {ctx.host})
   d.parent = "ask"
   Kit.text(d, "question", 20, 14, 520, 36, ctx.asking .. " wants to join.", 24, {fontStyle = "bold"})
-  Kit.text(d, "detail", 20, 50, 520, 30, "Every board will move to make room, cards included.", 18, {color = "#c9c7bb"})
-  Kit.button(d, "letin", 20, 96, 250, 48, "Let them in", 22, {background = "#2f6f5b"})
+  Kit.text(d, "detail", 20, 50, 520, 30, "Every board will move to make room, cards included.", 18, {color = "#d3c7b5"})
+  Kit.button(d, "letin", 20, 96, 250, 48, "Let them in", 22, {background = "#4f6f3a"})
   Kit.button(d, "notnow", 290, 96, 250, 48, "Not now", 22)
   d.parent = nil
 end
 
 local function window(d, y, height, s, ctx, open)
-  Kit.only(Kit.box(d, "window", 0, y, WIDTH, height, "#1b2322f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), open)
+  Kit.only(Kit.box(d, "window", 0, y, WIDTH, height, "#241d18f5", {radius = 12, borderWidth = BORDER, borderColor = "#6a4a34"}), open)
   d.parent = "window"
   Kit.text(d, "title", 24, 12, 400, 44, "Choose your seat", 28, {fontStyle = "bold"})
   for i, c in ipairs(s.order) do
@@ -29,13 +29,13 @@ local function window(d, y, height, s, ctx, open)
     Kit.text(d, "colour." .. c, 58, top, 90, ROW, c, 20)
     local status = name or ctx.hasCards[c] and "empty, has cards" or "empty"
     Kit.text(d, "who." .. c, 154, top, 250, ROW, status, 20,
-      {color = name and "#ffffff" or "#a9aca3", overflow = "hidden", textOverflow = "ellipsis"})
+      {color = name and "#ffffff" or "#b9ab98", overflow = "hidden", textOverflow = "ellipsis"})
     if not name and not ctx.promised[c] then
-      Kit.button(d, "sit." .. c, 430, top + 4, 106, 38, "Sit", 20, {background = "#2f6f5b"})
+      Kit.button(d, "sit." .. c, 430, top + 4, 106, 38, "Sit", 20, {background = "#4f6f3a"})
     else
       local others = {}
       for _, v in ipairs(open) do if v ~= c then others[#others + 1] = v end end
-      Kit.only(Kit.text(d, "taken." .. c, 430, top, 106, ROW, "taken", 18, {textAlign = "center", color = "#a9aca3"}), others)
+      Kit.only(Kit.text(d, "taken." .. c, 430, top, 106, ROW, "taken", 18, {textAlign = "center", color = "#b9ab98"}), others)
       Kit.only(Kit.text(d, "you." .. c, 430, top, 106, ROW, "you", 18, {textAlign = "center", color = "#8fd0b8"}),
         ctx.choosingSeat[c] and {c} or {})
     end
@@ -44,7 +44,7 @@ local function window(d, y, height, s, ctx, open)
   if #s.order < #State.COLORS then
     Kit.button(d, "newseat", 24, foot, 250, 48, "New seat", 22)
   else
-    Kit.text(d, "full", 24, foot, 250, 48, "Table is full", 20, {textAlign = "center", color = "#a9aca3"})
+    Kit.text(d, "full", 24, foot, 250, 48, "Table is full", 20, {textAlign = "center", color = "#b9ab98"})
   end
   for _, c in ipairs(open) do
     local list = s.seats[c] and sitting or watching
@@ -69,7 +69,7 @@ function Seats.document(s, ctx)
   if ctx.asking then ask(d, y, ctx); y = y + ASK + GAP end
   if #open > 0 then window(d, y, windowHeight, s, ctx, open); y = y + windowHeight + GAP end
   if button then
-    Kit.only(Kit.button(d, "chooseseat", 154, y, 260, 56, "Choose a seat", 26, {background = "#2f6f5b", fontStyle = "bold"}), {"Grey"})
+    Kit.only(Kit.button(d, "chooseseat", 154, y, 260, 56, "Choose a seat", 26, {background = "#4f6f3a", fontStyle = "bold"}), {"Grey"})
   end
   return d
 end

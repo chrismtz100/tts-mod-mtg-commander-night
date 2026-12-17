@@ -1,4 +1,5 @@
 local Meshes = dofile("assets/make_meshes.lua")
+local Things = dofile("assets/make_things.lua")
 
 local function sub(a, b) return {a[1] - b[1], a[2] - b[2], a[3] - b[3]} end
 local function cross(a, b)
@@ -37,5 +38,12 @@ test("mesh files match the generator", function()
   for n = 3, 8 do
     local f = assert(io.open("assets/mesh/top" .. n .. ".obj"))
     eq(f:read("a"), Meshes.obj(n)); f:close()
+  end
+end)
+
+test("the other models match their generator", function()
+  for name, text in pairs(Things.files()) do
+    local f = assert(io.open("assets/mesh/" .. name .. ".obj"))
+    eq(f:read("a"), text); f:close()
   end
 end)

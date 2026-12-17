@@ -65,10 +65,12 @@ test("the second command spot needs a partner", function()
   if not panel(s, "Red").nodes["spot.cmdr2"] then error("no second spot") end
 end)
 
-test("the ring shows only on the current seat", function()
-  local s = game(2); s.turn = "Blue"
-  eq(panel(s, "Blue").nodes.root.style.background, SeatPanel.HEX.Blue)
-  eq(panel(s, "Red").nodes.root.style.background, SeatPanel.NO_RING)
+test("a board's panel has nothing behind its controls, so the measuring line stays visible", function()
+  local n = panel(game(2), "Red").nodes
+  eq({n.root.style.background, n.mat, n.strip}, {})
+  for id, node in pairs(n) do
+    if node.style.width > 700 and id ~= "root" then error(id .. " covers a lot of the board") end
+  end
 end)
 
 test("timer shows this turn, then the last one", function()
@@ -137,15 +139,17 @@ test("without a partner there is no partner spot, snap point or tax", function()
   eq(panel(game(2), "Red").nodes["taxn.2"], nil)
 end)
 
-test("tax sits above the commander and never over a card", function()
+test("tax is never over a card, and all of the command zone fits in the corner", function()
   local s = game(2)
   for _, partner in ipairs({false, true}) do
     State.setPartner(s, "Red", partner)
     local n = panel(s, "Red").nodes
     for i = 1, partner and 2 or 1 do
-      local box, card = n["taxbox." .. i].style, n[partner and "spot.cmdr2" or "spot.cmdr1"].style
-      eq(box.top + box.height <= card.top, true); eq(box.width < 171 and box.height < 50, true)
+      local box, card = n["taxbox." .. i].style, n["spot.cmdr1"].style
+      eq(box.top + box.height <= card.top or box.top >= card.top + card.height, true); eq(box.width < 171 and box.height < 50, true)
     end
+    eq({n["spot.cmdr1"].style.left, n["spot.cmdr1"].style.top}, {12, 55})
+    eq(n.partner.style.top + n.partner.style.height < 400, true)
   end
 end)
 
@@ -154,14 +158,66 @@ test("the partner button is in the command zone and the bottom row has a gear", 
   eq(n.partner.props.label, "+ Partner"); eq(n.partner.style.left, n["spot.cmdr1"].style.left)
   eq(n.partner.style.top + n.partner.style.height < 800, true); eq(n.playmat, nil)
   eq(n.board.props.icon, "cog"); eq(n.board.props.iconOnly, true)
-  eq(n.endturn.style.left + n.endturn.style.width <= 35 + 1480, true)
+  eq(n.endturn.style.left + n.endturn.style.width <= 1480, true)
 end)
 
-test("a chosen highlight shows only on that player's turn", function()
+test("a chosen highlight doesn't change the seat's own colour", function()
   local s = game(2)
   State.setRing(s, "Red", "#12ab34")
-  eq(panel(s, "Red").nodes.root.style.background, SeatPanel.NO_RING)
+  eq(SeatPanel.ringColour(s, "Red"), "#12ab34"); eq(panel(s, "Red").nodes.dot.style.background, SeatPanel.HEX.Red)
+end)
+
+test("the commander's name isn't on the board", function()
+  local s = game(2)
+  s.seats.Red.cmdr[1] = "Krenko, Mob Boss"
+  for _, node in pairs(panel(s, "Red").nodes) do eq(tostring(node.props.text):find("Krenko"), nil) end
+end)
+
+test("commander damage has the player's name, or the seat's colour", function()
+  local s = game(3)
+  local n = panel(s, "Red", {names = {Blue = "Sam"}}).nodes
+  eq({n["dmgname.Blue"].props.text, n["dmgname.White"].props.text}, {"Sam", "White"})
+  eq(n["dmgname.Blue"].style.top + n["dmgname.Blue"].style.height <= n["dmgn.Blue.1"].style.top + 10, true)
+end)
+
+test("the last button ends your turn, or says your place in line", function()
+  local s = game(2)
+  eq(panel(s, "Red").nodes.endturn.props, {label = "Not started", enabled = false, help = ""})
+  local said = {}
+  for place = 0, 7 do said[place + 1] = SeatPanel.turnLabel(place) end
+  eq(said, {"End turn", "You're next", "2nd in line", "3rd in line", "4th in line", "5th in line", "6th in line", "7th in line"})
   s.turn = "Red"
-  local n = panel(s, "Red").nodes
-  eq(n.root.style.background, "#12ab34"); eq(n.dot.style.background, SeatPanel.HEX.Red)
+  eq(panel(s, "Red", {names = {}, places = {Red = 0}}).nodes.endturn.props.enabled, true)
+end)
+
+test("a picture replaces the first letter of the name", function()
+  local s, at = game(2), {names = {Red = "Élan"}}
+  local n = panel(s, "Red", at).nodes
+  eq({n.letter.props.text, n.letter.props.visible, n.picture.props.visible}, {"É", true, false})
+  at.pictures = {Red = "https://a/b.jpg"}
+  n = panel(s, "Red", at).nodes
+  eq({n.letter.props.visible, n.picture.props.visible, n.picture.props.image}, {false, true, "https://a/b.jpg"})
+end)
+
+test("side boards fit, with names TTS accepts", function()
+  local Left, Right = require("mtg.panels.left"), require("mtg.panels.right")
+  local s = game(2)
+  for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
+  for _, d in ipairs({Left.document(s, "Red"), Right.document(s, "Red", "6 + 6 + 6 + 6 + 6 + 6 = 36"),
+    require("mtg.panels.counters").document({Red = true}), require("mtg.panels.chest").document()}) do
+    local root = d.nodes.root.style
+    for id, node in pairs(d.nodes) do
+      if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
+      if id ~= "root" and (node.style.left < 0 or node.style.left + node.style.width > root.width or node.style.top + node.style.height > root.height) then
+        error(id .. " is outside its panel")
+      end
+    end
+  end
+end)
+
+test("poison is red from ten", function()
+  local Left = require("mtg.panels.left")
+  local s = game(2)
+  State.count(s, "Red", 1, 9); eq(Left.document(s, "Red").nodes["cn.1"].style.color, "#ffffff")
+  State.count(s, "Red", 1, 1); eq(Left.document(s, "Red").nodes["cn.1"].style.color, SeatPanel.LETHAL)
 end)

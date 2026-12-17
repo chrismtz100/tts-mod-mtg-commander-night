@@ -12,7 +12,7 @@ local function cards(s, colour, visit)
     if o.type == "Card" or o.type == "Deck" then
       local p = o.getPosition()
       local lx, lz = Layout.toLocal(pose, p.x, p.z)
-      if math.abs(lx) <= Layout.W / 2 and math.abs(lz) <= Layout.D / 2 then visit(o, lx, lz, pose) end
+      if math.abs(lx) <= Layout.W / 2 and math.abs(lz) <= Layout.D / 2 then visit(o, lx, lz, pose) end -- not the side boards
     end
   end
 end
@@ -86,14 +86,21 @@ function Tools.stackCommanders(s, colour)
   front.setPosition({f.x, Board.SURFACE_Y + 0.08, f.z})
 end
 
--- Saves from before the command zone changed have commanders where the tax counters are now.
-local OLD_SPOTS = {cmdr1 = 9.65, cmdr2 = 3.25}
-function Tools.moveOldCommanders(s)
+-- The command zone has moved twice. These are its old places (lx, then lz of each spot): in the
+-- first saves, and in those from before the side boards.
+local FIRST, SECOND = {lx = -12.95, cmdr1 = 9.65, cmdr2 = 3.25}, {lx = -12.95, cmdr1 = 7.49, cmdr2 = 8.39}
+function Tools.moveOldCommanders(s, first)
+  local was = first and FIRST or SECOND
   for colour, seat in pairs(s.seats) do
     cards(s, colour, function(o, lx, lz, pose)
-      for name, old in pairs(OLD_SPOTS) do
+      local there = {}
+      for _, name in ipairs({"cmdr1", "cmdr2"}) do
+        if name == "cmdr1" or seat.partner then there[#there + 1] = name end
+      end
+      table.sort(there, function(a, b) return math.abs(lz - was[a]) < math.abs(lz - was[b]) end) -- the nearer spot
+      for _, name in ipairs(there) do
         local spot = SeatPanel.SPOTS[name]
-        if math.abs(lx - spot.lx) <= 1.35 and math.abs(lz - old) <= 1.85 and (name == "cmdr1" or seat.partner) then
+        if math.abs(lx - was.lx) <= 1.35 and math.abs(lz - was[name]) <= 1.85 then
           local x, z = Layout.toWorld(pose, spot.lx, spot.lz)
           o.setPosition({x, o.getPosition().y + (name == "cmdr1" and 0.1 or 0), z})
           break
@@ -110,7 +117,7 @@ function Tools.bagSeat(s, colour, name)
   for _, o in ipairs(Mover.looseObjects()) do
     local p = o.getPosition()
     local lx, lz = Layout.toLocal(pose, p.x, p.z)
-    if math.abs(lx) <= Layout.W / 2 and math.abs(lz) <= Layout.D / 2 then things[#things + 1] = o end
+    if math.abs(lx) <= Layout.HALF and math.abs(lz) <= Layout.D / 2 then things[#things + 1] = o end
   end
   for _, o in ipairs(Player[colour].getHandObjects(1)) do things[#things + 1] = o end
   if #things == 0 then return 0 end
@@ -142,7 +149,7 @@ function Tools.liftImported(s, o)
   local colour = Layout.seatAt(seats, p.x, p.z)
   if not colour or o.held_by_color then return end
   local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
-  if lz >= SeatPanel.MAT_BOTTOM then return end
+  if lz >= SeatPanel.MAT_BOTTOM or math.abs(lx) > Layout.W / 2 or p.y < 0 then return end
   local x, z = Layout.toWorld(seats[colour], lx, lz + 10)
   o.setPosition({x, math.max(p.y, 1.5), z})
 end

@@ -17,11 +17,11 @@ local getState, setState -- given by Global, which owns the live state
 function Mover.init(get, set) getState, setState = get, set end
 
 -- Where each object goes. Listed are objects whose centre is on a seat that moves, and, if the new
--- layout is given, loose ones that would otherwise be left off the table.
-function Mover.plan(objects, oldSeats, newSeats, layout)
+-- layout is given, loose ones that would otherwise be left off the table. half is for Layout.seatAt.
+function Mover.plan(objects, oldSeats, newSeats, layout, half)
   local plan, taken = {}, {}
   for i, o in ipairs(objects) do
-    local colour = not o.stay and Layout.seatAt(oldSeats, o.x, o.z)
+    local colour = not o.stay and Layout.seatAt(oldSeats, o.x, o.z, half)
     local from, to = oldSeats[colour or ""], newSeats[colour or ""]
     if from and to and (from.x ~= to.x or from.z ~= to.z or from.yaw ~= to.yaw) then
       local x, z = Layout.toWorld(to, Layout.toLocal(from, o.x, o.z))
@@ -55,7 +55,7 @@ function Mover.looseObjects()
   return out
 end
 
--- Cards and decks on a seat's 30 x 24 area, plus its hand.
+-- Cards and decks on a seat, plus its hand.
 function Mover.cardsAt(colour)
   local seats, out = Layout.compute(getState()).seats, {}
   for _, o in ipairs(Mover.looseObjects()) do
@@ -106,14 +106,11 @@ local function put(q, x, z, dyaw)
   q.o.setPosition({x, q.y, z}); q.o.setRotation({q.rx, q.ry + dyaw, q.rz})
 end
 
-local function move(change)
-  local old = getState()
-  local new = State.load(State.save(old))
-  local changed, problem = pcall(change, new)
-  if not changed then return false, problem, {}, {} end
+-- Puts the seats and all that is on them in the places for the new state. from: where the seats
+-- are now; half: half their width, if it isn't today's.
+local function relocate(old, new, from, half, loading)
   local after = Layout.compute(new)
-  local from, to = Layout.compute(old).seats, after.seats
-
+  local to = after.seats
   local loose, hands, unlock, hidden = {}, {}, {}, {}
   for i, o in ipairs(Mover.looseObjects()) do loose[i] = pose(o) end
   for colour in pairs(old.seats) do
@@ -128,10 +125,10 @@ local function move(change)
   end
 
   local ok, err = pcall(function()
-    local plan = Mover.plan(loose, from, to, after)
+    local plan = Mover.plan(loose, from, to, after, half)
     for _, step in ipairs(plan) do
       local q = loose[step.index]
-      local owner = Layout.seatAt(from, q.x, q.z)
+      local owner = Layout.seatAt(from, q.x, q.z, half)
       if q.o.is_face_down and owner then hide(q.o, owner) end
     end
     for _, q in ipairs(hands) do hide(q.o, q.colour) end
@@ -147,7 +144,7 @@ local function move(change)
         put(q, x, z, b.yaw - a.yaw)
       end
     end
-    Board.sync(new)
+    Board.sync(new, loading)
   end)
 
   if ok then setState(new) else
@@ -156,6 +153,14 @@ local function move(change)
     for _, q in ipairs(hands) do put(q, q.x, q.z, 0) end
   end
   return ok, err, unlock, hidden
+end
+
+local function move(change)
+  local old = getState()
+  local new = State.load(State.save(old))
+  local changed, problem = pcall(change, new)
+  if not changed then return false, problem, {}, {} end
+  return relocate(old, new, Layout.compute(old).seats)
 end
 
 -- Saves a rewind point, then holds further ones back until the move is over.
@@ -222,6 +227,12 @@ function Mover.next()
     -- Saving the rewind point takes a moment, so check again that nobody has picked anything up.
     rewindPoint(function() Wait.condition(begin, quiet, WAIT_SECONDS, tooLong) end)
   end, quiet, WAIT_SECONDS, tooLong)
+end
+
+-- For loading a save from before the side boards: brings everything from the old places to today's.
+function Mover.carry(oldSeats, done)
+  busy = true
+  settle({done = done}, relocate(getState(), getState(), oldSeats, 15, true))
 end
 
 -- For loading: frees anything that was saved or rewound to in the middle of a move.

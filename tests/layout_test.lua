@@ -34,16 +34,16 @@ end)
 
 test("rect rows face each other", function()
   local seats = Layout.compute(rect(2)).seats
-  eq(seats.Red, {x = -16, z = -16.2, yaw = 0})
-  eq(seats.Blue, {x = -16, z = 16.2, yaw = 180})
+  eq(seats.Red, {x = -22.5, z = -17, yaw = 0})
+  eq(seats.Blue, {x = -22.5, z = 17, yaw = 180})
 end)
 
 test("round faces the middle", function()
   local seats = Layout.compute(round(6)).seats
-  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -39.71)
+  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -50.97)
   eq(seats.Blue.yaw, 60)
   for c, p in pairs(seats) do
-    local x, z = Layout.toWorld(p, 0, 39.71)
+    local x, z = Layout.toWorld(p, 0, 50.97)
     near(x, 0, 0.02); near(z, 0, 0.02)
   end
 end)
@@ -53,11 +53,11 @@ test("round seats never overlap", function()
     local seats = Layout.compute(round(n)).seats
     for c, p in pairs(seats) do
       for sx = -1, 1 do for sz = -1, 1 do
-        local x, z = Layout.toWorld(p, sx * 15, sz * 12)
+        local x, z = Layout.toWorld(p, sx * 21.5, sz * 12)
         for other, q in pairs(seats) do
           if other ~= c then
             local lx, lz = Layout.toLocal(q, x, z)
-            if math.abs(lx) < 15 - 0.001 and math.abs(lz) < 12 - 0.001 then
+            if math.abs(lx) < 21.5 - 0.001 and math.abs(lz) < 12 - 0.001 then
               error(n .. " seats: " .. c .. " overlaps " .. other)
             end
           end
@@ -74,13 +74,13 @@ end)
 
 test("table size", function()
   local r8, o8 = Layout.compute(rect(8)), Layout.compute(round(8))
-  near(r8.table.scaleX, 65.2); near(r8.table.scaleZ, 30); near(r8.table.x, 0)
-  eq(o8.table.sides, 8); near(o8.table.scaleX, 64.43); near(o8.table.scaleZ, 64.43)
+  near(r8.table.scaleX, 91.2); near(r8.table.scaleZ, 30.8); near(r8.table.x, 0)
+  eq(o8.table.sides, 8); near(o8.table.scaleX, 80.12); near(o8.table.scaleZ, 80.12)
 end)
 
 test("rect table covers only the columns in use", function()
   local l = Layout.compute(rect(5))
-  near(l.table.x, -16); near(l.table.scaleX, 49.2); near(l.console.x, -16)
+  near(l.table.x, -22.5); near(l.table.scaleX, 68.7); near(l.console.x, -22.5)
 end)
 
 test("round life totals sit between the console and the seats", function()
@@ -111,7 +111,7 @@ end)
 test("seatAt uses the centre point", function()
   local seats = Layout.compute(rect(4)).seats
   eq(Layout.seatAt(seats, -16, -16.2), "Red")
-  eq(Layout.seatAt(seats, -2, -5), "Red")
+  eq(Layout.seatAt(seats, -2, -6), "Red") -- on the side board
   eq(Layout.seatAt(seats, 0, 0), nil)
   eq(Layout.seatAt(seats, -16, -40), nil)
 end)
@@ -123,12 +123,21 @@ test("spare places in the middle are clear of seats, life totals and the console
       for i = 1, n do State.addSeat(s) end
       State.setShape(s, shape)
       local l = Layout.compute(s)
-      for k = 0, 2 do
+      local places = {{l.chest.x, l.chest.z, 2.9, 2.4}} -- x, z and half the size: the chest with its buttons
+      for k = 1, 2 do
         local x, z = Layout.spare(s, k)
-        local w, h = k == 0 and 3.2 or 1.2, k == 0 and 1.9 or 1.2 -- half the size of an older save's importer, or of a bag
+        places[#places + 1] = {x, z, 1.2, 1.2}
+      end
+      for _, c in ipairs(s.order) do
+        local x, z = Layout.target(s, c)
+        places[#places + 1] = {x, z, 2, 2}
+        if math.abs(x - l.chest.x) < 4.9 and math.abs(z - l.chest.z) < 4.4 then error(shape .. n .. ": dice land on the chest") end
+      end
+      for k, place in ipairs(places) do
+        local x, z, w, h = place[1], place[2], place[3], place[4]
         for _, p in pairs(l.seats) do
           local lx, lz = Layout.toLocal(p, x, z)
-          if math.abs(lx) < 15 + w and math.abs(lz) < 12 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
+          if math.abs(lx) < 21.5 + w and math.abs(lz) < 12 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
         end
         for _, p in pairs(l.life or {}) do
           local lx, lz = Layout.toLocal(p, x, z)
@@ -149,7 +158,7 @@ test("spare places are always on the table", function()
     local s = State.new()
     for i = 1, n do State.addSeat(s) end
     local t = Layout.compute(s).table
-    for k = 0, 8 do
+    for k = 1, 8 do
       local x = Layout.spare(s, k)
       if math.abs(x - t.x) > t.scaleX - 2.4 then error(n .. " seats, spare " .. k .. " is off the table") end
     end
@@ -170,4 +179,25 @@ test("the camera looks at the player's own seat from their side", function()
     end
   end
   eq(Layout.view(State.new(), "Grey"), nil)
+end)
+
+test("dice are aimed at open table near the player", function()
+  local s = State.new()
+  for _ = 1, 8 do State.addSeat(s) end
+  local l = Layout.compute(s)
+  for c, p in pairs(l.seats) do
+    local x, z = Layout.target(s, c)
+    if math.abs(x - p.x) > 32 then error(c .. " shoots " .. math.abs(x - p.x) .. " sideways") end
+    eq(math.abs(x) < l.table.scaleX - 5 and z == 0, true)
+  end
+end)
+
+test("the old places are those from before the side boards", function()
+  local s = State.new()
+  for _ = 1, 6 do State.addSeat(s) end
+  local old = Layout.before(s)
+  eq(old.Red.z, -16.2); eq(old.Blue.yaw, 180)
+  State.setShape(s, "round")
+  old = Layout.before(s)
+  near(math.sqrt(old.Blue.x ^ 2 + old.Blue.z ^ 2), 39.71)
 end)

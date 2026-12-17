@@ -238,3 +238,34 @@ test("a rewind is told from loading", function()
   eq(State.isRewind(stamp, 1660, 50660), false)     -- an earlier save from the same evening
   eq(State.isRewind(nil, 1060, 50060), false)       -- an older save
 end)
+
+test("places in line count only seats with someone in them", function()
+  local s = State.new()
+  for _ = 1, 4 do State.addSeat(s) end -- in order: White, Red, Blue, Green
+  local all = {White = true, Red = true, Blue = true, Green = true}
+  eq(State.place(s, "Red", all), nil)
+  s.turn = "Red"
+  eq({State.place(s, "Red", all), State.place(s, "Blue", all), State.place(s, "Green", all), State.place(s, "White", all)}, {0, 1, 2, 3})
+  eq(State.place(s, "White", {White = true, Red = true, Green = true}), 2)
+  eq(State.place(s, "White", {White = true}), 1)
+end)
+
+test("counters", function()
+  local s = State.new()
+  State.addSeat(s)
+  local list = s.seats.Red.counters
+  eq(list, {{name = "Poison", n = 0}})
+  State.count(s, "Red", 1, -1); eq(list[1].n, 0)
+  State.dropCounter(s, "Red", 1); eq(#list, 1)
+  eq({State.addCounter(s, "Red", " poison "), State.addCounter(s, "Red", "  "), State.addCounter(s, "Red", nil)}, {false, false, false})
+  eq(State.addCounter(s, "Red", ("long name "):rep(9)), true); eq(list[2].name, "long name long name long")
+  for i = 1, 9 do State.addCounter(s, "Red", "c" .. i) end
+  eq(#list, 7)
+  State.count(s, "Red", 7, 3); State.count(s, "Red", 99, 1); State.dropCounter(s, "Red", 2); eq({#list, list[6].n}, {6, 3})
+  State.newGame(s); eq(s.seats.Red.counters, {{name = "Poison", n = 0}})
+end)
+
+test("older saves get a poison counter, and keep theirs if they have them", function()
+  local s = State.load({seats = {Red = {life = 3}, Blue = {counters = {{name = "Poison", n = 4}, {name = "Rad", n = 2}}}}})
+  eq(s.seats.Red.counters[1].n, 0); eq(s.seats.Blue.counters, {{name = "Poison", n = 4}, {name = "Rad", n = 2}})
+end)

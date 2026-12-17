@@ -1,9 +1,10 @@
 -- Table settings: a window on the host's screen. Nobody else sees it.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
+local HEX = require("mtg.panels.seat").HEX
 local Settings = {}
 
-Settings.ON, Settings.OFF = "#2f6f5b", "#394244"
+Settings.ON, Settings.OFF = "#4f6f3a", "#4a3d33"
 local BORDER, ROW = 12, 96
 local WIDTH, HEIGHT = 900 + 2 * BORDER, 812 + 2 * BORDER -- positions count from inside the border
 local SCALE = 0.7 -- drawn large, shown at this size on screen
@@ -18,6 +19,18 @@ local function stepper(d, id, value, y, text)
   Kit.button(d, id .. ".1", 780, y + 12, 90, 72, "+", 48)
 end
 
+-- Whose turn should it be? In turn order.
+local function chooseTurn(d, s, ctx)
+  Kit.text(d, "which", 30, 112, 840, 60, "Whose turn is it? Their turn clock starts from zero.", 34, {color = "#d3c7b5"})
+  for i, c in ipairs(s.order) do
+    local x, y = 30 + ((i - 1) % 2) * 425, 190 + math.floor((i - 1) / 2) * 120
+    Kit.button(d, "turn." .. c, x, y, 415, 100, (ctx.names[c] or c .. " (empty)") .. (s.turn == c and " – now" or ""), 34,
+      {background = s.turn == c and Settings.ON or Settings.OFF})
+    Kit.box(d, "turnc." .. c, x, y, 14, 100, HEX[c])
+  end
+  return d
+end
+
 -- Which seat should go? Empty ones first.
 local function chooseSeat(d, s, ctx)
   local empty, taken = {}, {}
@@ -26,7 +39,7 @@ local function chooseSeat(d, s, ctx)
     list[#list + 1] = c
   end
   for _, c in ipairs(taken) do empty[#empty + 1] = c end
-  Kit.text(d, "which", 30, 112, 840, 60, "Remove which seat? Its cards go into a bag on the table.", 34, {color = "#c9c7bb"})
+  Kit.text(d, "which", 30, 112, 840, 60, "Remove which seat? Its cards go into a bag on the table.", 34, {color = "#d3c7b5"})
   for i, c in ipairs(empty) do
     local x, y = 30 + ((i - 1) % 2) * 425, 190 + math.floor((i - 1) / 2) * 120
     Kit.button(d, "remove." .. c, x, y, 415, 100, c .. (ctx.names[c] and " – " .. ctx.names[c] or " – empty"), 34)
@@ -37,16 +50,17 @@ end
 
 -- ctx.host is the host's colour
 function Settings.document(s, ctx)
-  local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#1b2322", radius = 26, borderWidth = BORDER, borderColor = "#6a4a34"})
+  local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#241d18", radius = 26, borderWidth = BORDER, borderColor = "#6a4a34"})
   d.nodes.root.props.visibleTo = ctx.host
   Kit.text(d, "title", 30, 24, 500, 76, "Table settings", 52, {fontStyle = "bold"})
   Kit.button(d, "close", 690, 26, 180, 72, "Close", 38)
 
+  if ctx.turning then d.nodes.title.props.text = "Set turn"; return chooseTurn(d, s, ctx) end
   if ctx.removing then return chooseSeat(d, s, ctx) end
 
   local y = 112
   local function row(id, label)
-    Kit.box(d, "line." .. id, 30, y, 840, 2, "#394244")
+    Kit.box(d, "line." .. id, 30, y, 840, 2, "#4a3d33")
     Kit.text(d, "label." .. id, 30, y, 400, ROW, label, 40)
     y = y + ROW
     return y - ROW

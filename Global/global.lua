@@ -13,6 +13,15 @@ local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
 local Picker = require("mtg.panels.picker")
 local ImportPanel = require("mtg.panels.import")
+local LeftPanel = require("mtg.panels.left")
+local RightPanel = require("mtg.panels.right")
+local ChestPanel = require("mtg.panels.chest")
+local CountersPanel = require("mtg.panels.counters")
+local Avatars = require("mtg.avatars")
+local Cannon = require("mtg.cannon")
+local Dice = require("mtg.dice")
+local Marker = require("mtg.marker")
+local Refill = require("mtg.refill")
 local Importer = require("mtg.importer")
 local Cards = require("mtg.cards")
 local Mats = require("mtg.mats")
@@ -20,11 +29,14 @@ local View = require("mtg.view")
 
 local s = State.new()
 local flash = false -- flips each second while someone is late
-local settingsOpen, removing = false, false -- removing: the panel is asking which seat should go
+local settingsOpen = false
+local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
 local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
+local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
+local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
 local joining = {}   -- steam id -> true from asking for a new seat until it is settled
@@ -51,8 +63,9 @@ local function freeSeat()
 end
 
 local function context()
-  local names, h = {}, host()
-  for colour in pairs(occupied()) do names[colour] = Player[colour].steam_name end
+  local names, pictures, places, h, here = {}, {}, {}, host(), occupied()
+  for colour in pairs(here) do names[colour], pictures[colour] = Player[colour].steam_name, Avatars.url(Player[colour].steam_id) end
+  for _, colour in ipairs(s.order) do places[colour] = State.place(s, colour, here) end
   local choosingSeat, hasCards, watchers = {}, {}, false
   for _, p in ipairs(Player.getPlayers()) do
     if choosers[p.steam_id] then choosingSeat[p.color] = true end
@@ -61,7 +74,7 @@ local function context()
   if next(choosingSeat) then -- only then: it looks at every object
     for colour in pairs(s.seats) do hasCards[colour] = not names[colour] and #Mover.cardsAt(colour) > 0 end
   end
-  return {names = names, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
+  return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
     choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised}
 end
@@ -78,7 +91,14 @@ end
 local function refresh()
   local ctx = context()
   for colour, window in pairs(importing) do if not s.seats[window.seat] then importing[colour] = nil end end
-  for colour in pairs(s.seats) do SeatPanel.update(s, colour, ctx) end
+  for colour, window in pairs(countering) do if not s.seats[window.seat] then countering[colour] = nil end end
+  for colour in pairs(s.seats) do
+    SeatPanel.update(s, colour, ctx)
+    LeftPanel.update(s, colour)
+    RightPanel.update(s, colour, shots[colour] and shots[colour].text)
+  end
+  ChestPanel.update()
+  CountersPanel.update(countering, nameTries)
   Console.update(s, ctx)
   Settings.update(s, ctx)
   LifePanel.update(s, ctx)
@@ -142,7 +162,65 @@ local function endTurn(a, colour)
   if nextUp then setTurn(nextUp) end
 end
 
+-- Dice
+
+local function tellAll(message)
+  for _, p in ipairs(Player.getPlayers()) do p.print(message, {r = 1, g = 0.9, b = 0.6}) end
+end
+
+-- Starts a new result for this seat. Returns what to call with the dice's values.
+local function newShot(colour, what)
+  local shot = {id = (shots[colour] and shots[colour].id or 0) + 1, text = "..."}
+  shots[colour] = shot
+  return function(values)
+    if shots[colour] ~= shot or not s.seats[colour] then return end
+    shot.text = Dice.sum(values)
+    if #values > 0 then
+      tellAll((Player[colour].seated and Player[colour].steam_name or colour) .. " rolled " .. shot.text .. " (" .. what .. ").")
+    end
+    refresh()
+  end
+end
+
+local function fire(a, colour)
+  local shot, seat = shots[colour], s.seats[colour]
+  if shot and shot.loading then return end
+  Cannon.clear(colour)
+  local done = newShot(colour, (seat.dice > 1 and seat.dice .. " " or "") .. seat.die)
+  shot = shots[colour]
+  shot.loading = true
+  Wait.time(function() shot.loading = nil end, 0.25 * seat.dice + 0.5) -- until they have all left the barrel
+  local x, z = Layout.target(s, colour)
+  Cannon.fire({seat = colour, kind = seat.die, count = seat.dice, cannon = Layout.cannon(s, colour), x = x, z = z, done = done})
+end
+
+-- A die or coin dropped on a cannon is fired from it.
+local function loadCannon(player, object)
+  local p = object.getPosition()
+  for colour in pairs(s.seats) do
+    local cannon = Layout.cannon(s, colour)
+    local dx, dz = p.x - cannon.x, p.z - cannon.z
+    if dx * dx + dz * dz < 3.2 and State.canEdit(player, Player[player].host, colour) then
+      local done, x, z = newShot(colour, "their own die"), Layout.target(s, colour)
+      Wait.frames(function()
+        if object.isDestroyed() then return end
+        Cannon.shoot(object, cannon, x, z)
+        Cannon.recoil(colour, cannon)
+        Cannon.whenStill({object}, done)
+      end, 2)
+      return
+    end
+  end
+end
+
 local seatActions = {
+  count = function(a, c, i, by) State.count(s, c, tonumber(i), tonumber(by)) end,
+  uncount = function(a, c, i) State.dropCounter(s, c, tonumber(i)) end,
+  counters = function(a, c) countering[a.actor] = {seat = c, name = ""} end,
+  die = function(a, c, kind) if Dice.isKind(kind) then s.seats[c].die = kind end end,
+  dice = function(a, c, by) s.seats[c].dice = math.max(1, math.min(Dice.MOST, s.seats[c].dice + tonumber(by))) end,
+  fire = fire,
+  cleardice = function(a, c) Cannon.clear(c); shots[c] = nil end,
   addlife = function(a, c, by) State.setLife(s, c, s.seats[c].life + tonumber(by)) end,
   life = function(a, c)
     State.setLife(s, c, a.value)
@@ -379,7 +457,60 @@ local function setBack(a)
   end
 end
 
+-- Counters
+
+local function counterSeat(a)
+  local window = countering[a.actor]
+  if not window or not s.seats[window.seat] then return end
+  if State.canEdit(a.actor, a.host, window.seat) then return window.seat end
+  tell(a.actor, "Only " .. window.seat .. " or the host can change that.")
+end
+
+local function counterForPlayer(a, name)
+  local seat = counterSeat(a)
+  if not seat then return end
+  if State.addCounter(s, seat, name) then countering[a.actor] = nil return end
+  tell(a.actor, #s.seats[seat].counters >= State.MOST_COUNTERS and "That board is full. Remove a counter first."
+    or "There is already a counter with that name.")
+end
+
+-- Puts a marker at the left edge of the mat, below the command zone, clear of other markers.
+local function counterForCard(a, name, hex)
+  local seat = counterSeat(a)
+  if not seat then return end
+  local pose, x, z = Layout.compute(s).seats[seat], nil, nil
+  local function free()
+    for _, o in ipairs(getObjectsWithTag(Marker.TAG)) do
+      local p = o.getPosition()
+      if math.abs(p.x - x) < 1.2 and math.abs(p.z - z) < 1.2 then return false end
+    end
+    return true
+  end
+  for k = 0, 35 do
+    x, z = Layout.toWorld(pose, -13.6 + 1.9 * math.floor(k / 6), 3.6 - 1.4 * (k % 6))
+    if free() then break end
+  end
+  spawnObjectData({data = Marker.data(name, hex, {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw})})
+  countering[a.actor] = nil
+end
+
+local function ownCounter(add)
+  return function(a)
+    local window = countering[a.actor]
+    if not window then return end
+    local name = State.cut(window.name, 24)
+    if name == "" then return tell(a.actor, "Type a name for your counter first.") end
+    nameTries = nameTries + 1
+    add(a, name, Marker.OWN)
+  end
+end
+
 local screenActions = {
+  countersclose = function(a) countering[a.actor] = nil end,
+  forplayer = function(a, i) counterForPlayer(a, CountersPanel.PLAYER[tonumber(i)]) end,
+  forcard = function(a, i) counterForCard(a, Marker.KINDS[tonumber(i)][1], Marker.KINDS[tonumber(i)][2]) end,
+  ownname = function(a) if countering[a.actor] then countering[a.actor].name = Mats.trim(a.value) end end,
+  ownplayer = ownCounter(counterForPlayer), owncard = ownCounter(counterForCard),
   importclose = function(a) importing[a.actor] = nil end,
   importlink = function(a) if importing[a.actor] then importing[a.actor].link = Mats.trim(a.value) end end,
   importback = setBack,
@@ -428,8 +559,10 @@ end
 
 local hostActions = {
   clocks = toggleClocks,
-  settings = function() settingsOpen, removing = not settingsOpen, false end,
-  close = function() settingsOpen, removing = false, false end,
+  settings = function() settingsOpen, removing, turning = turning or not settingsOpen, false, false end,
+  setturn = function() settingsOpen, removing, turning = not turning or not settingsOpen, false, true end,
+  turn = function(a, colour) setTurn(colour); settingsOpen, turning = false, false end,
+  close = function() settingsOpen, removing, turning = false, false, false end,
   back = function() removing = false end,
   remove = removeSeat,
   shape = setShape,
@@ -439,7 +572,7 @@ local hostActions = {
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function()
     confirmed(true, "Start a new game? Life, tax, damage, commanders and clocks reset. Cards stay where they are.",
-      function() catchUp(); State.newGame(s); syncTurns(); refresh() end)
+      function() catchUp(); State.newGame(s); shots = {}; syncTurns(); refresh() end)
   end,
 }
 
@@ -448,7 +581,8 @@ function onPanelAction(a)
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)
   local colour = a.object.memo
-  if a.object.hasTag("mtg-seat") and seatActions[name] and s.seats[colour] then
+  local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-left") or a.object.hasTag("mtg-right")
+  if onSeat and seatActions[name] and s.seats[colour] then
     if State.canEdit(a.actor, a.host, colour) then
       seatActions[name](a, colour, parts[1], parts[2], parts[3])
     else
@@ -461,13 +595,24 @@ function onPanelAction(a)
     hostActions[name](a, parts[1])
     refresh()
   elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")
-    or a.object.hasTag("mtg-import")) then
+    or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters")) then
     screenActions[name](a, parts[1])
     refresh()
+  elseif a.object.hasTag("mtg-dice") and name == "take" and Dice.isKind(parts[1]) then
+    if a.actor == "Grey" then return end
+    local p = a.object.getPosition()
+    spawnObjectData({data = Dice.data(parts[1], {p.x + 4.2 + math.random(), 2.5, p.z + 1.5 - math.random() * 3})})
   end
 end
 
+function onObjectPickUp(colour, object)
+  if object.hasTag(Cannon.SHOT) then object.removeTag(Cannon.SHOT) end -- it is theirs now
+end
+
+function onObjectLeaveContainer(container, object) Refill.left(container, object) end
+
 function onObjectDrop(colour, object)
+  if Dice.isDie(object) then return loadCannon(colour, object) end
   if object.type ~= "Card" then return end
   Wait.condition(function()
     if object.isDestroyed() then return end
@@ -488,14 +633,17 @@ end
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
-  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour] = nil, nil end end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour], countering[colour] = nil, nil, nil end end
   for i = #asking, 1, -1 do
     if not findPerson(asking[i].steam, asking[i].from) then joining[table.remove(asking, i).steam] = nil end
   end
 end
 
 local function peopleChanged()
-  Wait.frames(function() dropLeavers(); seatStrays(); syncTurns(); refresh() end, 2)
+  Wait.frames(function()
+    dropLeavers(); seatStrays(); syncTurns(); refresh()
+    for colour in pairs(occupied()) do Avatars.want(Player[colour].steam_id, refresh) end
+  end, 2)
 end
 
 function onPlayerChangeColor(colour)
@@ -511,7 +659,7 @@ function onPlayerConnect(player)
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false)
-  choosing[player.color], importing[player.color] = nil, nil
+  choosing[player.color], importing[player.color], countering[player.color] = nil, nil, nil
   for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
   joining[player.steam_id], choosers[player.steam_id] = nil, nil
   peopleChanged()
@@ -536,14 +684,18 @@ function onLoad(saved)
   if not tostring(Tables.getTable()):find("None") then Tables.setTable("None") end
   local ok, old = pcall(function() return saved and saved ~= "" and JSON.decode(saved) end)
   if not ok or type(old) ~= "table" then old = nil end
-  local stamp = old and old.stamp
+  local stamp, narrow = old and old.stamp, old and not old.board -- narrow: from before the side boards
   local rewound = State.isRewind(stamp, Time.time, os.time())
   if old then s = State.load(old); s.stamp = nil end
   if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
   Mover.recover()
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
-    Board.sync(s, true)
-    if old and not stamp then Tools.moveOldCommanders(s) end
+    if narrow then
+      Mover.carry(Layout.before(s))
+      Tools.moveOldCommanders(s, not stamp)
+    else
+      Board.sync(s, true)
+    end
     if not rewound then
       for _, p in ipairs(Player.getPlayers()) do choosers[p.steam_id] = true end
     end
@@ -555,12 +707,13 @@ function onLoad(saved)
   end, 1)
   View.addHotkey(function() return s end)
   View.background()
+  View.light()
   Wait.time(tick, 1, -1)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Kit = Kit,
-  Importer = Importer, Cards = Cards,
+  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

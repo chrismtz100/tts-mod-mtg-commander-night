@@ -1,0 +1,95 @@
+-- Shoots dice from a seat's cannon into the middle and reads them when they stop.
+local Board = require("mtg.board")
+local Dice = require("mtg.dice")
+local Cannon = {}
+
+Cannon.SHOT = "cannon-shot" -- on dice that came out of a cannon and that nobody has picked up since
+local GRAVITY = 25          -- TTS's, in inches
+local SLOPE = math.sqrt(0.5) -- the barrel points up by 45 degrees
+local OUT, UP = 1.75, 4.17  -- where a shot starts: this far in front of the cannon, and this high
+local DROP = UP - Board.SURFACE_Y - 0.4
+local ROLL = 0.87           -- dice roll on after landing, so aim this much of the way
+local PATIENCE = 12         -- seconds to wait for dice to stop
+
+-- How fast a shot must leave to land `distance` away.
+function Cannon.speed(distance)
+  return math.sqrt(GRAVITY * distance * distance / (distance + DROP))
+end
+
+function Cannon.mouth(cannon)
+  local a = math.rad(cannon.yaw)
+  return cannon.x + OUT * math.sin(a), UP, cannon.z + OUT * math.cos(a)
+end
+
+local function wobble(most) return (math.random() * 2 - 1) * most end
+
+-- Sends a die or coin on its way from the mouth of the cannon. cannon = {x, z, yaw}.
+function Cannon.shoot(object, cannon, x, z)
+  local mx, my, mz = Cannon.mouth(cannon)
+  local a = math.rad(cannon.yaw + wobble(3))
+  local far = math.sqrt((x - mx) * (x - mx) + (z - mz) * (z - mz))
+  local v = Cannon.speed(far * ROLL) * (1 + wobble(0.03)) * SLOPE
+  object.setPosition({mx, my, mz})
+  object.setVelocity({v * math.sin(a), v, v * math.cos(a)})
+  object.setAngularVelocity({wobble(18), wobble(18), wobble(18)})
+end
+
+-- The cannon jumps back and rolls forward again.
+function Cannon.recoil(colour, cannon)
+  local o = Board.sideObject("cannon", colour)
+  if not o then return end
+  local a, y = math.rad(cannon.yaw), o.getPosition().y
+  for i, back in ipairs({0.45, 0.3, 0.15, 0}) do
+    Wait.time(function()
+      if not o.isDestroyed() then o.setPosition({cannon.x - back * math.sin(a), y, cannon.z - back * math.cos(a)}) end
+    end, 0.01 + (i - 1) * 0.09)
+  end
+end
+
+-- Calls done(values) when these dice have stopped. Dice that were taken away are left out.
+function Cannon.whenStill(dice, done)
+  local function report()
+    local values = {}
+    for _, o in ipairs(dice) do
+      if not o.isDestroyed() and not o.held_by_color then values[#values + 1] = Dice.read(o) end
+    end
+    done(values)
+  end
+  local function stopped()
+    for _, o in ipairs(dice) do if not o.isDestroyed() and not o.resting then return false end end
+    return true
+  end
+  Wait.time(function() Wait.condition(report, stopped, PATIENCE, report) end, 1.5) -- they rest for a moment before they fly, too
+end
+
+-- job: seat, kind, count, cannon {x, z, yaw}, x and z (where to), done(values).
+function Cannon.fire(job)
+  local dice, launched = {}, 0
+  for i = 1, job.count do
+    Wait.time(function()
+      local x, y, z = Cannon.mouth(job.cannon)
+      spawnObjectData({data = Dice.data(job.kind, {x, y, z}, {Cannon.SHOT}, job.seat), callback_function = function(o)
+        dice[#dice + 1] = o
+        Wait.condition(function()
+          Wait.frames(function() -- a new object can't be pushed at once
+            launched = launched + 1
+            if not o.isDestroyed() then
+              Cannon.shoot(o, job.cannon, job.x, job.z)
+              Cannon.recoil(job.seat, job.cannon)
+            end
+            if launched == job.count then Cannon.whenStill(dice, job.done) end
+          end, 2)
+        end, function() return o.isDestroyed() or not o.spawning end, 5)
+      end})
+    end, 0.02 + (i - 1) * 0.25)
+  end
+end
+
+-- Takes away the dice this seat shot, except those someone has picked up since.
+function Cannon.clear(colour)
+  for _, o in ipairs(getObjectsWithTag(Cannon.SHOT)) do
+    if o.memo == colour and not o.held_by_color then o.destruct() end
+  end
+end
+
+return Cannon

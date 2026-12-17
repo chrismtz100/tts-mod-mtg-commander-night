@@ -3,10 +3,11 @@
 local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Global", "MTG", "getSeatedPlayers", "getObjects",
   "getObjectsWithTag", "spawnObject", "spawnObjectData", "storeRewindState", "allowRewindStore", "setTurn", "onPlayerTurn",
   "onPanelAction", "onObjectDrop", "onPlayerChangeColor", "onPlayerConnect", "onPlayerDisconnect", "onObjectSpawn",
-  "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest"}
+  "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest", "Lighting",
+  "onObjectPickUp", "onObjectLeaveContainer"}
 
 local function world()
-  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}}
+  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}, looked = {}}
 
   function w.object(data)
     local o = {tags = data.Tags or {}, memo = data.Memo, guid = tostring(#w.objects + 1), type = data.type or (data.Name == "Card" or data.Name == "Deck") and data.Name or "Block", resting = true,
@@ -25,7 +26,7 @@ local function world()
     function o.getBoundsNormalized() return {size = o.size or {x = 2.2, y = 0.1, z = 3.1}} end
     function o.getObjects()
       local out = {}
-      for i, c in ipairs(data.ContainedObjects or {}) do out[i] = {nickname = c.Nickname} end
+      for i, c in ipairs(data.ContainedObjects or {}) do out[i] = {nickname = c.Nickname, memo = c.Memo} end
       return out
     end
     function o.hasTag(t) for _, x in ipairs(o.tags) do if x == t then return true end end return false end
@@ -41,13 +42,23 @@ local function world()
     function o.getRotation() return o.turned end
     function o.setRotation(r) o.turned = {x = r[1], y = r[2], z = r[3]} end
     function o.setScale() end
+    function o.setColorTint(c) o.tint = c end
+    function o.setName(n) o.name = n end
+    function o.setDescription() end
+    function o.getCustomObject() return data.CustomMesh and {diffuse = data.CustomMesh.DiffuseURL, collider = data.CustomMesh.ColliderURL} or {} end
+    function o.setVelocity(v) o.speed = v end
+    function o.setAngularVelocity() end
+    function o.putObject(other)
+      other.gone = true
+      data.ContainedObjects[#data.ContainedObjects + 1] = {Nickname = other.name, Memo = other.memo}
+    end
     function o.setSnapPoints(p) o.snaps = p end
     function o.getName() return o.name or "" end
     function o.setValue(v) o.value = v end
     function o.getValue() return o.value end
     function o.setHiddenFrom() end
     function o.isSmoothMoving() return false end
-    function o.getData() if o.broken then error("no data") end return {} end
+    function o.getData() if o.broken then error("no data") end return {Name = data.Name, Memo = o.memo, Transform = {}} end
     w.objects[#w.objects + 1] = o
     return o
   end
@@ -88,7 +99,7 @@ local function world()
 
   -- On a seat, people press their own buttons.
   function w.click(p, tag, id, value)
-    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" or o.memo == p.color) end)[1]
+    local found = having(function(o) return o.hasTag(tag) and ((tag ~= "mtg-seat" and tag ~= "mtg-left" and tag ~= "mtg-right") or o.memo == p.color) end)[1]
     onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
   end
   function w.panel(tag) return having(function(o) return o.hasTag(tag) end)[1] end
@@ -123,7 +134,9 @@ local function world()
   Global = {}
   WebRequest = {custom = function(url, method, _, body, headers, reply)
     w.asked[#w.asked + 1] = {url = url, method = method, body = body, headers = headers, reply = reply}
-  end}
+  end, get = function(url, reply) w.looked[#w.looked + 1] = {url = url, reply = reply} end}
+  Lighting = {ambient_type = 1, setAmbientSkyColor = function() end, setAmbientEquatorColor = function() end,
+    setAmbientGroundColor = function() end, setLightColor = function() end, apply = function() w.lit = true end}
   Color = {fromHex = function(h) return h end}
   Backgrounds = {getBackground = function() return w.sky end, getCustomURL = function() return w.room end,
     setCustomURL = function(u) w.room = u end}
@@ -136,7 +149,11 @@ local function world()
   function getObjects() return having(function() return true end) end
   function getObjectsWithTag(t) return having(function(o) return o.hasTag(t) end) end
   function spawnObject() return w.object({type = "Hand"}) end
-  function spawnObjectData(a) return w.object(a.data) end
+  function spawnObjectData(a)
+    local o = w.object(a.data)
+    if a.callback_function then at(0.05, function() a.callback_function(o) end) end
+    return o
+  end
   function storeRewindState(done) at(w.storeDelay, done) end
   function allowRewindStore() end
   return w
@@ -413,11 +430,12 @@ play("commanders in an older save move to the new command spot", function(w)
   w.person("Host", "Red", true)
   start(w)
   local saved = onSave()
-  saved.stamp = nil
-  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  saved.stamp, saved.board = nil, nil
+  local pose = MTG.Layout.before(MTG.state()).Red
   local x, z = MTG.Layout.toWorld(pose, -12.65, 9.6)
   local card = w.object({type = "Card", x = x, z = z})
   w.jobs = {}; loadGlobal(); start(w, saved)
+  pose = MTG.Layout.compute(MTG.state()).seats.Red
   local lx, lz = MTG.Layout.toLocal(pose, card.at.x, card.at.z)
   eq(MTG.SeatPanel.spotAt(lx, lz), "cmdr1"); near(lz, MTG.SeatPanel.SPOTS.cmdr1.lz)
 end)
@@ -507,11 +525,13 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   eq(#w.asked[1].body.identifiers, 75); answer(w, MADE)
   eq(#w.asked[1].body.identifiers, 25); answer(w, MADE)
   eq(w.asked[1].body, {identifiers = {{id = uid(900)}}}); answer(w, TOKENS)
-  local boss, deck, tokens = piles("Blue")[1], piles("Blue")[2], piles("Blue")[3]
+  local boss, deck, bag = piles("Blue")[1], piles("Blue")[2], getObjectsWithTag("refill")[2] -- the first is the dice chest
   eq({boss.n, boss.spot, boss.down, boss.facing}, {1, "cmdr1", false, 180}); eq(MTG.state().seats.Blue.cmdr[1], "Boss 1")
   eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
-  eq({tokens.o.name, tokens.down, tokens.lx > 9}, {"Treasure\nToken Artifact", false, true}); eq(tokens.spot, nil)
-  eq(bo.heard, {"Imported 100 cards and 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
+  eq({bag.name, #bag.getObjects(), bag.getObjects()[1].nickname}, {"Tokens: My deck", 1, "Treasure\nToken Artifact"})
+  local lx, lz = MTG.Layout.toLocal(MTG.Layout.compute(MTG.state()).seats.Blue, bag.data.Transform.posX, bag.data.Transform.posZ)
+  near(lx, 18.5); near(lz, -8)
+  eq(bo.heard, {"Imported 100 cards and a bag with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
 end)
 
 play("two commanders switch the partner spot on, and a second press does nothing", function(w)
@@ -657,4 +677,135 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
   local host = table2(w)
   w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "https://refused/x.png")
   eq(w.seen["Red.backpreview.image"], ""); eq(w.seen["Red.importgo.enabled"], true)
+end)
+
+play("a save from before the side boards is carried over once, with nothing on another board", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  for _ = 1, 2 do MTG.State.addSeat(MTG.state()) end
+  MTG.state().seats.Green.partner = true
+  local saved = onSave()
+  saved.board = nil
+  local old, cards = MTG.Layout.before(saved), {}
+  for c, pose in pairs(old) do
+    for _, at in ipairs({{-14.5, -11}, {14.5, 11}, {-12.95, 7.49}, {3, 2}}) do
+      local x, z = MTG.Layout.toWorld(pose, at[1], at[2])
+      cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = w.object({type = "Card", x = x, z = z})}
+    end
+  end
+  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
+  local function check()
+    local seats = MTG.Layout.compute(MTG.state()).seats
+    for _, card in ipairs(cards) do
+      local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
+      if card.lx == -12.95 then eq(MTG.SeatPanel.spotAt(lx, lz, true), "cmdr1") else near(lx, card.lx); near(lz, card.lz) end
+      eq(card.o.locked, false)
+    end
+  end
+  check()
+  saved = onSave(); eq(saved.board, 2)
+  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
+  check(); eq(host.color, "Red")
+end)
+
+play("a token that leaves the bag is replaced once, and not while its kind is still inside", function(w)
+  local host = table2(w)
+  press(w, host); answer(w, deckOf(1, 3)); answer(w, MADE); answer(w, TOKENS)
+  local bag = getObjectsWithTag("refill")[2]
+  local inside, kind = bag.data.ContainedObjects, bag.getObjects()[1].memo
+  local out = w.object({type = "Card", Memo = kind, name = "Treasure"})
+  table.remove(inside, 1)
+  onObjectLeaveContainer(bag, out); onObjectLeaveContainer(bag, out); w.pass(0.5)
+  eq({#inside, inside[1].Memo}, {1, kind})
+  onObjectLeaveContainer(bag, out); w.pass(0.5); eq(#inside, 1)
+  local other = w.object({type = "Bag", Memo = "x"})
+  onObjectLeaveContainer(other, out); w.pass(0.5)
+end)
+
+play("the cannon fires the chosen dice and says what they show", function(w)
+  local host, bo = table2(w)
+  w.click(host, "mtg-right", "die.d6"); w.click(host, "mtg-right", "dice.1")
+  eq({MTG.state().seats.Red.die, MTG.state().seats.Red.dice}, {"d6", 2})
+  w.click(host, "mtg-right", "fire"); w.click(host, "mtg-right", "fire"); w.pass(1.2)
+  local dice = getObjectsWithTag("cannon-shot")
+  eq({#dice, dice[1].data.Name, dice[1].speed ~= nil}, {2, "Die_6", true})
+  for i, d in ipairs(dice) do d.getValue = function() return i + 2 end end
+  w.pass(3)
+  eq({host.heard[1], bo.heard[1], #host.heard}, {"Host rolled 3 + 4 = 7 (2 d6).", "Host rolled 3 + 4 = 7 (2 d6).", 1})
+  eq(w.panel("mtg-right") ~= nil, true)
+  onObjectPickUp("Blue", dice[1]) -- someone takes one: it is no longer cleared
+  w.click(host, "mtg-right", "fire"); w.pass(0.02)
+  eq({dice[1].gone, dice[2].gone}, {nil, true})
+end)
+
+play("a shot whose seat goes away, or whose dice are taken, says nothing", function(w)
+  local host, bo = table2(w)
+  w.click(host, "mtg-right", "fire"); w.pass(1)
+  for _, d in ipairs(getObjectsWithTag("cannon-shot")) do d.destruct() end
+  w.pass(3); eq(#host.heard, 0)
+  w.click(bo, "mtg-right", "fire")
+  w.click(host, "mtg-settings", "remove.Blue"); w.confirm(); w.pass(15)
+  eq(MTG.state().seats.Blue, nil); eq(#host.heard, 0)
+end)
+
+play("a die dropped on your own cannon is fired, on someone else's it isn't", function(w)
+  local _, bo = table2(w)
+  local mine, theirs = MTG.Layout.cannon(MTG.state(), "Blue"), MTG.Layout.cannon(MTG.state(), "Red")
+  local a, b = w.object({type = "Dice", x = mine.x, z = mine.z + 1}), w.object({type = "Dice", x = theirs.x, z = theirs.z})
+  a.getValue = function() return 5 end
+  onObjectDrop("Blue", a); onObjectDrop("Blue", b); w.pass(3)
+  eq({a.speed ~= nil, b.speed}, {true, nil}); eq(bo.heard, {"Bo rolled 5 (their own die)."})
+end)
+
+play("counters: from the window to the board or a card, and your own names", function(w)
+  local host = table2(w)
+  local seat = MTG.state().seats.Red
+  w.click(host, "mtg-left", "count.1.1"); w.click(host, "mtg-left", "counters")
+  eq(w.panel("mtg-counters").doc.nodes.root.props.visibleTo, "Red")
+  w.click(host, "mtg-counters", "forplayer.1")
+  eq(w.panel("mtg-counters").doc, nil)
+  w.click(host, "mtg-left", "count.2.1"); w.click(host, "mtg-left", "count.2.1")
+  eq(seat.counters, {{name = "Poison", n = 1}, {name = "Energy", n = 2}})
+  w.click(host, "mtg-left", "counters"); w.click(host, "mtg-counters", "ownplayer")
+  eq(host.heard, {"Type a name for your counter first."})
+  w.click(host, "mtg-counters", "ownname.0", " Squirrels fed "); w.click(host, "mtg-counters", "ownplayer")
+  eq(seat.counters[3].name, "Squirrels fed")
+  for k = 1, 2 do
+    w.click(host, "mtg-left", "counters"); w.click(host, "mtg-counters", "forcard.1")
+    local made = getObjectsWithTag("counter-marker")
+    eq({#made, made[k].name}, {k, "+1/+1"})
+    made[k].at = {x = made[k].data.Transform.posX, y = 1, z = made[k].data.Transform.posZ}
+  end
+  local made = getObjectsWithTag("counter-marker")
+  eq(made[1].at.z ~= made[2].at.z, true)
+  w.click(host, "mtg-left", "uncount.2"); eq(#seat.counters, 2)
+end)
+
+play("the host sets whose turn it is", function(w)
+  local host, bo = table2(w)
+  w.click(bo, "mtg-console", "setturn"); eq(w.panel("mtg-settings").doc, nil)
+  w.click(host, "mtg-console", "setturn")
+  eq(w.panel("mtg-settings").doc.nodes["turn.Blue"].props.label, "Bo")
+  w.click(host, "mtg-settings", "turn.Blue")
+  eq({MTG.state().turn, w.panel("mtg-settings").doc}, {"Blue"})
+  eq(MTG.context().places, {Red = 1, Blue = 0})
+end)
+
+play("players are looked up on Steam once, and a refusal changes nothing", function(w)
+  local host = w.person("Host", "Red", true)
+  host.steam_id = "123"
+  start(w); w.pass(2)
+  eq({#w.looked, w.looked[1].url}, {1, "https://steamcommunity.com/profiles/123/?xml=1"})
+  w.looked[1].reply({is_error = true}); w.pass(1)
+  eq(MTG.context().pictures, {})
+  host.changeColor("Blue"); w.pass(1); eq(#w.looked, 1)
+  local bo = w.person("Bo", "Red"); bo.steam_id = "456"
+  onPlayerConnect(bo); w.pass(1)
+  w.looked[2].reply({text = "<avatarFull><![CDATA[https://avatars.akamai.steamstatic.com/ab12_full.jpg]]></avatarFull>"})
+  eq(MTG.context().pictures.Red, "https://avatars.akamai.steamstatic.com/ab12_full.jpg")
+end)
+
+play("the old light is replaced, the host's own is kept", function(w)
+  start(w); eq({w.lit, Lighting.ambient_type}, {true, 2})
+  w.lit = nil; w.jobs = {}; loadGlobal(); start(w, ""); eq(w.lit, nil)
 end)

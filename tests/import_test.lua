@@ -147,15 +147,17 @@ local SPOTS = require("mtg.panels.seat").SPOTS
 local ALL = {deck = true, commanders = 2, zone = true, tokens = true}
 local function clear(p, t) return math.abs(p.lx - t.lx) >= 1.1 + t.hx or math.abs(p.lz - t.lz) >= 1.55 + t.hz end
 local function check(plan, things)
-  local piles = {plan.deck, plan.tokens}
+  local piles = {plan.deck}
+  if plan.tokens and plan.tokens.lx < 15 then piles[2] = plan.tokens end -- not in the bag's own place
+  local before = #piles
   for _, c in ipairs(plan.commanders) do piles[#piles + 1] = c end
   for i, p in ipairs(piles) do
     for _, t in ipairs(things) do if not clear(p, t) then error("lands on something") end end
     for j, q in ipairs(piles) do
-      local zone = plan.zone and i > 2 and j > 2
+      local zone = plan.zone and i > before and j > before
       if i ~= j and not zone and not clear(p, {lx = q.lx, lz = q.lz, hx = 1.1, hz = 1.55}) then error("piles touch") end
     end
-    if math.abs(p.lx) > 13 or p.lz > 9.7 or p.lz - 1.55 < -4 then error("off the mat") end
+    if math.abs(p.lx) > 13.5 or p.lz > 10 or p.lz - 1.55 < -4 then error("off the mat") end
   end
 end
 
@@ -163,7 +165,7 @@ test("on an empty board everything gets its own spot", function()
   local p = Room.plan({}, ALL)
   eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
   eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})
-  eq({p.tokens.lz, p.tokens.lx > 9}, {9, true}) -- beside the deck, below the Import button
+  eq(p.tokens, {lx = 18.5, lz = -8}) -- on the side board
   check(p, {})
 end)
 
@@ -180,6 +182,18 @@ test("a taken command spot sends the commanders beside the deck", function()
   p = Room.plan({}, {deck = true, commanders = 1, zone = false})
   eq({p.zone, #p.commanders, p.tokens}, {false, 1})
   eq(math.abs(p.commanders[1].lx - p.deck.lx) < 4, true)
+end)
+
+test("a second bag of tokens goes on the mat", function()
+  local things = {{lx = 18.5, lz = -8, hx = 1.3, hz = 1.3}}
+  local p = Room.plan(things, ALL)
+  eq(p.tokens.lx < 11, true); check(p, things)
+end)
+
+test("a token bag holds each token once, and knows which is which", function()
+  local bag = Cards.bag(sample(3), "", {x = 1, y = 2, z = 3, yaw = 0}, "Tokens")
+  eq({bag.Name, bag.Tags[1], #bag.ContainedObjects, bag.Bag.Order}, {"Bag", "refill", 3, 1})
+  for i, c in ipairs(bag.ContainedObjects) do eq(c.Memo, sample(3)[i].id); eq(c.Name, "Card") end
 end)
 
 test("a full mat has no room", function()

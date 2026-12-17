@@ -1,4 +1,4 @@
--- The console in the middle of the table: game clock, current turn, and the host's two buttons.
+-- The console in the middle of the table: game clock, current turn, and the host's buttons.
 local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
 local Board = require("mtg.board")
@@ -10,8 +10,8 @@ local WIDTH, HEIGHT = 680, 330
 
 function Console.document(s, ctx)
   local late = Clocks.isLate(s)
-  local d = Kit.new("console", WIDTH, HEIGHT, {background = "#111617", radius = 26, borderWidth = 10, borderColor = "#6a4a34"})
-  Kit.text(d, "gamelabel", 34, 22, 130, 84, "Game", 42, {color = "#a9aca3"})
+  local d = Kit.new("console", WIDTH, HEIGHT, {background = "#1a1512", radius = 26, borderWidth = 10, borderColor = "#6a4a34"})
+  Kit.text(d, "gamelabel", 34, 22, 130, 84, "Game", 42, {color = "#b9ab98"})
   Kit.text(d, "game", 180, 22, 470, 84, Clocks.format(s.clocks.game), 76, {fontStyle = "bold"})
 
   Kit.box(d, "dot", 34, 135, 34, 34, s.turn and HEX[s.turn] or "#00000000", {radius = 17})
@@ -23,8 +23,9 @@ function Console.document(s, ctx)
   Kit.text(d, "timer", 466, 112, 184, 80, Clocks.format(s.clocks.turn), 54,
     {fontStyle = "bold", textAlign = "right", color = late and "#ff8b7e" or "#ffffff"})
 
-  Kit.button(d, "clocks", 30, 212, 304, 88, s.clocks.running and "Pause" or s.turn and "Resume" or "Start", 44)
-  Kit.button(d, "settings", 346, 212, 304, 88, "Settings", 44)
+  Kit.button(d, "clocks", 30, 212, 196, 88, s.clocks.running and "Pause" or s.turn and "Resume" or "Start", 40)
+  Kit.button(d, "setturn", 236, 212, 198, 88, "Set turn", 40, nil, "Choose whose turn it is")
+  Kit.button(d, "settings", 444, 212, 206, 88, "Settings", 40)
   return d
 end
 

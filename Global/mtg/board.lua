@@ -1,16 +1,25 @@
 -- Creates and places the tabletop, seat objects and hand zones to match the state.
 -- Objects are found by tag and memo, never by GUID, so saves and rewinds keep working.
+-- TTS draws its measuring line under any panel that is nearer to the camera, but over solid things.
+-- So whatever lies behind cards is a solid object, and the panels only hold controls. From below:
+-- felt, turn highlight, board back, playmat, the surface cards rest on (not drawn), panels.
 local Layout = require("mtg.layout")
+local Dice = require("mtg.dice")
 local Board = {}
 
-Board.SURFACE_Y = 1
+Board.SURFACE_Y = 1 -- what cards rest on. Panels must be above it, or their buttons don't work
 Board.BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/"
 
 local HAND_BACK = Layout.D / 2 + Layout.RIM + 2.7 -- hand zone centre, behind the seat's centre
+local RISE = 0.05 -- the surface is this much above the drawn tabletop
 local TOPS = { -- the rim sits a hair lower, so cards lie flat across the join
-  {tag = "mtg-table", colour = {r = 0.15, g = 0.2, b = 0.18}, inset = 1.2, drop = 0},
-  {tag = "mtg-rim", colour = {r = 0.3, g = 0.19, b = 0.12}, inset = 0, drop = 0.02},
+  {tag = "mtg-table", colour = {r = 0.27, g = 0.22, b = 0.17}, inset = 1.2, drop = 0},
+  {tag = "mtg-rim", colour = {r = 0.3, g = 0.18, b = 0.1}, inset = 0, drop = 0.02},
 }
+local LIT, UNLIT, BASE_Y, MAT_Y = 0.96, 0.5, 0.97, 0.98 -- the highlight hides inside the tabletop
+local RING = 0.7 -- how far the highlight reaches beyond the seat
+local BASE_COLOUR = {r = 0.11, g = 0.085, b = 0.065}
+local WHITE = {r = 1, g = 1, b = 1}
 local FORWARDER = [[
 function act(player, event)
   Global.call("onPanelAction", {object = self, actor = player.color, steam = player.steam_id, host = player.host,
@@ -35,14 +44,15 @@ end
 
 local function syncTop(top, layout)
   local t, sides = layout.table, tostring(layout.table.sides)
-  local position = {t.x, Board.SURFACE_Y - top.drop, 0}
+  local position = {t.x, Board.SURFACE_Y - RISE - top.drop, 0}
   local scale = {t.scaleX - top.inset, t.scaleZ - top.inset}
   local o = tagged(top.tag, sides)
+  local url, bed = Board.BASE .. "mesh/top" .. sides .. ".obj", Board.BASE .. "mesh/bed" .. sides .. ".obj"
+  if o and o.getCustomObject().collider ~= bed then o.setTags({"mtg-old"}); o = nil end -- from an older save
   if not o then
-    local url = Board.BASE .. "mesh/top" .. sides .. ".obj"
     o = spawnObjectData({data = {Name = "Custom_Model", Transform = transform(position, 0, scale),
       ColorDiffuse = top.colour, Locked = true, Grid = false, Snap = false, Tags = {top.tag}, Memo = sides,
-      CustomMesh = {MeshURL = url, DiffuseURL = "", NormalURL = "", ColliderURL = url, Convex = true,
+      CustomMesh = {MeshURL = url, DiffuseURL = "", NormalURL = "", ColliderURL = bed, Convex = true,
         MaterialIndex = 3, TypeIndex = 0, CastShadows = true}}})
   end
   -- Keep the old top until the new one can hold cards.
@@ -52,7 +62,84 @@ local function syncTop(top, layout)
     end
   end
   o.setScale({scale[1], 1, scale[2]})
+  o.setColorTint(top.colour)
   place(o, position)
+end
+
+-- A model from this project's own files. bag: what is in it, if it is a bag.
+local function model(tag, memo, mesh, picture, pose, y, scale, colour, bag)
+  local url = Board.BASE .. "mesh/" .. mesh .. ".obj"
+  return spawnObjectData({data = {Name = bag and "Custom_Model_Bag" or "Custom_Model", Transform = transform({pose.x, y, pose.z}, pose.yaw, scale),
+    ColorDiffuse = colour, Locked = true, Grid = false, Snap = false, Tags = {tag}, Memo = memo, ContainedObjects = bag,
+    Bag = bag and {Order = 1} or nil, -- first in, first out
+    CustomMesh = {MeshURL = url, DiffuseURL = picture, NormalURL = "", ColliderURL = url, Convex = true,
+      MaterialIndex = 3, TypeIndex = bag and 6 or 0, CastShadows = true}}})
+end
+
+local function syncModel(tag, memo, pose, y, make)
+  local o = tagged(tag, memo) or make()
+  place(o, {pose.x, y, pose.z}, pose.yaw)
+  return o
+end
+
+local function slab(tag, memo, pose, y, w, d, colour, picture)
+  return syncModel(tag, memo, pose, y, function() return model(tag, memo, "slab", picture or "", pose, y, {w, d}, colour) end)
+end
+
+-- The playmat. TTS can't change a model's picture, so another picture means another model.
+function Board.syncMat(colour, url)
+  local base, o = tagged("mtg-base", colour), tagged("mtg-mat", colour)
+  if not base then return end
+  if o and o.getCustomObject().diffuse ~= url then o.destruct(); o = nil end
+  if o then return end
+  local p = base.getPosition()
+  local pose = {x = p.x, z = p.z, yaw = base.getRotation().y}
+  pose.x, pose.z = Layout.toWorld(pose, 0, 4)
+  slab("mtg-mat", colour, pose, MAT_Y, Layout.W, 16, WHITE, url)
+end
+
+local rings = {} -- highlight object -> the colour it shows, or false
+function Board.setRing(colour, hex)
+  local o = tagged("mtg-ring", colour)
+  if not o or rings[o.guid] == (hex or false) then return end
+  rings[o.guid] = hex or false
+  local p = o.getPosition()
+  o.setPosition({p.x, hex and LIT or UNLIT, p.z})
+  if hex then o.setColorTint(Color.fromHex(hex)) end
+end
+
+-- One of each die, and never empty: see refill.lua.
+local function syncChest(at)
+  local o = syncModel("mtg-chest", "chest", {x = at.x, z = at.z + 1.2, yaw = 0}, Board.SURFACE_Y + 0.02, function()
+    local dice = {}
+    for i, kind in ipairs(Dice.KINDS) do dice[i] = Dice.data(kind, {0, 0, 0}) end
+    local new = model("mtg-chest", "chest", "chest", Board.BASE .. "mesh/palette.png", {x = at.x, z = at.z + 1.2, yaw = 0},
+      Board.SURFACE_Y + 0.02, nil, WHITE, dice)
+    new.addTag("refill"); new.setName("Dice chest"); new.setDescription("Drag a die out, or right-click and Search. It never runs out.")
+    return new
+  end)
+  o.interactable = true
+end
+
+local function syncSeat(s, colour, pose)
+  local function side(x)
+    local wx, wz = Layout.toWorld(pose, x, 0)
+    return {x = wx, z = wz, yaw = pose.yaw}
+  end
+  slab("mtg-ring", colour, pose, UNLIT, 2 * (Layout.HALF + RING), Layout.D + 2 * RING, WHITE)
+  slab("mtg-base", colour, pose, BASE_Y, 2 * Layout.HALF, Layout.D, BASE_COLOUR)
+  local mat = tagged("mtg-mat", colour)
+  if mat then
+    local x, z = Layout.toWorld(pose, 0, 4)
+    place(mat, {x, MAT_Y, z}, pose.yaw)
+  end
+  Board.syncPanel("mtg-seat", colour, pose)
+  Board.syncPanel("mtg-left", colour, side(-Layout.SIDE_X))
+  Board.syncPanel("mtg-right", colour, side(Layout.SIDE_X))
+  local cannon = Layout.cannon(s, colour)
+  syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
+    return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
+  end)
 end
 
 function Board.tableReady()
@@ -67,7 +154,7 @@ local function clearOld()
   for _, o in ipairs(getObjectsWithTag("mtg-old")) do o.destruct() end
 end
 
-local function syncPanel(tag, memo, pose, renew)
+function Board.syncPanel(tag, memo, pose, renew)
   local position = {pose.x, Board.SURFACE_Y - 0.6, pose.z}
   local o = tagged(tag, memo)
   if o and (renew or o.getLuaScript() ~= FORWARDER) then o.destruct(); o = nil end -- the script may be from an older save
@@ -122,18 +209,24 @@ function Board.sync(s, loading)
   for _, top in ipairs(TOPS) do syncTop(top, layout) end
   Wait.condition(clearOld, Board.tableReady, 60, clearOld)
   Board.syncHands(s)
-  for colour, pose in pairs(layout.seats) do syncPanel("mtg-seat", colour, pose) end
-  removeExtra("mtg-seat", s.seats)
-  for colour, pose in pairs(layout.life or {}) do syncPanel("mtg-life", colour, pose) end
+  rings = {}
+  for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
+  for _, tag in ipairs({"seat", "left", "right", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  syncChest(layout.chest)
+  Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
+  for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import"}) do
-    syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and name ~= "console" and name ~= "scores")
+  for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import", "counters"}) do
+    Board.syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and name ~= "console" and name ~= "scores")
   end
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
+function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- left or right
+function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
--- name: console, settings, scores, join (the seat window), picker (Board Settings) or import
+-- name: console, settings, scores, join (the seat window), picker (Board Settings),
+-- import or counters
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
 return Board

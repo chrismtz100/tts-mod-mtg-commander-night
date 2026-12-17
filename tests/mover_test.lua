@@ -45,9 +45,9 @@ test("a card over the edge follows its centre", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
   local new, c = Layout.compute(s).seats, s.order[2]
-  local x, z = Layout.toWorld(old[c], 14.9, 0)
+  local x, z = Layout.toWorld(old[c], 21.4, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 1)
-  x, z = Layout.toWorld(old[c], 15.1, 0)
+  x, z = Layout.toWorld(old[c], 21.6, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 0)
 end)
 
@@ -134,4 +134,11 @@ test("something already put in its new place is not carried along", function()
   local c = s.order[2]
   local layout = Layout.compute(s)
   eq(Mover.plan({{x = old[c].x, z = old[c].z, stay = true}}, old, layout.seats, layout), {})
+end)
+
+test("boards from before the side boards are only 30 wide", function()
+  local s = seats(4, "rect")
+  local old, new = Layout.before(s), Layout.compute(s).seats
+  local plan = Mover.plan({{x = old.White.x - 14, z = old.White.z}, {x = old.Red.x + 14, z = old.Red.z}}, old, new, nil, 15)
+  near(plan[1].x, new.White.x - 14); near(plan[2].x, new.Red.x + 14)
 end)

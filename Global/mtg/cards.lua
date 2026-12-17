@@ -43,4 +43,16 @@ function Cards.pile(cards, back, at)
     CustomDeck = pictures, ContainedObjects = contents}
 end
 
+-- A bag with one of each of these cards that never runs out: see refill.lua.
+function Cards.bag(cards, back, at, name)
+  local contents = {}
+  for i, card in ipairs(cards) do
+    contents[i] = Cards.pile({card}, back, at)
+    contents[i].Memo = card.id
+  end
+  return {Name = "Bag", Nickname = name, Description = "Drag a token out, or right-click and Search to pick one. It never runs out.",
+    Tags = {"refill"}, Transform = transform(at), ColorDiffuse = {r = 0.42, g = 0.29, b = 0.2},
+    Bag = {Order = 1}, ContainedObjects = contents} -- first in, first out: dragging goes through them in turn
+end
+
 return Cards

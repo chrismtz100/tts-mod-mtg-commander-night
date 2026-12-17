@@ -6,6 +6,7 @@ State.COLORS = {"Red", "Blue", "White", "Green", "Orange", "Purple", "Yellow", "
 State.usesRound = Layout.usesRound
 
 local LIFE_LIMIT = 99999
+State.POISON, State.MOST_COUNTERS = "Poison", 7
 
 local function copy(v)
   if type(v) ~= "table" then return v end
@@ -16,6 +17,7 @@ end
 
 local function newSeat(life)
   return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
+    counters = {{name = State.POISON, n = 0}}, die = "d20", dice = 1,
     last = 0, total = 0, turns = 0}
 end
 
@@ -33,6 +35,7 @@ end
 
 function State.new()
   return {
+    board = 2, -- 1 (not written in those saves) had no side boards
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     clocks = {game = 0, turn = 0, running = false},
@@ -102,6 +105,52 @@ function State.nextTurn(s, occupied)
   end
 end
 
+-- How many turns until this seat's: 0 if it is now, nil if nobody has one. Empty seats don't count.
+function State.place(s, colour, occupied)
+  local at = s.turn and indexOf(s.order, s.turn)
+  if not at or not s.seats[colour] then return nil end
+  local place = 0
+  for i = 0, #s.order - 1 do
+    local c = s.order[(at + i - 1) % #s.order + 1]
+    if c == colour then return place end
+    if i == 0 or occupied[c] then place = place + 1 end
+  end
+end
+
+-- Counters. The first is always poison.
+
+function State.addCounter(s, colour, name)
+  local seat = s.seats[colour]
+  name = State.cut(tostring(name or ""):gsub("%s+", " "):gsub("^ ", ""), 24):gsub(" $", "")
+  if not seat or name == "" or #seat.counters >= State.MOST_COUNTERS then return false end
+  for _, c in ipairs(seat.counters) do if c.name:lower() == name:lower() then return false end end
+  seat.counters[#seat.counters + 1] = {name = name, n = 0}
+  return true
+end
+
+function State.count(s, colour, i, by)
+  local counter = s.seats[colour] and s.seats[colour].counters[i]
+  if counter and by then counter.n = math.max(0, math.min(LIFE_LIMIT, counter.n + by)) end
+end
+
+function State.dropCounter(s, colour, i)
+  if s.seats[colour] and i and i > 1 and s.seats[colour].counters[i] then table.remove(s.seats[colour].counters, i) end
+end
+
+function State.poison(seat) return seat.counters[1] and seat.counters[1].n or 0 end
+
+-- The first few letters of a text, without cutting one in half. TTS counts letters, other Luas bytes.
+function State.cut(text, most)
+  if #"é" == 1 then return text:sub(1, most) end
+  local out, n = {}, 0
+  for letter in text:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+    n = n + 1
+    if n > most then break end
+    out[n] = letter
+  end
+  return table.concat(out)
+end
+
 function State.setLife(s, colour, value)
   local seat, n = s.seats[colour], tonumber(value)
   if not seat or not n or n ~= n then return end
@@ -154,11 +203,10 @@ function State.canEdit(actor, isHost, target)
   return isHost or actor == target
 end
 
+local KEPT = {mat = true, ring = true, back = true, die = true, dice = true} -- a player's own settings
 function State.newGame(s)
   for _, seat in pairs(s.seats) do
-    local mat, ring, back = seat.mat, seat.ring, seat.back
-    for k, v in pairs(newSeat(s.startLife)) do seat[k] = v end
-    seat.mat, seat.ring, seat.back = mat, ring, back
+    for k, v in pairs(newSeat(s.startLife)) do if not KEPT[k] then seat[k] = v end end
   end
   s.turn, s.alarm.fired = nil, false
   s.clocks = {game = 0, turn = 0, running = false}

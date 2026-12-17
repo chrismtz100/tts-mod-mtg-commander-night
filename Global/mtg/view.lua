@@ -1,4 +1,4 @@
--- What people see around the table: each player's camera, and the room in the background.
+-- What people see around the table: each player's camera, the light, and the room in the background.
 local Layout = require("mtg.layout")
 local Board = require("mtg.board")
 local View = {}
@@ -27,6 +27,18 @@ function View.background()
   if (custom == nil or custom == "") and Backgrounds.getBackground() == "Sky_Sunset" then
     Backgrounds.setCustomURL(View.FIREPLACE)
   end
+end
+
+-- The light this table used to come with took its colour from the background picture, which made
+-- white things look lavender. This is warm and nearly neutral. A light the host has set up is kept.
+function View.light()
+  if Lighting.ambient_type ~= 1 then return end
+  Lighting.ambient_type = 2
+  Lighting.setAmbientSkyColor({r = 0.56, g = 0.53, b = 0.49})
+  Lighting.setAmbientEquatorColor({r = 0.46, g = 0.43, b = 0.39})
+  Lighting.setAmbientGroundColor({r = 0.32, g = 0.29, b = 0.26})
+  Lighting.setLightColor({r = 1, g = 0.96, b = 0.89})
+  Lighting.apply()
 end
 
 return View
