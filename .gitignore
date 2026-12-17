@@ -2,3 +2,6 @@
 .DS_Store
 # Other authors' work: kept on this computer until they give permission to share it
 assets/importer.json
+# TTS writes one folder per scripted object; board.lua makes those objects itself
+MTG panel*/
+Block Square*/

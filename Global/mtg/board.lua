@@ -71,7 +71,7 @@ local function syncPanel(tag, memo, pose, scale)
   local position = {pose.x, Board.SURFACE_Y - 0.6, pose.z}
   local o = tagged(tag, memo)
   if not o then
-    o = spawnObjectData({data = {Name = "BlockSquare", Transform = transform(position, pose.yaw),
+    o = spawnObjectData({data = {Name = "BlockSquare", Nickname = "MTG panel", Transform = transform(position, pose.yaw),
       ColorDiffuse = {r = 0.1, g = 0.1, b = 0.1}, Locked = true, Grid = false, Snap = false,
       Tags = {tag}, Memo = memo, LuaScript = FORWARDER}})
   end
