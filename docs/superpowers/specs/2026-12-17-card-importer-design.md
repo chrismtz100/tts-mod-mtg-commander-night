@@ -1,7 +1,7 @@
 # Card importer: design
 
 Date: 2026-12-17
-Status: waiting for the owner's approval
+Status: approved by the owner on 2026-12-17, to be built now and tested in TTS later. Nothing is pushed until then
 
 This replaces the importer described in the [first design](2026-12-16-mtg-dynamic-table-design.md). Anything not mentioned here stays as it is. Items marked **[call]** are Claude's choices, not something the owner asked for. Change any of them.
 
@@ -93,7 +93,7 @@ The owner's choice: nothing is removed.
 ### Card back
 
 - A player can paste a link to a picture, checked with a preview as playmats are. It applies to cards imported after that, and is saved with the seat like the playmat.
-- **[call]** Without a link, cards get an original design made for this table and stored in this repository. The real Magic back belongs to Wizards of the Coast, and this repository is public.
+- Without a link, cards get an original design made for this table and stored in this repository. The real Magic back belongs to Wizards of the Coast, and this repository is public.
 
 ### Websites
 
@@ -107,6 +107,7 @@ The owner's choice: nothing is removed.
 |---|---|
 | Not an Archidekt deck link | "That isn't an Archidekt deck link." with an example |
 | Deck not found or private | "Archidekt can't open that deck. Check that it isn't private." |
+| Archidekt is limiting requests | "Archidekt is busy. Try again in a minute." |
 | No answer, or the host refused | "Couldn't reach Archidekt. The host may need to allow it." |
 | The player leaves, or the seat goes, during an import | Nothing lands |
 
