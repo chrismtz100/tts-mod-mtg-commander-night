@@ -98,8 +98,11 @@ end
 
 -- Hands move before cards do: a zone swallows any loose card it lands on.
 function Board.syncHands(s)
+  local seen = {}
   for _, h in ipairs(Hands.getHands()) do
-    if not s.seats[h.getValue()] then h.destruct() end
+    local colour = h.getValue()
+    if not s.seats[colour] or seen[colour] then h.destruct() end
+    seen[colour] = true
   end
   for colour, pose in pairs(Layout.compute(s).seats) do
     local h, p = Board.hand(colour), Board.handPose(pose)
