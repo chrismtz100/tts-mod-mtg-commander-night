@@ -1,11 +1,11 @@
--- Table settings. The panel lies over the middle of the table and only the host sees it.
+-- Table settings: a window on the host's screen. Nobody else sees it.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
-local Layout = require("mtg.layout")
 local Settings = {}
 
 Settings.ON, Settings.OFF = "#2f6f5b", "#394244"
 local WIDTH, HEIGHT, ROW = 900, 800, 96
+local SCALE = 0.7 -- drawn large, shown at this size on screen
 
 local function choice(d, id, x, y, w, label, on)
   Kit.button(d, id, x, y + 12, w, 72, label, 38, {background = on and Settings.ON or Settings.OFF})
@@ -73,11 +73,8 @@ function Settings.update(s, ctx)
   local o = Board.panelObject("settings")
   if not o then return end
   if not ctx.settingsOpen then return Kit.hide(o.VisualUI, o.guid) end
-  local pose = Layout.compute(s).seats[ctx.host]
-  o.setRotation({0, pose and pose.yaw or 0, 0}) -- faces the host, wherever they sit
-  local placement = Kit.flat(WIDTH, HEIGHT)
-  placement.position = {0, 1.4, 0} -- clear of cards lying in the middle
-  Kit.show(o.VisualUI, o.guid, Settings.document(s, ctx), placement)
+  Kit.show(o.VisualUI, o.guid, Kit.scale(Settings.document(s, ctx), SCALE),
+    {space = "screen-fit", anchor = "center", width = WIDTH * SCALE, height = HEIGHT * SCALE})
 end
 
 return Settings

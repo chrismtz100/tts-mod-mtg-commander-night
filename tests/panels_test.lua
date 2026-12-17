@@ -95,7 +95,7 @@ end)
 
 test("spots match the drawn boxes", function()
   for name, spot in pairs(SeatPanel.SPOTS) do
-    eq(SeatPanel.spotAt(spot.lx, spot.lz), name)
+    eq(SeatPanel.spotAt(spot.lx, spot.lz, true), name)
   end
   eq(SeatPanel.spotAt(0, 4), nil)
 end)
@@ -122,4 +122,46 @@ end)
 
 test("a pasted link loses the spaces around it", function()
   eq(Mats.trim("  https://a.com/b.png \n"), "https://a.com/b.png"); eq(Mats.trim(nil), ""); eq(Mats.trim("   "), "")
+end)
+
+test("the partner's card lies 0.9 inch behind the commander's", function()
+  local front, back = SeatPanel.SPOTS.cmdr1, SeatPanel.SPOTS.cmdr2
+  eq(front.lx, back.lx); near(back.lz - front.lz, 0.9)
+  eq(SeatPanel.spotAt(front.lx, front.lz + 0.5, true), "cmdr2"); eq(SeatPanel.spotAt(front.lx, front.lz + 0.4, true), "cmdr1")
+end)
+
+test("without a partner there is no partner spot, snap point or tax", function()
+  local back = SeatPanel.SPOTS.cmdr2
+  eq(SeatPanel.spotAt(back.lx, back.lz), "cmdr1"); eq(SeatPanel.spotAt(back.lx, back.lz + 1.5), nil)
+  eq(#SeatPanel.snapPoints(false), 4); eq(#SeatPanel.snapPoints(true), 5)
+  eq(panel(game(2), "Red").nodes["taxn.2"], nil)
+end)
+
+test("tax sits above the commander and never over a card", function()
+  local s = game(2)
+  for _, partner in ipairs({false, true}) do
+    State.setPartner(s, "Red", partner)
+    local n = panel(s, "Red").nodes
+    for i = 1, partner and 2 or 1 do
+      local box, card = n["taxbox." .. i].style, n[partner and "spot.cmdr2" or "spot.cmdr1"].style
+      eq(box.top + box.height <= card.top, true); eq(box.width < 171 and box.height < 50, true)
+    end
+  end
+end)
+
+test("the partner button is in the command zone and the bottom row has a gear", function()
+  local n = panel(game(2), "Red").nodes
+  eq(n.partner.props.label, "+ Partner"); eq(n.partner.style.left, n["spot.cmdr1"].style.left)
+  eq(n.partner.style.top + n.partner.style.height < 800, true); eq(n.playmat, nil)
+  eq(n.board.props.icon, "cog"); eq(n.board.props.iconOnly, true)
+  eq(n.endturn.style.left + n.endturn.style.width <= 35 + 1480, true)
+end)
+
+test("a chosen highlight shows only on that player's turn", function()
+  local s = game(2)
+  State.setRing(s, "Red", "#12ab34")
+  eq(panel(s, "Red").nodes.root.style.background, SeatPanel.NO_RING)
+  s.turn = "Red"
+  local n = panel(s, "Red").nodes
+  eq(n.root.style.background, "#12ab34"); eq(n.dot.style.background, SeatPanel.HEX.Red)
 end)

@@ -1,10 +1,13 @@
--- The playmat picker: the gallery, or a pasted link that the player checks in a preview first.
+-- Board Settings: the playmat (from the gallery, or a pasted link that the player checks in a preview
+-- first) and the colour of the highlight around the board.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Mats = require("mtg.mats")
 local Picker = {}
 
-local WIDTH, HEIGHT = 900, 600
+local WIDTH, HEIGHT = 900, 760
+
+Picker.COLOURS = {"#ff3b3b", "#ff8a3d", "#ffd24a", "#6be04b", "#2fe0c8", "#3da5ff", "#a66bff", "#ff5fc4"}
 
 -- choosing = {[colour of the person choosing] = {seat = colour, link = checked link or nil}}
 -- tries: how many links have been entered. A box keeps its text while focused, so each try gets a new one.
@@ -18,32 +21,47 @@ function Picker.document(choosing, tries)
   end
   local d = Kit.new("picker", WIDTH, HEIGHT, {background = "#1b2322", radius = 16, borderWidth = 5, borderColor = "#6a4a34"})
   Kit.only(d.nodes.root, all)
-  Kit.text(d, "title", 30, 18, 500, 50, "Choose a playmat", 30, {fontStyle = "bold"})
+  Kit.text(d, "title", 30, 18, 500, 50, "Board Settings", 30, {fontStyle = "bold"})
   Kit.button(d, "close", 770, 22, 100, 42, "Close", 20)
   for i, mat in ipairs(Mats.GALLERY) do
-    local x, y = 30 + ((i - 1) % 4) * 214, 84 + math.floor((i - 1) / 4) * 150
+    local x, y = 30 + ((i - 1) % 4) * 214, 112 + math.floor((i - 1) / 4) * 150
     Kit.add(d, "thumb." .. mat.name, "tts.image", x, y, 198, 106, {image = mat.url, scale = "crop"}, {radius = 8})
     Kit.button(d, "mat." .. mat.name, x, y + 110, 198, 32, mat.name, 18)
   end
-  Kit.text(d, "linklabel", 30, 392, 600, 34, "Or paste a link to a picture, then press Enter", 19, {color = "#c9c7bb"})
-  local input = Kit.add(d, "link." .. (tries or 0), "tts.input", 30, 430, 600, 46, {value = "", placeholder = "https://", keepValue = false},
+  Kit.text(d, "matlabel", 30, 72, 600, 34, "Playmat", 21, {fontStyle = "bold"})
+  Kit.text(d, "linklabel", 30, 412, 600, 34, "Or paste a link to a picture, then press Enter", 19, {color = "#c9c7bb"})
+  local input = Kit.add(d, "link." .. (tries or 0), "tts.input", 30, 450, 600, 46, {value = "", placeholder = "https://", keepValue = false},
     {fontSize = 18, background = "#111617", color = "#ffffff", radius = 8}, "change")
   input.parts = {input = {style = {fontSize = 18, padding = 8, background = "#111617", color = "#ffffff"}}}
-  Kit.text(d, "hint", 30, 486, 600, 60, "Pictures 30 wide by 16 high fit best. If the preview stays empty,\nthe link isn't a picture that everyone can open.", 16,
+  Kit.text(d, "hint", 30, 504, 600, 60, "Pictures 30 wide by 16 high fit best. If the preview stays empty,\nthe link isn't a picture that everyone can open.", 16,
     {color = "#a9aca3"})
-  d.nodes.hint.style.top, d.nodes.hint.style.height = 486, 60
-  Kit.only(Kit.add(d, "preview", "tts.image", 650, 398, 220, 118, {image = "", scale = "crop"}, {background = "#111617", radius = 8}), linked)
-  Kit.only(Kit.button(d, "use", 650, 526, 220, 44, "Use this picture", 20, {background = "#2f6f5b"}), linked)
+  d.nodes.hint.style.top, d.nodes.hint.style.height = 504, 60
+  Kit.only(Kit.add(d, "preview", "tts.image", 650, 416, 220, 106, {image = "", scale = "crop"}, {background = "#111617", radius = 8}), linked)
+  Kit.only(Kit.button(d, "use", 650, 530, 220, 40, "Use this picture", 20, {background = "#2f6f5b"}), linked)
+
+  Kit.box(d, "line", 30, 586, WIDTH - 60, 2, "#394244")
+  Kit.text(d, "ringlabel", 30, 598, 190, 34, "Highlight color", 21, {fontStyle = "bold"})
+  Kit.text(d, "ringhint", 215, 598, 480, 34, "The border around your board on your turn", 17, {color = "#a9aca3"})
+  for i, hex in ipairs(Picker.COLOURS) do
+    Kit.button(d, "ring." .. i, 30 + (i - 1) * 58, 640, 48, 48, " ", 18, {background = hex, radius = 24})
+  end
+  Kit.button(d, "ringcustom", 506, 640, 130, 48, "Custom...", 20)
+  Kit.button(d, "ringreset", 648, 640, 148, 48, "Seat color", 20)
+  Kit.box(d, "ringnow", 812, 640, 58, 48, "#394244", {radius = 8, borderWidth = 2, borderColor = "#ffffff80"})
+  Kit.button(d, "changeseat", 30, 702, 230, 42, "Change seat", 19)
+  Kit.text(d, "spacehint", 280, 702, 590, 42, "Space can center on your seat: bind it once under Menu > Game Keys.", 16, {color = "#a9aca3"})
   return d
 end
 
-function Picker.update(choosing, tries)
+-- ringOf(colour) gives the highlight colour of a seat, or nil if it is gone.
+function Picker.update(choosing, tries, ringOf)
   local o = Board.panelObject("picker")
   if not o then return end
   if not next(choosing) then return Kit.hide(o.VisualUI, o.guid) end
   Kit.show(o.VisualUI, o.guid, Picker.document(choosing, tries), {space = "screen-fit", anchor = "center", width = WIDTH, height = HEIGHT})
   for colour, choice in pairs(choosing) do
     if choice.link then o.VisualUI.setProperty("preview", "image", choice.link, {player_color = colour}) end
+    o.VisualUI.setStyle("ringnow", "background", ringOf(choice.seat) or "#394244", {player_color = colour})
   end
 end
 

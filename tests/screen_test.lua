@@ -1,6 +1,6 @@
 local Kit = require("mtg.panels.kit")
 local Scores = require("mtg.panels.scores")
-local Join = require("mtg.panels.join")
+local Seats = require("mtg.panels.seats")
 local Picker = require("mtg.panels.picker")
 local State = require("mtg.state")
 
@@ -45,21 +45,47 @@ test("collapsing hides the rows for that colour only", function()
   eq(n["scores.show"].props.visible, false); eq(n.rows.props.visible, true)
 end)
 
-test("the join button knows when the table is full", function()
-  local n = Join.document(game(7), {host = "Red"}).nodes
-  eq(n.join.props.visible, true); eq(n.full.props.visible, false); eq(n.join.props.visibleTo, "Grey")
-  n = Join.document(game(8), {host = "Red"}).nodes
-  eq(n.join.props.visible, false); eq(n.full.props.visible, true)
+local function seats(n, ctx)
+  local all = {names = {}, hasCards = {}, promised = {}, choosingSeat = {}, host = "Red"}
+  for k, v in pairs(ctx) do all[k] = v end
+  local d = Seats.document(game(n), all)
+  return d and d.nodes
+end
+
+test("nothing is drawn when nobody needs the seat window", function()
+  eq(seats(4, {}), nil)
 end)
 
-test("at eight seats an unused one can still be joined", function()
-  eq(Join.document(game(8), {host = "Red", seatFree = true}).nodes.join.props.visible, true)
+test("a spectator who closed the window keeps a button for it", function()
+  local n = seats(4, {watchers = true})
+  eq(n.chooseseat.props.visibleTo, "Grey"); eq(n.window, nil)
+  eq(seats(4, {watchers = true, choosingSeat = {Grey = true}}).chooseseat, nil)
+end)
+
+test("only empty seats can be taken, and one with cards says so", function()
+  local n = seats(4, {names = {Red = "Sam"}, hasCards = {Blue = true}, promised = {White = true}, choosingSeat = {Red = true, Grey = true}})
+  eq(n["sit.Red"], nil); eq(n["sit.White"], nil); eq(n["sit.Blue"] ~= nil and n["sit.Green"] ~= nil, true)
+  eq(n["who.Red"].props.text, "Sam"); eq(n["who.Blue"].props.text, "empty, has cards"); eq(n["who.Green"].props.text, "empty")
+  eq(n.window.props.visibleTo, "Red, Grey")
+  eq(n["you.Red"].props.visibleTo, "Red"); eq(n["taken.Red"].props.visibleTo, "Grey")
+  eq(n.stay.props.visibleTo, "Red"); eq(n["stay.watch"].props.visibleTo, "Grey")
+end)
+
+test("a full table has no New seat button", function()
+  eq(seats(7, {choosingSeat = {Grey = true}}).newseat ~= nil, true)
+  local n = seats(8, {choosingSeat = {Grey = true}})
+  eq(n.newseat, nil); eq(n.full ~= nil, true)
 end)
 
 test("the host is asked about one joiner at a time", function()
-  local n = Join.document(game(4), {host = "Red", asking = "Sam"}).nodes
-  eq(n.ask.props.visible, true); eq(n.ask.props.visibleTo, "Red"); eq(n.question.props.text:find("Sam") ~= nil, true)
-  eq(Join.document(game(4), {host = "Red"}).nodes.ask.props.visible, false)
+  local n = seats(4, {asking = "Sam"})
+  eq(n.ask.props.visibleTo, "Red"); eq(n.question.props.text:find("Sam") ~= nil, true)
+end)
+
+test("the seat window's control names are ones TTS accepts", function()
+  for id in pairs(seats(8, {choosingSeat = {Grey = true, Red = true}, asking = "x", watchers = true})) do
+    if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
+  end
 end)
 
 test("the playmat picker is seen only by those choosing", function()

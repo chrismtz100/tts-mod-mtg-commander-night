@@ -213,3 +213,27 @@ test("a saved game without some newer fields still loads", function()
   local s = State.load({order = {"Red"}, slots = {Red = 0}, seats = {Red = {life = 12}}})
   eq(s.seats.Red.life, 12); eq(s.seats.Red.tax, {0, 0}); eq(s.clocks.game, 0); eq(s.shape, "rect")
 end)
+
+test("the highlight takes only colours and outlives a new game, saving and older saves", function()
+  local s = State.new(); State.addSeat(s)
+  eq(s.seats.Red.ring, "")
+  for _, bad in ipairs({"red", "#12345", "#1234567", "#zzzzzz"}) do State.setRing(s, "Red", bad); eq(s.seats.Red.ring, "") end
+  State.setRing(s, "Red", nil); State.setRing(s, "Blue", "#ffffff")
+  State.setRing(s, "Red", "#A0b1c2"); State.newGame(s)
+  eq(State.load(State.save(s)).seats.Red.ring, "#A0b1c2")
+  s.seats.Red.ring = nil
+  eq(State.load(s).seats.Red.ring, "")
+end)
+
+test("TTS colours turn into hex", function()
+  eq(State.hex({r = 1, g = 0, b = 0.5}), "#ff0080"); eq(State.hex({r = 2, g = -1, b = 1}), "#ff00ff")
+end)
+
+test("a rewind is told from loading", function()
+  local stamp = {time = 1000, clock = 50000}
+  eq(State.isRewind(stamp, 1060, 50060), true)      -- a minute later
+  eq(State.isRewind(stamp, 1060, 50075), true)      -- with a loading screen
+  eq(State.isRewind(stamp, 40, 50300), false)       -- TTS was started again
+  eq(State.isRewind(stamp, 2000, 60000), false)     -- and has run for longer than before
+  eq(State.isRewind(nil, 1060, 50060), false)       -- an older save
+end)

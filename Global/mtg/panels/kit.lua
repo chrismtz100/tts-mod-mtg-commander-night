@@ -52,6 +52,16 @@ function Kit.only(node, colours)
   return node
 end
 
+-- Makes a whole document larger or smaller.
+function Kit.scale(doc, by)
+  for _, node in pairs(doc.nodes) do
+    for _, name in ipairs({"left", "top", "width", "height", "fontSize", "radius", "borderWidth"}) do
+      if node.style[name] then node.style[name] = node.style[name] * by end
+    end
+  end
+  return doc
+end
+
 local function editsFor(op, id, old, new, edits)
   for name, value in pairs(new) do
     if old[name] ~= value then edits[#edits + 1] = {op = op, id = id, name = name, value = value} end

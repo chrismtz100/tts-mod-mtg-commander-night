@@ -128,7 +128,7 @@ function Board.sync(s, loading)
   removeExtra("mtg-life", layout.life or {})
   Board.placeImporter(s)
   for _, name in ipairs({"console", "settings", "scores", "join", "picker"}) do
-    syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and (name == "settings" or name == "picker"))
+    syncPanel("mtg-" .. name, name, {x = layout.console.x, z = 0, yaw = 0}, loading and (name == "settings" or name == "picker" or name == "join"))
   end
 end
 
@@ -143,7 +143,7 @@ end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
--- name: console, settings, scores, join or picker
+-- name: console, settings, scores, join (the seat window) or picker (Board Settings)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
 return Board

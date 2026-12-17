@@ -155,3 +155,19 @@ test("spare places are always on the table", function()
     end
   end
 end)
+
+test("the camera looks at the player's own seat from their side", function()
+  local State = require("mtg.state")
+  for _, shape in ipairs({"rect", "round"}) do
+    for _, n in ipairs({2, 6, 8}) do
+      local s = State.new(); State.setShape(s, shape)
+      for _ = 1, n do State.addSeat(s) end
+      for colour, pose in pairs(Layout.compute(s).seats) do
+        local v = Layout.view(s, colour)
+        local lx, lz = Layout.toLocal(pose, v.position[1], v.position[3])
+        near(lx, 0); near(lz, -1.8); eq(v.yaw, pose.yaw % 360)
+      end
+    end
+  end
+  eq(Layout.view(State.new(), "Grey"), nil)
+end)

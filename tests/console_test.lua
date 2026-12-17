@@ -83,3 +83,8 @@ test("choosing a seat to remove lists empty seats first", function()
   for _, c in ipairs({"Blue", "White", "Green"}) do eq(place(c) < place("Red"), true) end
   eq(n["remove.Red"].props.label:find("Sam") ~= nil, true); eq(n.players, nil)
 end)
+
+test("a scaled document keeps its proportions", function()
+  local d = Kit.scale({nodes = {a = {style = {left = 10, width = 100, fontSize = 20, color = "#fff"}}}}, 0.5)
+  eq(d.nodes.a.style, {left = 5, width = 50, fontSize = 10, color = "#fff"})
+end)

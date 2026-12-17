@@ -2,6 +2,7 @@
 local Layout = require("mtg.layout")
 local State = require("mtg.state")
 local Mover = require("mtg.mover")
+local Board = require("mtg.board")
 local SeatPanel = require("mtg.panels.seat")
 local Tools = {}
 
@@ -30,7 +31,7 @@ end
 function Tools.untap(s, colour)
   cards(s, colour, function(o, lx, lz, pose)
     if o.type == "Card" and not o.locked and not o.held_by_color and lz >= SeatPanel.MAT_BOTTOM
-      and not SeatPanel.spotAt(lx, lz) then
+      and not SeatPanel.spotAt(lx, lz, s.seats[colour].partner) then
       local r, yaw = o.getRotation(), (pose.yaw + 180) % 360
       if math.abs((r.y - yaw + 180) % 360 - 180) > 1 then o.setRotationSmooth({r.x, yaw, r.z}) end
     end
@@ -43,10 +44,63 @@ function Tools.commanderAt(s, o)
   local seats = Layout.compute(s).seats
   local colour = Layout.seatAt(seats, p.x, p.z)
   if not colour or o.type ~= "Card" or o.is_face_down then return end
-  local spot = SeatPanel.spotAt(Layout.toLocal(seats[colour], p.x, p.z))
-  local i = spot == "cmdr1" and 1 or spot == "cmdr2" and s.seats[colour].partner and 2
+  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
+  local spot = SeatPanel.spotAt(lx, lz, s.seats[colour].partner)
+  local i = spot == "cmdr1" and 1 or spot == "cmdr2" and 2
   local name = o.getName():match("^[^\n]+")
   if i and name then return colour, i, name end
+end
+
+-- The seat and the spot something lies on, if any.
+local function whereIs(s, o)
+  local p, seats = o.getPosition(), Layout.compute(s).seats
+  local colour = Layout.seatAt(seats, p.x, p.z)
+  if not colour then return end
+  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
+  return colour, SeatPanel.spotAt(lx, lz, s.seats[colour].partner)
+end
+
+-- With a partner, two single cards that overlap on the command spots must stay two cards.
+function Tools.mayMerge(s, under, card)
+  if under.type ~= "Card" or card.type ~= "Card" then return true end
+  for _, o in ipairs({under, card}) do
+    local colour, spot = whereIs(s, o)
+    if colour and s.seats[colour].partner and (spot == "cmdr1" or spot == "cmdr2") then return false end
+  end
+  return true
+end
+
+-- Puts the commander on top of the partner, whichever was placed first.
+function Tools.stackCommanders(s, colour)
+  if not s.seats[colour].partner then return end
+  local on = {cmdr1 = {}, cmdr2 = {}}
+  cards(s, colour, function(o, lx, lz)
+    local list = on[SeatPanel.spotAt(lx, lz, true)]
+    if list then list[#list + 1] = o end
+  end)
+  local front, back = on.cmdr1[1], on.cmdr2[1]
+  if #on.cmdr1 ~= 1 or #on.cmdr2 ~= 1 or front.held_by_color or back.held_by_color then return end
+  local f, b = front.getPosition(), back.getPosition()
+  if f.y > b.y then return end
+  back.setPosition({b.x, Board.SURFACE_Y + 0.014, b.z})
+  front.setPosition({f.x, Board.SURFACE_Y + 0.08, f.z})
+end
+
+-- Saves from before the command zone changed have commanders where the tax counters are now.
+local OLD_SPOTS = {cmdr1 = 9.65, cmdr2 = 3.25}
+function Tools.moveOldCommanders(s)
+  for colour, seat in pairs(s.seats) do
+    cards(s, colour, function(o, lx, lz, pose)
+      for name, old in pairs(OLD_SPOTS) do
+        local spot = SeatPanel.SPOTS[name]
+        if math.abs(lx - spot.lx) <= 1.35 and math.abs(lz - old) <= 1.85 and (name == "cmdr1" or seat.partner) then
+          local x, z = Layout.toWorld(pose, spot.lx, spot.lz)
+          o.setPosition({x, o.getPosition().y + (name == "cmdr1" and 0.1 or 0), z})
+          break
+        end
+      end
+    end)
+  end
 end
 
 -- Puts everything on a seat and in its hand into one bag in the middle of the table, in one frame,

@@ -161,6 +161,14 @@ function Layout.bringBack(layout, x, z, taken)
   return x, z
 end
 
+-- Where a player's camera looks: their whole board, with the hand below it. Nil without a seat.
+function Layout.view(state, colour)
+  local pose = Layout.compute(state).seats[colour]
+  if not pose then return nil end
+  local x, z = Layout.toWorld(pose, 0, -1.8)
+  return {position = {x, 1, z}, pitch = 65, yaw = pose.yaw % 360, distance = 45}
+end
+
 function Layout.compute(state)
   return Layout.usesRound(state) and round(state) or rect(state)
 end
