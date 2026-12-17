@@ -12,6 +12,9 @@ local LifePanel = require("mtg.panels.life")
 local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
 local Picker = require("mtg.panels.picker")
+local ImportPanel = require("mtg.panels.import")
+local Importer = require("mtg.importer")
+local Cards = require("mtg.cards")
 local Mats = require("mtg.mats")
 local View = require("mtg.view")
 
@@ -21,12 +24,14 @@ local settingsOpen, removing = false, false -- removing: the panel is asking whi
 local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
+local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
 local joining = {}   -- steam id -> true from asking for a new seat until it is settled
 local asking = {}    -- people waiting for the host's answer, first come first
 
 Mover.init(function() return s end, function(new) s = new end)
+Importer.init(function() return s end)
 
 local function occupied()
   local out = {}
@@ -63,8 +68,16 @@ end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
 
+-- What someone sees in their Import window.
+local function importView(window)
+  local back, status = s.seats[window.seat].back, Importer.status(window.seat)
+  return {link = window.link, back = back, preview = back ~= "" and back or Cards.BACK, tokens = window.tokens,
+    status = status or window.note, busy = status ~= nil}
+end
+
 local function refresh()
   local ctx = context()
+  for colour, window in pairs(importing) do if not s.seats[window.seat] then importing[colour] = nil end end
   for colour in pairs(s.seats) do SeatPanel.update(s, colour, ctx) end
   Console.update(s, ctx)
   Settings.update(s, ctx)
@@ -72,6 +85,7 @@ local function refresh()
   Scores.update(s, ctx)
   Seats.update(s, ctx)
   Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end)
+  ImportPanel.update(importing, importView)
 end
 
 local function tell(colour, message)
@@ -140,6 +154,10 @@ local seatActions = {
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
   untap = function(a, c) Tools.untap(s, c) end,
   board = function(a, c) choosing[a.actor] = {seat = c} end,
+  ["import"] = function(a, c)
+    if importing[a.actor] and importing[a.actor].seat == c then return end
+    importing[a.actor] = {seat = c, link = "", tokens = true, note = ""}
+  end,
   endturn = endTurn,
 }
 
@@ -322,7 +340,51 @@ local function customRing(a)
   end)
 end
 
+-- Importing a deck
+
+local function startImport(a)
+  local window, steam = importing[a.actor], a.steam
+  if not window or Importer.status(window.seat) then return end
+  local seat = window.seat
+  local function person() -- wherever they sit by now
+    for _, p in ipairs(Player.getPlayers()) do if p.steam_id == steam then return p end end
+  end
+  local function allowed()
+    local p = person()
+    return p ~= nil and State.canEdit(p.color, p.host, seat)
+  end
+  if not allowed() then return tell(a.actor, "Only " .. seat .. " or the host can change that.") end
+  window.note = ""
+  Importer.run({seat = seat, link = window.link, tokens = window.tokens, allowed = allowed, say = refresh,
+    done = function(ok, message)
+      local p, shown = person(), false
+      for colour, w in pairs(importing) do
+        if w.seat == seat then
+          if ok then importing[colour] = nil else w.note = message or "" end
+          shown = shown or (not ok and p ~= nil and p.color == colour)
+        end
+      end
+      if p and message and not shown then p.print(message, {r = 1, g = 0.9, b = 0.6}) end
+      refresh()
+    end})
+end
+
+local function setBack(a)
+  local window, link = importing[a.actor], Mats.trim(a.value)
+  if not window or not s.seats[window.seat] then return end
+  if link ~= "" and not Mats.isLink(link) then
+    window.note = "That card back isn't a web link, so it wasn't changed. It should start with https://"
+  else
+    s.seats[window.seat].back, window.note = link, ""
+  end
+end
+
 local screenActions = {
+  importclose = function(a) importing[a.actor] = nil end,
+  importlink = function(a) if importing[a.actor] then importing[a.actor].link = Mats.trim(a.value) end end,
+  importback = setBack,
+  importtokens = function(a) if importing[a.actor] then importing[a.actor].tokens = tostring(a.value):lower() == "true" end end,
+  importgo = startImport,
   sit = sitAt, newseat = newSeat, stay = stay, letin = answer(true), notnow = answer(false),
   chooseseat = function(a) choosers[a.steam] = true end,
   changeseat = function(a) choosing[a.actor], choosers[a.steam] = nil, true end,
@@ -346,7 +408,9 @@ local function removeSeat(a, colour)
   if not s.seats[colour] or #s.order < 2 then return end
   local name = Player[colour].seated and Player[colour].steam_name or colour
   confirmed(true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
-    resize(function(new) if #new.order > 1 then State.removeSeat(new, colour) end end, nil, function(go)
+    resize(function(new) if #new.order > 1 then State.removeSeat(new, colour) end end, function()
+      if not s.seats[colour] then Importer.cancel(colour) end -- before anyone can make the seat again
+    end, function(go)
       if not s.seats[colour] or #s.order < 2 then return go() end
       Tools.bagSeat(s, colour, name) -- first: if it fails, nothing else has changed
       if s.turn == colour then
@@ -396,7 +460,8 @@ function onPanelAction(a)
     if not a.host then return tell(a.actor, "Only the host can use these.") end
     hostActions[name](a, parts[1])
     refresh()
-  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")) then
+  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")
+    or a.object.hasTag("mtg-import")) then
     screenActions[name](a, parts[1])
     refresh()
   end
@@ -423,7 +488,7 @@ end
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
-  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour] = nil end end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour] = nil, nil end end
   for i = #asking, 1, -1 do
     if not findPerson(asking[i].steam, asking[i].from) then joining[table.remove(asking, i).steam] = nil end
   end
@@ -446,7 +511,7 @@ function onPlayerConnect(player)
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false)
-  choosing[player.color] = nil
+  choosing[player.color], importing[player.color] = nil, nil
   for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
   joining[player.steam_id], choosers[player.steam_id] = nil, nil
   peopleChanged()
@@ -495,6 +560,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Kit = Kit,
+  Importer = Importer, Cards = Cards,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

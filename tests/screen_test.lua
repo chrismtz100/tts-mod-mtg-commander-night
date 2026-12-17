@@ -114,6 +114,7 @@ test("every window leaves as much room on the right as on the left, and some bel
   for name, c in pairs({
     board = {Picker.document({Red = {seat = "Red"}}), "root"}, window = {seats, "window"}, ask = {seats, "ask"},
     settings = {settings.document(s, {names = {}, host = "Red"}), "root"},
+    import = {require("mtg.panels.import").document({Red = {}}), "root"},
     removing = {settings.document(s, {names = {}, host = "Red", removing = true}), "root"},
   }) do
     local nodes, box = c[1].nodes, c[1].nodes[c[2]]

@@ -3,16 +3,28 @@
 local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Global", "MTG", "getSeatedPlayers", "getObjects",
   "getObjectsWithTag", "spawnObject", "spawnObjectData", "storeRewindState", "allowRewindStore", "setTurn", "onPlayerTurn",
   "onPanelAction", "onObjectDrop", "onPlayerChangeColor", "onPlayerConnect", "onPlayerDisconnect", "onObjectSpawn",
-  "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer"}
+  "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest"}
 
 local function world()
-  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset"}
+  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}}
 
   function w.object(data)
-    local o = {tags = data.Tags or {}, memo = data.Memo, guid = tostring(#w.objects + 1), type = data.type or "Block", resting = true, name = data.name,
+    local o = {tags = data.Tags or {}, memo = data.Memo, guid = tostring(#w.objects + 1), type = data.type or (data.Name == "Card" or data.Name == "Deck") and data.Name or "Block", resting = true,
+      name = data.name or data.Nickname, data = data,
       script = data.LuaScript or "", doc = data.doc, at = {x = data.x or 0, y = 1, z = data.z or 0}, turned = {x = 0, y = 0, z = 0}}
+    if o.type ~= "Block" and data.Transform then
+      local t = data.Transform
+      o.at, o.turned = {x = t.posX, y = t.posY, z = t.posZ}, {x = t.rotX, y = t.rotY, z = t.rotZ}
+    end
     o.VisualUI = {setDocument = function(d) o.doc = d ~= "" and d or nil end, edit = function() end,
-      setProperty = function() end,  setStyle = function() end}
+      setProperty = function(id, name, value, options) w.seen[options.player_color .. "." .. id .. "." .. name] = value end,
+      setStyle = function() end}
+    function o.getBoundsNormalized() return {size = o.size or {x = 2.2, y = 0.1, z = 3.1}} end
+    function o.getObjects()
+      local out = {}
+      for i, c in ipairs(data.ContainedObjects or {}) do out[i] = {nickname = c.Nickname} end
+      return out
+    end
     function o.hasTag(t) for _, x in ipairs(o.tags) do if x == t then return true end end return false end
     function o.getTags() return o.tags end
     function o.setTags(t) o.tags = t end
@@ -106,6 +118,9 @@ local function world()
   Hands = {getHands = function() return having(function(o) return o.type == "Hand" end) end}
   JSON = {encode = function(v) return v end, decode = function(v) return v end}
   Global = {}
+  WebRequest = {custom = function(url, method, _, body, headers, reply)
+    w.asked[#w.asked + 1] = {url = url, method = method, body = body, headers = headers, reply = reply}
+  end}
   Color = {fromHex = function(h) return h end}
   Backgrounds = {getBackground = function() return w.sky end, getCustomURL = function() return w.room end,
     setCustomURL = function(u) w.room = u end}
@@ -429,4 +444,208 @@ play("Board Settings stays open after a choice, and a late colour answer is harm
   eq(seats(), 1)
   w.pickColour({r = 1, g = 1, b = 1}); w.click(host, "mtg-picker", "ring.1")
   eq(MTG.state().seats.Blue, nil)
+end)
+
+-- Importing. Each test has the host at Red and Bo at Blue.
+
+local function uid(n) return string.format("ab%06d-1111-2222-3333-444444444444", n) end
+local function deckOf(commanders, others)
+  local cards = {}
+  local function add(name, category)
+    cards[#cards + 1] = {quantity = 1, categories = {category},
+      card = {uid = uid(#cards + 1), oracleCard = {name = name, layout = "normal"}}}
+  end
+  for i = 1, commanders do add("Boss " .. i, "Commander") end
+  for i = 1, others do add("Card " .. i, "Ramp") end
+  return {response_code = 200, text = {name = "My deck", cards = cards,
+    categories = {{name = "Commander", isPremier = true, includedInDeck = true}}}}
+end
+local MADE = {response_code = 200, text = {data = {{all_parts = {{id = uid(900), component = "token"}}}}}}
+local TOKENS = {response_code = 200, text = {data = {{id = uid(900), oracle_id = "t", name = "Treasure", type_line = "Token Artifact"}}}}
+local SILENT = {is_error = true}
+
+local function answer(w, response)
+  local asked = table.remove(w.asked, 1)
+  asked.reply(response); w.pass(0.3)
+  return asked
+end
+local function press(w, p, link)
+  w.click(p, "mtg-seat", "import")
+  w.click(p, "mtg-import", "importlink", link or "https://archidekt.com/decks/5/x")
+  w.click(p, "mtg-import", "importgo"); w.pass(0.1)
+end
+-- What lies on the table, in the order it got there, seen from one seat.
+local function piles(colour)
+  local out, pose = {}, MTG.Layout.compute(MTG.state()).seats[colour or "Red"]
+  for _, o in ipairs(getObjects()) do
+    if o.type == "Card" or o.type == "Deck" then
+      local lx, lz = MTG.Layout.toLocal(pose, o.at.x, o.at.z)
+      out[#out + 1] = {o = o, n = math.max(1, #o.getObjects()), spot = MTG.SeatPanel.spotAt(lx, lz, true),
+        down = o.turned.z == 180, lx = lx, lz = lz, facing = (o.turned.y - pose.yaw) % 360}
+    end
+  end
+  return out
+end
+local function table2(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1.5)
+  w.click(host, "mtg-join", "stay"); w.click(bo, "mtg-join", "stay")
+  host.heard, bo.heard = {}, {}
+  return host, bo
+end
+local function note(w, colour) return w.seen[(colour or "Red") .. ".importstatus.text"] end
+
+play("a deck lands on the presser's board with its commander and tokens", function(w)
+  local _, bo = table2(w)
+  press(w, bo)
+  eq(w.seen["Blue.importgo.enabled"], false)
+  local asked = answer(w, deckOf(1, 99))
+  eq({asked.url, asked.method, asked.headers["User-Agent"]}, {"https://archidekt.com/api/decks/5/", "GET", "MTG-dynamic-table/1.0"})
+  eq(#w.asked[1].body.identifiers, 75); answer(w, MADE)
+  eq(#w.asked[1].body.identifiers, 25); answer(w, MADE)
+  eq(w.asked[1].body, {identifiers = {{id = uid(900)}}}); answer(w, TOKENS)
+  local boss, deck, tokens = piles("Blue")[1], piles("Blue")[2], piles("Blue")[3]
+  eq({boss.n, boss.spot, boss.down, boss.facing}, {1, "cmdr1", false, 180}); eq(MTG.state().seats.Blue.cmdr[1], "Boss 1")
+  eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
+  eq({tokens.o.name, tokens.down, tokens.lx > 9}, {"Treasure\nToken Artifact", false, true}); eq(tokens.spot, nil)
+  eq(bo.heard, {"Imported 100 cards and 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
+end)
+
+play("two commanders switch the partner spot on, and a second press does nothing", function(w)
+  local host = table2(w)
+  press(w, host); w.click(host, "mtg-import", "importgo")
+  eq(#w.asked, 1)
+  answer(w, deckOf(2, 98)); answer(w, SILENT)
+  local seat, p = MTG.state().seats.Red, piles()
+  eq({seat.partner, seat.cmdr[1], seat.cmdr[2]}, {true, "Boss 1", "Boss 2"})
+  eq({p[1].o.name, p[1].spot, p[2].o.name, p[2].spot, #p}, {"Boss 2", "cmdr2", "Boss 1", "cmdr1", 3})
+  eq(p[2].o.at.y > p[1].o.at.y, true)
+  eq(host.heard[1], "Imported 100 cards from \"My deck\". No tokens: Scryfall couldn't be reached. The host may need to allow it.")
+end)
+
+play("without tokens, only Archidekt is asked", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importtokens", false)
+  press(w, host); answer(w, deckOf(1, 3))
+  eq({#w.asked, #piles()}, {0, 2})
+end)
+
+play("each problem has its own message, and the button comes back on", function(w)
+  local host = table2(w)
+  press(w, host, "https://moxfield.com/decks/5")
+  eq({#w.asked, note(w):find("^That isn't an Archidekt deck link%.") ~= nil}, {0, true})
+  for _, case in ipairs({{{response_code = 404, text = "x"}, "Archidekt can't open that deck. Check that it isn't private."},
+    {SILENT, "Couldn't reach Archidekt. The host may need to allow it."},
+    {{response_code = 429}, "Archidekt is busy. Try again in a minute."},
+    {{response_code = 503}, "Archidekt isn't working right now. Try again later."},
+    {{response_code = 200, text = "<html>"}, "Archidekt isn't working right now. Try again later."},
+    {deckOf(0, 0), "That deck has no cards this table can bring in."}}) do
+    press(w, host); answer(w, case[1])
+    eq(note(w), case[2]); eq(w.seen["Red.importgo.enabled"], true)
+  end
+  eq({#piles(), #host.heard}, {0, 0})
+end)
+
+play("no answer for a minute ends the import, and a late answer does nothing", function(w)
+  local host = table2(w)
+  press(w, host)
+  local late = w.asked[1]
+  w.pass(61)
+  eq(note(w), "Couldn't reach Archidekt. The host may need to allow it."); eq(w.seen["Red.importgo.enabled"], true)
+  late.reply(deckOf(1, 5)); w.pass(1)
+  eq(#piles(), 0)
+end)
+
+play("an import beside an old deck leaves the old cards and the commander alone", function(w)
+  local host = table2(w)
+  press(w, host); answer(w, deckOf(1, 60)); answer(w, SILENT)
+  local old, seat = piles(), MTG.state().seats.Red
+  seat.tax[1] = 4
+  old[1].o.at = {x = old[1].o.at.x + 8, y = 1, z = old[1].o.at.z} -- the commander has been cast
+  local was = {old[1].o.at.x, old[2].o.at.x, old[2].o.at.z}
+  press(w, host)
+  local second = deckOf(1, 60)
+  second.text.cards[1].card.oracleCard.name = "Other"
+  answer(w, second); answer(w, SILENT)
+  local now = piles()
+  eq(#now, 4); eq({now[1].o.at.x, now[2].o.at.x, now[2].o.at.z}, was); eq(now[2].n, 60)
+  eq({seat.cmdr[1], seat.tax[1]}, {"Boss 1", 4}); eq(now[3].spot or now[4].spot, nil); eq(now[4].n, 60)
+  eq(host.heard[2]:find("Your command zone is in use", 1, true) ~= nil, true)
+end)
+
+play("a commander name left over from a deck that is gone doesn't hold its spot", function(w)
+  local host = table2(w)
+  MTG.state().seats.Red.cmdr[1] = "Gone"
+  press(w, host); answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq({MTG.state().seats.Red.cmdr[1], piles()[1].spot}, {"Boss 1", "cmdr1"})
+end)
+
+play("a full board takes nothing and says so", function(w)
+  local host = table2(w)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  for lx = -14, 14, 2 do
+    for lz = -4, 11, 2 do
+      local x, z = MTG.Layout.toWorld(pose, lx, lz)
+      w.object({type = "Card", x = x, z = z})
+    end
+  end
+  local before = #piles()
+  press(w, host); answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(#piles(), before); eq(note(w), "There's no room on your mat. Clear some space, then try again.")
+  eq(MTG.state().seats.Red.cmdr[1], "")
+end)
+
+play("a deck that arrives while the table changes waits, then lands at the seat's new place", function(w)
+  local host, bo = table2(w)
+  w.click(host, "mtg-settings", "players.1"); w.pass(5)
+  press(w, bo); w.storeDelay = 1
+  w.click(host, "mtg-settings", "shape.round"); w.pass(0.3)
+  answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(#piles("Blue"), 0)
+  w.pass(5)
+  eq(MTG.state().shape, "round"); eq({piles("Blue")[1].spot, piles("Blue")[2].spot}, {"cmdr1", "deck"})
+end)
+
+play("nothing lands for someone who left their seat or lost it", function(w)
+  local host, bo = table2(w)
+  press(w, bo); bo.changeColor("Grey"); w.pass(0.3)
+  answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(#piles(), 0); eq(MTG.Importer.status("Blue"), nil)
+  bo.changeColor("Blue"); w.pass(0.3); press(w, bo)
+  local late = w.asked[1]
+  w.click(host, "mtg-settings", "remove.Blue"); w.confirm(); w.pass(5)
+  w.click(host, "mtg-settings", "players.1"); w.pass(5)
+  eq(MTG.state().seats.Blue ~= nil, true)
+  late.reply(deckOf(1, 5)); w.pass(1)
+  eq({#piles(), #w.asked}, {0, 1})
+end)
+
+play("the host can import for someone else, a guest can't", function(w)
+  local host, bo = table2(w)
+  local function open(p, seat)
+    onPanelAction({object = MTG.Board.seatObject(seat), actor = p.color, steam = p.steam_id, host = p.host, id = "import"})
+  end
+  open(bo, "Red"); eq(w.panel("mtg-import").doc, nil); eq(#bo.heard, 1)
+  open(host, "Blue")
+  w.click(host, "mtg-import", "importlink", "archidekt.com/decks/5"); w.click(host, "mtg-import", "importgo")
+  eq(w.panel("mtg-import").doc.nodes.root.props.visibleTo, "Red")
+  answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(piles("Blue")[1].spot, "cmdr1"); eq(#host.heard, 1)
+end)
+
+play("a card back is kept with the seat and used, and a bad link changes nothing", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "import")
+  eq(w.seen["Red.backpreview.image"], MTG.Cards.BACK)
+  w.click(host, "mtg-import", "importback", " https://my/back.png "); w.click(host, "mtg-import", "importback", "nonsense")
+  eq(MTG.state().seats.Red.back, "https://my/back.png"); eq(note(w):find("wasn't changed") ~= nil, true)
+  press(w, host); answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(piles()[1].o.data.CustomDeck["1"].BackURL, "https://my/back.png")
+  MTG.State.newGame(MTG.state()); eq(MTG.state().seats.Red.back, "https://my/back.png")
+  w.click(host, "mtg-seat", "import")
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  eq(w.panel("mtg-import").doc, nil); eq(MTG.state().seats.Red.back, "https://my/back.png")
+  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "")
+  eq(MTG.state().seats.Red.back, "")
 end)

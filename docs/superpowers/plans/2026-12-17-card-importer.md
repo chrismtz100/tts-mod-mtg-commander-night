@@ -38,9 +38,9 @@
 - `Archidekt.read(data) -> {name, commanders, cards, skipped, odd}`; `odd` is `"none"` or `"many"` when the commanders couldn't be told
 - `Tokens.batches(ids) -> lists of at most 75`, `Tokens.body(ids)`, `Tokens.made(replies) -> ids`, `Tokens.unique(replies) -> cards`
 
-- [ ] Failing tests: links with and without `https://`, `www.`, a name or a query; other sites and folders give nil; quantities; a premier category with any name; excluded categories; null categories; deleted cards; custom cards named in `skipped`; a Background goes second; none or three premier cards; pictures for transform and split; three Treasure printings give one; emblems count, the card itself doesn't.
-- [ ] Implement, run, commit.
-- [ ] Check against two real decks fetched outside TTS: 100 cards each, one and two commanders.
+- [x] Failing tests: links with and without `https://`, `www.`, a name or a query; other sites and folders give nil; quantities; a premier category with any name; excluded categories; null categories; deleted cards; custom cards named in `skipped`; a Background goes second; none or three premier cards; pictures for transform and split; three Treasure printings give one; emblems count, the card itself doesn't.
+- [x] Implement, run, commit.
+- [x] Check against two real decks fetched outside TTS: 100 cards each, one and two commanders.
 
 ### Task 2: Spawn data
 
@@ -48,8 +48,8 @@
 
 **Produces:** `Cards.BACK`, `Cards.shuffle(list)`, `Cards.pile(cards, back, at)` with `at = {x, y, z, yaw, down}`. Returns a `Card` for one card and a `Deck` for more.
 
-- [ ] Failing tests: deck ids and pictures match card by card; face down is `rotZ = 180`; a two-sided card has state 2 with the other face and the same back; no id is used twice in a pile; a shuffle keeps every card.
-- [ ] Implement, draw the card back, run, commit.
+- [x] Failing tests: deck ids and pictures match card by card; face down is `rotZ = 180`; a two-sided card has state 2 with the other face and the same back; no id is used twice in a pile; a shuffle keeps every card.
+- [x] Implement, draw the card back, run, commit.
 
 ### Task 3: Finding room
 
@@ -57,8 +57,8 @@
 
 **Produces:** `Room.plan(things, want) -> {deck, commanders, tokens} | nil`. A thing is `{lx, lz, hx, hz}` (centre and half size in seat inches). `want = {deck, commanders = 0..2, zone = may the command zone be used, tokens}`. Places are `{lx, lz}`.
 
-- [ ] Failing tests: an empty board uses the marked spots, with tokens below the Import button; a taken deck spot moves the deck to clear mat; a taken command spot sends commanders beside the deck; nothing planned touches a thing or another planned pile; a full mat gives nil.
-- [ ] Implement, run, commit.
+- [x] Failing tests: an empty board uses the marked spots, with tokens below the Import button; a taken deck spot moves the deck to clear mat; a taken command spot sends commanders beside the deck; nothing planned touches a thing or another planned pile; a full mat gives nil.
+- [x] Implement, run, commit.
 
 ### Task 4: The import itself
 
@@ -69,18 +69,20 @@
 - `seat.back` (`""` means the default), kept by `State.newGame`
 - `Importer.init(getState)`, `Importer.run(job)` with `job = {seat, link, tokens, allowed(), say(text), done(ok, message)}`, `Importer.status(seat) -> text | nil`, `Importer.cancel(seat)`
 
-- [ ] Failing tests with a fake `WebRequest`: the happy path, each message in the design's table, Scryfall refused, no answer for 60 seconds, a late answer ignored, a move during the download, a cast commander, cancel.
-- [ ] Implement, run, commit.
+- [x] Failing tests with a fake `WebRequest`: the happy path, each message in the design's table, Scryfall refused, no answer for 60 seconds, a late answer ignored, a move during the download, a cast commander, cancel.
+- [x] Implement, run, commit.
 
 ### Task 5: The button and the popup
 
 **Files:** Create `Global/mtg/panels/import.lua`; modify `Global/mtg/panels/seat.lua`, `Global/mtg/board.lua`, `Global/global.lua`, `tests/global_test.lua`, `tests/screen_test.lua`, `tests/layout_test.lua`.
 
-- [ ] Failing tests: only the presser sees the popup; margins; pressing Import twice brings one deck; a bad back link changes nothing; the back is saved; the popup closes on landing; a guest can't import to another board; it doesn't come back open from a save; removing the seat cancels.
-- [ ] Implement. Remove `Board.placeImporter`. Run, commit.
+- [x] Failing tests: only the presser sees the popup; margins; pressing Import twice brings one deck; a bad back link changes nothing; the back is saved; the popup closes on landing; a guest can't import to another board; it doesn't come back open from a save; removing the seat cancels.
+- [x] Implement. Remove `Board.placeImporter`. Run, commit.
 
 ### Task 6: In the game, when the owner says TTS is free
 
+- [ ] Check that a link typed into the box counts when Import is pressed without Enter first.
+- [ ] Until `assets/cardback.jpg` is on GitHub, point `MTG.Cards.BACK` at the local file from the console.
 - [ ] The design's "Test these first", then "Done when", on a scratch table.
 - [ ] Update README, HANDOFF, findings and the shipped save. Remove the old importer from the owner's clean save, after keeping a copy.
 - [ ] Merge to `main` and push. Check that the default card back loads from GitHub.

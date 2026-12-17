@@ -15,7 +15,7 @@ local function copy(v)
 end
 
 local function newSeat(life)
-  return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "",
+  return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
     last = 0, total = 0, turns = 0}
 end
 
@@ -156,9 +156,9 @@ end
 
 function State.newGame(s)
   for _, seat in pairs(s.seats) do
-    local mat, ring = seat.mat, seat.ring
+    local mat, ring, back = seat.mat, seat.ring, seat.back
     for k, v in pairs(newSeat(s.startLife)) do seat[k] = v end
-    seat.mat, seat.ring = mat, ring
+    seat.mat, seat.ring, seat.back = mat, ring, back
   end
   s.turn, s.alarm.fired = nil, false
   s.clocks = {game = 0, turn = 0, running = false}

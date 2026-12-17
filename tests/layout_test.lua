@@ -125,7 +125,7 @@ test("spare places in the middle are clear of seats, life totals and the console
       local l = Layout.compute(s)
       for k = 0, 2 do
         local x, z = Layout.spare(s, k)
-        local w, h = k == 0 and 3.2 or 1.2, k == 0 and 1.9 or 1.2 -- half the size of the importer, or of a bag
+        local w, h = k == 0 and 3.2 or 1.2, k == 0 and 1.9 or 1.2 -- half the size of an older save's importer, or of a bag
         for _, p in pairs(l.seats) do
           local lx, lz = Layout.toLocal(p, x, z)
           if math.abs(lx) < 15 + w and math.abs(lz) < 12 + h then error(shape .. n .. " spare " .. k .. " on a seat") end

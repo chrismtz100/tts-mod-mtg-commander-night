@@ -134,7 +134,7 @@ function Tools.bagSeat(s, colour, name)
   return #things
 end
 
--- The importer drops decks on the rows of buttons below the mat. Lift anything that appears there
+-- Older saves may have a deck importer that drops decks on the rows of buttons below the mat. Lift anything that appears there
 -- by itself onto the mat.
 function Tools.liftImported(s, o)
   if o.type ~= "Card" and o.type ~= "Deck" then return end

@@ -114,7 +114,8 @@ function Layout.keepOn(layout, x, z)
   return x * shrink, z * shrink
 end
 
--- Open places in the middle for loose things: the importer (k = 0) and bags of removed cards.
+-- Open places in the middle for loose things: bags of removed cards. k = 0 is
+-- kept free: older saves have a deck importer there.
 function Layout.spare(state, k)
   local layout = Layout.compute(state)
   if not layout.life then

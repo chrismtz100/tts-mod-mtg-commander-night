@@ -10,6 +10,7 @@ local UNHIDE_AFTER = 0.6
 local MOVING = Mover.MOVING -- marks what we froze or hid, so a save made mid-move can be put right
 
 local queue, busy = {}, false
+local waiting = {}       -- what to run when no move is under way
 local searching = {}     -- player colour -> true while they look through a deck or bag
 local getState, setState -- given by Global, which owns the live state
 
@@ -85,7 +86,7 @@ end
 
 local function cardsInFlight()
   for _, o in ipairs(Mover.looseObjects()) do
-    if (o.type == "Card" or o.type == "Deck") and o.isSmoothMoving() then return true end
+    if (o.type == "Card" or o.type == "Deck") and (o.spawning or o.isSmoothMoving()) then return true end
   end
   return false
 end
@@ -171,7 +172,15 @@ local function finish(job, ok, message)
   busy = false
   allowRewindStore()
   if job.done then job.done(ok, message) end
+  local now = waiting
+  waiting = {}
+  for _, fn in ipairs(now) do fn() end
   Mover.next()
+end
+
+-- Runs fn now, or as soon as the move under way is over.
+function Mover.whenIdle(fn)
+  if busy then waiting[#waiting + 1] = fn else fn() end
 end
 
 local function settle(job, ok, err, unlock, hidden)

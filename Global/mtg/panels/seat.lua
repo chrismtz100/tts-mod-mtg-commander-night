@@ -124,6 +124,8 @@ function SeatPanel.document(s, colour, ctx)
   Kit.add(d, "mat", "tts.image", RING, RING, WIDTH, MAT, {image = Mats.url(seat.mat, colour), scale = "crop"}, {background = STRIP})
   drawCommandZone(d, seat)
   for _, name in ipairs({"deck", "grave", "exile"}) do drawSpot(d, name, BOXES[name][3]) end
+  Kit.button(d, "import", BOXES.deck[1] + RING - SPOT_W - 12, BOXES.deck[2] + RING, SPOT_W, 34, "Import", 22,
+    {radius = 6, background = "#111617d0"}, "Bring in a deck from Archidekt")
 
   Kit.box(d, "strip", RING, RING + MAT, WIDTH, HEIGHT - MAT, STRIP)
   local y = RING + MAT + 10
