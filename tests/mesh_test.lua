@@ -1,0 +1,41 @@
+local Meshes = dofile("assets/make_meshes.lua")
+
+local function sub(a, b) return {a[1] - b[1], a[2] - b[2], a[3] - b[3]} end
+local function cross(a, b)
+  return {a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1]}
+end
+
+test("tabletop meshes", function()
+  for n = 3, 8 do
+    local m = Meshes.prism(n)
+    local top, low = {}, 0
+    for _, v in ipairs(m.vertices) do
+      if v[2] == 0 then top[#top + 1] = v end
+      low = math.min(low, v[2])
+      if v[2] > 0 then error("a point is above the surface") end
+    end
+    eq(#top, n); near(low, -1)
+    for i = 1, n do
+      local a, b = top[i], top[i % n + 1]
+      local dx, dz = b[1] - a[1], b[3] - a[3]
+      near(math.abs(a[1] * dz - a[3] * dx) / math.sqrt(dx * dx + dz * dz), 1, 1e-6) -- side to centre
+    end
+    local front = 0
+    for _, v in ipairs(top) do if math.abs(v[3] + 1) < 1e-6 then front = front + 1 end end
+    eq(front, 2) -- a flat side faces -z
+    for _, f in ipairs(m.faces) do
+      local a, b, c = m.vertices[f[1]], m.vertices[f[2]], m.vertices[f[3]]
+      local normal = cross(sub(b, a), sub(c, a))
+      local mid = {(a[1] + b[1] + c[1]) / 3, (a[2] + b[2] + c[2]) / 3 + 0.5, (a[3] + b[3] + c[3]) / 3}
+      if normal[1] * mid[1] + normal[2] * mid[2] + normal[3] * mid[3] <= 0 then error("a face points inwards") end
+    end
+    eq(#m.faces, 2 * (n - 2) + 2 * n)
+  end
+end)
+
+test("mesh files match the generator", function()
+  for n = 3, 8 do
+    local f = assert(io.open("assets/mesh/table" .. n .. ".obj"))
+    eq(f:read("a"), Meshes.obj(n)); f:close()
+  end
+end)
