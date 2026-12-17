@@ -33,18 +33,19 @@ Everything needed is in this repository except the deck importer. That is rikras
 
 ## What is left
 
-1. **Remove the importer's script from the Git history.** TTS generated a copy, and one commit pushed it here. The next commit deleted it, but the old commit still holds it. Find it with `git log --all -- 'MTG Deck*'`. Removing it means rewriting history and force-pushing `main`, which the owner has not been asked about yet. If it is done after cloning, clone again.
-2. **Final code review.** The plan calls for one fresh reviewer over the whole project, then one round of fixes. Not started. Give the reviewer the design, the plan's Review Focus section and the decisions below. The range starts at `6b5fd32`; hashes change if step 1 is done first.
-3. **Play with a friend.** Check from their screen: joining (also two people at once), hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
-4. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
-5. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
+1. **Final code review.** The plan calls for one fresh reviewer over the whole project, then one round of fixes. Not started. Give the reviewer the design, the plan's Review Focus section and the decisions below. The range starts at `6b5fd32`.
+2. **Play with a friend.** Check from their screen: joining (also two people at once), hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, and whether TTS's own turn marker behaves when the current player leaves.
+3. **Use the importer's own panel once.** It asks the host to allow its website. Import a deck, then again after the table has grown.
+4. **Decide about the Workshop.** Publishing has not been approved, and including the importer needs rikrassen's permission.
 
 Also not checked: rewinding across a seat removal (adding a seat was checked), the HURRY UP text on the console at its final size, and a spectator's view of Join table. The scene looks a little dim; nothing was changed.
 
 ## What the owner has agreed to
 
 Agreed: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-dynamic-table`.
-Not agreed: Steam Cloud uploads, Workshop publishing, rewriting the Git history.
+Not agreed: Steam Cloud uploads, Workshop publishing.
+
+On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to remove a copy of the importer's script that had been committed by mistake. A clone made before that should be thrown away and cloned again.
 
 ## Working with TTS
 
