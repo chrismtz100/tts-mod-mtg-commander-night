@@ -127,9 +127,25 @@ test("spots match the drawn boxes", function()
 end)
 
 test("mats resolve names, links and defaults", function()
-  eq(#Mats.GALLERY, 8)
-  eq(Mats.url("Tide", "Red"), Mats.GALLERY[2].url); eq(Mats.url("http://x/a.png", "Red"), "http://x/a.png")
+  eq(#Mats.GALLERY, 25)
+  eq(Mats.url("kozilek", "Red"), Mats.GALLERY[12].url); eq(Mats.url("http://x/a.png", "Red"), "http://x/a.png")
   eq(Mats.url("", "Red"), Mats.GALLERY[1].url); eq(Mats.url("", "Pink"), Mats.GALLERY[8].url)
+  eq(Mats.entry("http://x/a.png", "Red"), nil); eq(Mats.entry("kozilek", "Blue").name, "Kozilek, Butcher of Truth")
+end)
+
+test("a plain mat from an older save becomes its seat's default", function()
+  eq(Mats.url("Tide", "Blue"), Mats.GALLERY[2].url); eq(Mats.url("Ember", "Pink"), Mats.GALLERY[8].url)
+end)
+
+test("every gallery mat has its picture and thumbnail in the repository", function()
+  local keys = {}
+  for _, m in ipairs(Mats.GALLERY) do
+    eq(keys[m.key], nil); keys[m.key] = true
+    eq(m.key:find("^[a-z%-]+$") ~= nil, true) -- a button id: no dots
+    for _, path in ipairs({"assets/playmats/art/" .. m.key .. ".jpg", "assets/playmats/art/thumbs/" .. m.key .. ".jpg"}) do
+      local f = io.open(path, "rb"); eq(f ~= nil, true); if f then f:close() end
+    end
+  end
 end)
 
 test("only web links are accepted", function()
@@ -262,4 +278,27 @@ test("the cannon opens its window, the last roll stays below the mat, and Add hi
   eq(panel(s, "Red").nodes.counters.props.visible, true)
   for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
   eq(panel(s, "Red").nodes.counters.props.visible, false)
+end)
+
+test("each seat without a mat is dealt a random one that no other seat has", function()
+  local s = {order = {"Red", "Blue", "White", "Green"}, seats = {Red = {mat = "kozilek"}, Blue = {mat = ""},
+    White = {mat = "Tide"}, Green = {mat = "https://a.com/b.png"}}}
+  local asked = {}
+  Mats.deal(s, function(n) asked[#asked + 1] = n; return 1 end)
+  eq(asked, {24, 23}) -- Kozilek is taken, then Blue's pick; a link takes nothing from the gallery
+  eq(s.seats.Red.mat, "kozilek"); eq(s.seats.Green.mat, "https://a.com/b.png")
+  eq(s.seats.Blue.mat, "demonic-ruckus"); eq(s.seats.White.mat, "grand-arbiter")
+  Mats.deal(s, function() error("nothing left to deal") end) -- dealt mats stay
+end)
+
+test("eight seats dealt at random never share a mat", function()
+  for _ = 1, 50 do
+    local s = {order = {}, seats = {}}
+    for _, c in ipairs({"Red", "Blue", "White", "Green", "Orange", "Purple", "Yellow", "Pink"}) do
+      s.order[#s.order + 1] = c; s.seats[c] = {mat = ""}
+    end
+    Mats.deal(s)
+    local seen = {}
+    for _, c in ipairs(s.order) do eq(seen[s.seats[c].mat], nil); eq(Mats.isChosen(s.seats[c].mat), true); seen[s.seats[c].mat] = true end
+  end
 end)

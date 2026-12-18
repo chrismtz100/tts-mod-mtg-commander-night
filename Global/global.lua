@@ -33,7 +33,7 @@ local flash = false -- flips each second while someone is late
 local settingsOpen = false
 local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
 local collapsed = {} -- colours that folded their scoreboard away
-local choosing = {}  -- colour -> {seat, link} while their Board Settings are open
+local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
 local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
@@ -93,6 +93,7 @@ local function importView(window)
 end
 
 local function refresh()
+  Mats.deal(s)
   local ctx = context()
   for colour, window in pairs(importing) do if not s.seats[window.seat] then importing[colour] = nil end end
   for colour, window in pairs(countering) do if not s.seats[window.seat] then countering[colour] = nil end end
@@ -108,7 +109,8 @@ local function refresh()
   LifePanel.update(s, ctx)
   Scores.update(s, ctx)
   Seats.update(s, ctx)
-  Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end)
+  Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end,
+    function(c) return s.seats[c] and s.seats[c].mat end)
   ImportPanel.update(importing, importView)
 end
 
@@ -249,7 +251,7 @@ local seatActions = {
   partner = function(a, c) State.setPartner(s, c, not s.seats[c].partner) end,
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
   untap = function(a, c) Tools.untap(s, c) end,
-  board = function(a, c) choosing[a.actor] = {seat = c} end,
+  board = function(a, c) choosing[a.actor] = {seat = c, page = Picker.pageOf(s.seats[c].mat, c)} end,
   ["import"] = function(a, c)
     if importing[a.actor] and importing[a.actor].seat == c then return end
     importing[a.actor] = {seat = c, link = "", tokens = true, note = ""}
@@ -584,7 +586,12 @@ local screenActions = {
   ringcustom = customRing,
   scores = function(a, what) collapsed[a.actor] = what == "hide" or nil end,
   close = function(a) choosing[a.actor] = nil end,
+  tab = function(a, key) if choosing[a.actor] and Picker.isTab(key) then choosing[a.actor].tab = key end end,
   mat = setMat,
+  matpage = function(a, way)
+    local choice, count = choosing[a.actor], Picker.pageCount()
+    if choice then choice.page = ((choice.page or 1) - 1 + (way == "next" and 1 or -1)) % count + 1 end
+  end,
   link = function(a)
     local choice, link = choosing[a.actor], Mats.trim(a.value)
     if not choice or link == "" then return end

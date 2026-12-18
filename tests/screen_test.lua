@@ -92,7 +92,34 @@ test("the playmat picker is seen only by those choosing", function()
   local d = Picker.document({Red = {seat = "Red"}, Blue = {seat = "Blue", link = "http://a/b.png"}})
   eq(d.nodes.root.props.visibleTo, "Red, Blue")
   eq(d.nodes.preview.props.visibleTo, "Blue"); eq(d.nodes.use.props.visibleTo, "Blue")
-  eq(d.nodes["mat.Frost"] ~= nil, true)
+  eq(d.nodes["mat.szarekh"] ~= nil, true)
+end)
+
+test("the gallery shows each player the page they are on, and marks the mat their seat uses", function()
+  local d = Picker.document({Red = {seat = "Red"}, Blue = {seat = "Blue", page = 3}, Green = {seat = "Green", page = 99}}, 0,
+    function(seat) return ({Red = "", Blue = "kozilek", Green = "http://a/b.png"})[seat] end)
+  eq(Picker.pageCount(), 3)
+  eq(d.nodes["gallery.1"].props.visibleTo, "Red"); eq(d.nodes["gallery.2"].props.visible, false)
+  eq(d.nodes["gallery.3"].props.visibleTo, "Blue, Green")
+  eq(d.nodes["picked.demonic-ruckus"].props.visibleTo, "Red"); eq(d.nodes["picked.kozilek"].props.visibleTo, "Blue")
+  eq(d.nodes["picked.szarekh"].props.visible, false)
+  eq(d.nodes["mat.szarekh"].props.help, "Szarekh, the Silent King, art by Anton Solovianchyk")
+  eq(Picker.pageOf("kozilek", "Red"), 2); eq(Picker.pageOf("", "Pink"), 1); eq(Picker.pageOf("http://a/b.png", "Red"), 1)
+end)
+
+test("each player sees only the page of the tab they are on", function()
+  local d = Picker.document({Red = {seat = "Red"}, Blue = {seat = "Blue", tab = "ring"}, Green = {seat = "Green", tab = "nonsense"}})
+  eq(d.nodes["page.mat"].props.visibleTo, "Red, Green")
+  eq(d.nodes["page.ring"].props.visibleTo, "Blue"); eq(d.nodes["page.seat"].props.visible, false)
+  eq(d.nodes["tab.ring.on"].props.visibleTo, "Blue"); eq(d.nodes["tab.ring"].props.visibleTo, "Red, Green")
+  eq(d.nodes["page.ring"].children[1] ~= nil and d.nodes.changeseat ~= nil and d.nodes["mat.szarekh"] ~= nil, true)
+end)
+
+test("the window is only as tall as the tallest tab in use", function()
+  local mat = Picker.document({Red = {seat = "Red"}}).nodes.root.style.height
+  local ring = Picker.document({Red = {seat = "Red", tab = "ring"}}).nodes.root.style.height
+  local both = Picker.document({Red = {seat = "Red", tab = "ring"}, Blue = {seat = "Blue"}}).nodes.root.style.height
+  eq(ring < mat / 2, true); eq(both, mat); eq(mat < 884, true)
 end)
 
 test("opening the picker for one more player only edits it", function()

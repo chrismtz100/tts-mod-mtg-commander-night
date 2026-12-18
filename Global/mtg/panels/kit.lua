@@ -84,7 +84,7 @@ end
 local shown, scales = {}, {} -- owner key -> the document last sent, and at what size
 
 function Kit.show(ui, key, doc, placement)
-  local size = (placement.units_per_pixel or 0) + (placement.y or 0) -- what can change without a new layout
+  local size = table.concat({placement.units_per_pixel or 0, placement.y or 0, placement.height or 0}, ",") -- what can change without a new layout
   local same = shown[key] and scales[key] == size
   local edits = same and Kit.diff(shown[key], doc)
   if not edits then

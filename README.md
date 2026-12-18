@@ -13,7 +13,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Counters.** A row below your playmat. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
-- **Board Settings.** The gear on your seat opens playmats (pick one, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
+- **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
 
 ## Importing a deck
@@ -50,7 +50,8 @@ Scripts are in `Global/`, and TTS loads them as a Project Folder: open the save,
 lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
 lua assets/make_things.lua # rebuild the cannon, chest, markers and boards (and the tray, no longer used)
-python3 assets/make_mats.py # rebuild the playmats (needs pillow and numpy)
+python3 assets/make_art_mats.py # rebuild the art playmats and thumbnails from Wizards' wallpapers (needs pillow)
+python3 assets/make_mats.py # rebuild the old plain playmats, no longer in the gallery (needs pillow and numpy)
 python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 ```
 
@@ -162,6 +163,6 @@ Each gives the reason and what it costs if wrong.
 
 ## Credits
 
-The playmats and models here are original. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
+The models here are original. The gallery playmats are official Magic: The Gathering wallpapers from Wizards of the Coast ([magic.wizards.com](https://magic.wizards.com/en/news#wallpapers)), cut to the mat's shape; each artist is named in `Global/mtg/mats.lua` and on the playmat's button. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
 
 Magic: The Gathering belongs to Wizards of the Coast. This is an unofficial fan project.

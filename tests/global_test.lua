@@ -17,7 +17,13 @@ local function world()
       local t = data.Transform
       o.at, o.turned = {x = t.posX, y = t.posY, z = t.posZ}, {x = t.rotX, y = t.rotY, z = t.rotZ}
     end
-    o.VisualUI = {setDocument = function(d) o.doc = d ~= "" and d or nil end, edit = function() end,
+    o.VisualUI = {setDocument = function(d) o.doc = d ~= "" and d or nil end,
+      edit = function(edits) -- as TTS does: change the document on screen in place
+        for _, e in ipairs(edits) do
+          local node = o.doc and o.doc.nodes[e.id]
+          if node then (e.op == "property" and node.props or node.style)[e.name] = e.value end
+        end
+      end,
       setProperty = function(id, name, value, options)
         if value == "https://refused/x.png" and name == "image" then error("Expected a valid image source") end
         w.seen[options.player_color .. "." .. id .. "." .. name] = value
@@ -462,9 +468,11 @@ play("a picture frame puts a picture from the cloud on the playmat, and turns do
   eq(frames[1].data.CustomImage.ImageURL, "") -- blank, so its Custom window opens for the host
   w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "upload")
   eq(#getObjectsWithTag("mtg-frame"), 1) -- the same frame, brought back
+  local dealt = MTG.state().seats.Red.mat
+  eq(MTG.Mats.isChosen(dealt) and not MTG.Mats.isLink(dealt), true) -- a gallery mat, dealt at random
   frames[1].data.CustomImage.ImageURL = "file:///Users/me/mat.png"
   onObjectSpawn(frames[1]); w.pass(0.1)
-  eq(frames[1].gone, nil); eq(MTG.state().seats.Red.mat, "")
+  eq(frames[1].gone, nil); eq(MTG.state().seats.Red.mat, dealt)
   frames[1].data.CustomImage.ImageURL = "https://steamusercontent-a.akamaihd.net/ugc/1/ABC/"
   onObjectSpawn(frames[1]); w.pass(0.1)
   eq(frames[1].gone, true); eq(MTG.state().seats.Red.mat, "https://steamusercontent-a.akamaihd.net/ugc/1/ABC/")
@@ -472,19 +480,43 @@ play("a picture frame puts a picture from the cloud on the playmat, and turns do
   -- Anyone else's frame starts with their playmat, which isn't taken as a new one.
   w.click(bo, "mtg-seat", "board"); w.click(bo, "mtg-picker", "upload")
   local theirs = MTG.Frame.of("Blue")
-  eq(theirs.data.CustomImage.ImageURL, MTG.Mats.url("", "Blue"))
+  local blue = MTG.state().seats.Blue.mat
+  eq(theirs.data.CustomImage.ImageURL, MTG.Mats.url(blue, "Blue"))
   onObjectSpawn(theirs); w.pass(0.1)
-  eq(theirs.gone, nil); eq(MTG.state().seats.Blue.mat, "")
+  eq(theirs.gone, nil); eq(MTG.state().seats.Blue.mat, blue)
+end)
+
+play("a new table deals each seat a different gallery mat", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  local red, blue = MTG.state().seats.Red.mat, MTG.state().seats.Blue.mat
+  eq(MTG.Mats.isChosen(red) and MTG.Mats.isChosen(blue) and red ~= blue, true)
+end)
+
+play("the playmat gallery turns its pages and opens on the seat's mat", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  local function page(n) return w.panel("mtg-picker").doc.nodes["gallery." .. n].props.visibleTo end
+  MTG.state().seats.Red.mat = "baldurs-gate" -- on the first page
+  w.click(host, "mtg-seat", "board"); eq(page(1), "Red")
+  w.click(host, "mtg-picker", "matpage.next.1"); eq(page(2), "Red")
+  w.click(host, "mtg-picker", "matpage.prev.2"); w.click(host, "mtg-picker", "matpage.prev.1"); eq(page(3), "Red")
+  w.click(host, "mtg-picker", "matpage.next.3"); eq(page(1), "Red")
+  w.click(host, "mtg-picker", "matpage.next.1"); w.click(host, "mtg-picker", "mat.kozilek")
+  eq(w.panel("mtg-picker").doc.nodes["picked.kozilek"].props.visibleTo, "Red")
+  w.click(host, "mtg-picker", "close"); w.click(host, "mtg-seat", "board"); eq(page(2), "Red")
 end)
 
 play("Board Settings stays open after a choice, and a late colour answer is harmless", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
-  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "mat.Tide"); w.click(host, "mtg-picker", "ring.2")
-  eq(MTG.state().seats.Red.mat, "Tide"); eq(MTG.state().seats.Red.ring, "#ff8a3d"); eq(w.panel("mtg-picker").doc ~= nil, true)
+  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "mat.kozilek"); w.click(host, "mtg-picker", "ring.2")
+  eq(MTG.state().seats.Red.mat, "kozilek"); eq(MTG.state().seats.Red.ring, "#ff8a3d"); eq(w.panel("mtg-picker").doc ~= nil, true)
   w.click(host, "mtg-picker", "ringcustom"); w.pickColour({r = 0, g = 1, b = 0})
   eq(MTG.state().seats.Red.ring, "#00ff00")
   w.click(host, "mtg-picker", "ringreset"); eq(MTG.state().seats.Red.ring, "")
+  w.click(host, "mtg-picker", "tab.ring"); eq(w.panel("mtg-picker").doc.nodes["page.ring"].props.visibleTo, "Red")
+  w.click(host, "mtg-picker", "tab.mat.on"); eq(w.panel("mtg-picker").doc.nodes["page.mat"].props.visibleTo, "Red")
   w.click(host, "mtg-picker", "close")
   w.object({memo = "Blue"})
   host.color = "Red"
