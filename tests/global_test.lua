@@ -451,6 +451,15 @@ play("commanders in an older save move to the new command spot", function(w)
   eq(MTG.SeatPanel.spotAt(lx, lz), "cmdr1"); near(lz, MTG.SeatPanel.SPOTS.cmdr1.lz)
 end)
 
+play("a click on a commander's tax adds 2, a right click takes 2 away", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  local tax = MTG.state().seats.Red.tax
+  w.click(host, "mtg-seat", "partner")
+  w.click(host, "mtg-seat", "tax.1", 0); w.click(host, "mtg-seat", "tax.1.word", 0); w.click(host, "mtg-seat", "tax.2", 0); eq(tax, {4, 2})
+  w.click(host, "mtg-seat", "tax.1", 1); w.click(host, "mtg-seat", "tax.2", 2); eq(tax, {2, 2}) -- 2: the middle button
+end)
+
 play("snap points follow the partner button", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
@@ -586,13 +595,12 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   eq(#w.asked[1].body.identifiers, 75); answer(w, MADE)
   eq(#w.asked[1].body.identifiers, 25); answer(w, MADE)
   eq(w.asked[1].body, {identifiers = {{id = uid(900)}}}); answer(w, TOKENS)
-  local boss, deck, bag = piles("Blue")[1], piles("Blue")[2], getObjectsWithTag("refill")[2] -- the first is the dice chest
+  local boss, deck, tokens = (table.unpack or unpack)(piles("Blue"))
   eq({boss.n, boss.spot, boss.down, boss.facing}, {1, "cmdr1", false, 180}); eq(MTG.state().seats.Blue.cmdr[1], "Boss 1")
   eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
-  eq({bag.name, #bag.getObjects(), bag.getObjects()[1].nickname}, {"Tokens: My deck", 1, "Treasure\nToken Artifact"})
-  local lx, lz = MTG.Layout.toLocal(MTG.Layout.compute(MTG.state()).seats.Blue, bag.data.Transform.posX, bag.data.Transform.posZ)
-  near(lx, MTG.Layout.TOKENS.x); near(lz, MTG.Layout.TOKENS.z)
-  eq(bo.heard, {"Imported 100 cards and a bag with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
+  eq({tokens.o.name, tokens.down, tokens.facing, tokens.o.getObjects()[1].nickname}, {"Tokens: My deck", false, 180, "Treasure\nToken Artifact"})
+  near(tokens.lx, MTG.Layout.TOKENS.x); near(tokens.lz, MTG.Layout.TOKENS.z)
+  eq(bo.heard, {"Imported 100 cards and a pile with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
 end)
 
 play("two commanders switch the partner spot on, and a second press does nothing", function(w)
@@ -741,7 +749,7 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 5 do
+  for board = 1, 9 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -753,7 +761,11 @@ play("saves with smaller boards are carried over once, with nothing on another b
     saved.seats.Green.partner, saved.turn = true, "Red"
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
-    local places = board == 5 and {{-12, -1}, {13.5, 3.78}, {-13.96, 8.76}, {3, 2}}
+    local places = board == 9 and {{18.7, 4.88}, {-19.6, 8.7}, {3, 2}}
+      or board == 8 and {{18.7, 5.18}, {-13.96, 8.76}, {3, 2}}
+      or board == 7 and {{16, 5.18}, {-16.66, 8.76}, {3, 2}}
+      or board == 6 and {{16, 4.02}, {-16.66, 8.76}, {3, 2}}
+      or board == 5 and {{-12, -1}, {13.5, 3.78}, {-13.96, 8.76}, {3, 2}}
       or board == 4 and {{-14.5, -1}, {21.88, 9.26}, {-22.34, 13.96}, {3, 2}}
       or board == 3 and {{-14.5, -1}, {15.88, 6.26}, {-16.3, 10.96}, {3, 2}} or {{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}
     for c, pose in pairs(old.seats) do
@@ -772,7 +784,8 @@ play("saves with smaller boards are carried over once, with nothing on another b
         local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
         local mat = ({[3] = {x = 18, low = -10, high = 14}, [4] = {x = 24, low = -11, high = 17}, [5] = {x = 16, low = -6.34, high = 12.34}})[board]
         local bottom = MTG.SeatPanel.MAT_BOTTOM
-        if mat and (card.lx == 3 or card.lx == -14.5 or card.lx == -12) then
+        if board >= 6 and card.lx == 3 then near(lx, board >= 8 and 3 or 5.7); near(lz, board == 9 and 2 or 1.7)
+        elseif mat and (card.lx == 3 or card.lx == -14.5 or card.lx == -12) then
           near(lx, MTG.Layout.MAT_X + card.lx * MTG.Layout.MAT_W / 2 / mat.x)
           near(lz, bottom + (card.lz - mat.low) * (MTG.Layout.D / 2 - bottom) / (mat.high - mat.low))
         elseif card.lx == 3 or card.lx == -14.5 then near(lx, MTG.Layout.MAT_X + card.lx); near(lz, card.lz + 2)
@@ -781,7 +794,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 6)
+    saved = onSave(); eq(saved.board, 10)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -797,18 +810,30 @@ play("cards are 40% larger, unless someone chose another size", function(w)
   eq({plain.scale.x, old.scale.x, big.scale.x}, {1.4, 1.4, 2})
 end)
 
-play("a token that leaves the bag is replaced once, and not while its kind is still inside", function(w)
+play("a token taken from the pile is replaced, also when several go at once", function(w)
   local host = table2(w)
   press(w, host); answer(w, deckOf(1, 3)); answer(w, MADE); answer(w, TOKENS)
-  local bag = getObjectsWithTag("refill")[2]
-  local inside, kind = bag.data.ContainedObjects, bag.getObjects()[1].memo
+  local pile = piles()[3].o
+  local inside, kind = pile.data.ContainedObjects, pile.getObjects()[1].memo
+  eq({pile.memo, #inside, #getObjectsWithTag("refill")}, {"tokens:10", 10, 1})
   local out = w.object({type = "Card", Memo = kind, name = "Treasure"})
-  table.remove(inside, 1)
-  onObjectLeaveContainer(bag, out); onObjectLeaveContainer(bag, out); w.pass(0.5)
-  eq({#inside, inside[1].Memo}, {1, kind})
-  onObjectLeaveContainer(bag, out); w.pass(0.5); eq(#inside, 1)
-  local other = w.object({type = "Bag", Memo = "x"})
-  onObjectLeaveContainer(other, out); w.pass(0.5)
+  local function take(n) for _ = 1, n do table.remove(inside); onObjectLeaveContainer(pile, out) end end
+  take(1); w.pass(0.5); eq({#inside, inside[10].Memo}, {10, kind})
+  take(3); w.pass(0.5); eq(#inside, 10)
+  inside[11] = {Memo = kind}; take(1); w.pass(0.5); eq(#inside, 10) -- one was put back first
+  pile.destruct(); onObjectLeaveContainer(pile, out); w.pass(0.5)
+  eq(#inside, 10)
+end)
+
+play("the dice chest keeps one of each, and other containers are left alone", function(w)
+  table2(w)
+  local chest = getObjectsWithTag("refill")[1]
+  local inside = chest.data.ContainedObjects
+  local n, die = #inside, w.object({type = "Dice", Memo = inside[1].Memo})
+  onObjectLeaveContainer(chest, die); w.pass(0.5); eq(#inside, n) -- its kind is still inside
+  table.remove(inside, 1); onObjectLeaveContainer(chest, die); w.pass(0.5); eq(#inside, n)
+  local other = w.object({type = "Deck", Memo = "x", ContainedObjects = {}})
+  onObjectLeaveContainer(other, die); w.pass(0.5); eq(#other.getObjects(), 0)
 end)
 
 play("the cannon fires the chosen dice and says what they show", function(w)
@@ -825,7 +850,7 @@ play("the cannon fires the chosen dice and says what they show", function(w)
   w.pass(3)
   eq({host.heard[1], bo.heard[1], #host.heard}, {"Host rolled 3 + 4 = 7 (2 d6).", "Host rolled 3 + 4 = 7 (2 d6).", 1})
   local ctx = MTG.context()
-  eq(ctx.rolled.Red, "3 + 4 = 7"); eq(MTG.SeatPanel.document(MTG.state(), "Red", ctx).nodes.rolled.props.text, "3 + 4 = 7")
+  eq(ctx.rolled.Red, "3 + 4 = 7"); eq(MTG.SeatPanel.document(MTG.state(), "Red", ctx).nodes.rolled.props.text, "7")
   onObjectPickUp("Blue", dice[1]) -- someone takes one: it is no longer cleared
   w.click(host, "mtg-cannonwin", "aimfire"); w.pass(0.02)
   eq({dice[1].gone, dice[2].gone}, {nil, true})
@@ -908,6 +933,26 @@ play("the host sets whose turn it is", function(w)
   w.click(host, "mtg-settings", "turn.Blue")
   eq({MTG.state().turn, w.panel("mtg-settings").doc}, {"Blue"})
   eq(MTG.context().places, {Red = 1, Blue = 0})
+end)
+
+play("left click adds mana, right click takes it away, on your own board only", function(w)
+  local host, bo = table2(w)
+  local mana = MTG.state().seats.Red.mana
+  w.click(host, "mtg-seat", "mana.G", 0); w.click(host, "mtg-seat", "mana.G.n", 0); eq(mana.G, 2)
+  w.click(host, "mtg-seat", "mana.G", 1); eq(mana.G, 1)
+  w.click(host, "mtg-seat", "mana.G", 2); eq(mana.G, 1) -- the middle button
+  onPanelAction({object = MTG.Board.seatObject("Red"), actor = "Blue", steam = bo.steam_id, host = false, id = "mana.G", value = 0})
+  eq(mana.G, 1); eq(#bo.heard, 1)
+end)
+
+play("End turn counts turns and rounds, and Set turn doesn't", function(w)
+  local host, bo = table2(w)
+  w.click(host, "mtg-console", "clocks"); eq(MTG.state().turn, "Red")
+  w.click(host, "mtg-seat", "endturn"); eq(MTG.state().round, 1)
+  w.click(bo, "mtg-seat", "endturn"); eq(MTG.state().round, 2)
+  eq(w.panel("mtg-console").doc.nodes.round.props.text, "2")
+  w.click(host, "mtg-console", "setturn"); w.click(host, "mtg-settings", "turn.Blue")
+  eq({MTG.state().round, MTG.state().seats.Blue.turns, MTG.state().seats.Red.turns}, {1, 0, 1})
 end)
 
 play("players are looked up on Steam once, and a refusal changes nothing", function(w)

@@ -69,24 +69,29 @@ test("the second command spot needs a partner", function()
   if not panel(s, "Red").nodes["spot.cmdr2"] then error("no second spot") end
 end)
 
-test("everything on a board fits, and the rows below the mat don't overlap", function()
-  local s = game(8)
-  for _, c in ipairs(s.order) do State.setPartner(s, c, true) end
-  for i = 1, 9 do State.addCounter(s, "Red", "A long counter name " .. i) end
-  local nodes, low = panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}).nodes, {}
-  for id, node in pairs(nodes) do
-    local b = node.style
-    if id ~= "root" then
-      if b.left < 0 or b.top < 0 or b.left + b.width > 2400 or b.top + b.height > 1700 then error(id .. " is outside the board") end
-      if b.top < 1400 and b.top + b.height > 1400 then error(id .. " is half on the mat") end
-      if b.top >= 1400 and (node.component == "tts.button" or node.component == "tts.choice") then low[#low + 1] = {id = id, b = b} end
+test("everything on a board fits, off the mat, and no control overlaps another", function()
+  for _, partner in ipairs({true, false}) do
+    local s = game(8)
+    for _, c in ipairs(s.order) do State.setPartner(s, c, partner) end
+    for k = 1, State.MOST_COUNTERS do
+      local nodes, controls = panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}).nodes, {}
+      for id, node in pairs(nodes) do
+        local b = node.style
+        if id ~= "root" then
+          if b.left < 0 or b.top < 0 or b.left + b.width > 50 * Layout.W or b.top + b.height > 50 * Layout.D + 0.01 then error(id .. " is outside the board") end
+          if b.left + b.width > 50 * Layout.SIDE and b.left < 50 * (Layout.SIDE + Layout.MAT_W) and b.top < 50 * Layout.MAT_D then error(id .. " is on the mat") end
+          if (node.component == "tts.button" or node.component == "tts.input" or id == "tokenspot" or id:find("^spot%.") and id ~= "spot.cmdr2"
+            or id == "rolled" or id == "rolleddice") and node.props.visible ~= false then controls[#controls + 1] = {id = id, b = b} end
+        end
+      end
+      for i, p in ipairs(controls) do for j, q in ipairs(controls) do
+        if i < j and p.b.left < q.b.left + q.b.width and q.b.left < p.b.left + p.b.width and p.b.top < q.b.top + q.b.height and q.b.top < p.b.top + p.b.height then
+          error(p.id .. " overlaps " .. q.id)
+        end
+      end end
+      State.addCounter(s, "Red", "A long counter name " .. k)
     end
   end
-  for i, p in ipairs(low) do for j, q in ipairs(low) do
-    if i < j and p.b.left < q.b.left + q.b.width and q.b.left < p.b.left + p.b.width and p.b.top < q.b.top + q.b.height and q.b.top < p.b.top + p.b.height then
-      error(p.id .. " overlaps " .. q.id)
-    end
-  end end
 end)
 
 test("a board's panel has nothing behind its controls, so the measuring line stays visible", function()
@@ -103,7 +108,7 @@ test("timer shows this turn, then the last one", function()
   eq(panel(s, "Red").nodes.timer.props.text, "1:05")
   Clocks.startTurn(s, "Blue", true)
   eq(panel(s, "Red").nodes.timer.props.text, "1:05"); eq(panel(s, "Blue").nodes.timer.props.text, "0:00")
-  eq(panel(s, "Red").nodes.average.props.text, "avg 1:05"); eq(panel(s, "Blue").nodes.average.props.text, "avg –")
+  eq(panel(s, "Red").nodes.average.props.text, "Turn 1 · avg 1:05"); eq(panel(s, "Blue").nodes.average.props.text, "Turn 1 · avg –")
 end)
 
 test("hurry up shows on the late seat with its time still there", function()
@@ -176,29 +181,60 @@ test("without a partner there is no partner spot, snap point or tax", function()
   local back = SeatPanel.SPOTS.cmdr2
   eq(SeatPanel.spotAt(back.lx, back.lz), "cmdr1"); eq(SeatPanel.spotAt(back.lx, back.lz + 2), nil)
   eq(#SeatPanel.snapPoints(false), 4); eq(#SeatPanel.snapPoints(true), 5)
-  eq(panel(game(2), "Red").nodes["taxn.2"], nil)
+  eq(panel(game(2), "Red").nodes["tax.2"], nil)
 end)
 
-test("tax is never over a card, and all of the command zone fits in the corner", function()
+test("each commander's tax is on the left of its own place, and the places are in the middle of the column", function()
   local s = game(2)
+  s.seats.Red.tax = {4, 2}
   for _, partner in ipairs({false, true}) do
     State.setPartner(s, "Red", partner)
     local n = panel(s, "Red").nodes
+    local front, deck = n["spot.cmdr1"].style, n["spot.deck"].style
+    eq({front.left, front.top}, {53, 55}); eq({front.width, front.height}, {deck.width, deck.height})
+    local label, foot = n["label.cmdr1"].style, front.top + front.height -- the name is at the foot of the place, inside it
+    eq(label.top + label.height < foot and label.top > foot - 50, true)
+    eq(2 * front.left + front.width, 50 * Layout.SIDE); near(SeatPanel.SPOTS.cmdr1.lx, Layout.TOKENS.x)
     for i = 1, partner and 2 or 1 do
-      local box, card = n["taxbox." .. i].style, n["spot.cmdr1"].style
-      eq(box.top + box.height <= card.top or box.top >= card.top + card.height, true); eq(box.width <= SeatPanel.SPOT_W and box.height < 50, true)
+      local zone, spot = n["zone.cmdr" .. i].style, n["spot.cmdr" .. i].style
+      for _, id in ipairs({"tax." .. i, "tax." .. i .. ".word"}) do
+        local b = n[id].style
+        eq(b.left >= zone.left and b.left + b.width <= spot.left and b.top >= zone.top and b.top + b.height <= zone.top + zone.height, true)
+      end
+      eq(n["tax." .. i].props.label, tostring(s.seats.Red.tax[i]))
     end
-    eq({n["spot.cmdr1"].style.left, n["spot.cmdr1"].style.top}, {12, 55})
-    eq(n.partner.style.top + n.partner.style.height < 450, true)
   end
 end)
 
-test("the partner button is in the command zone and the bottom row has a gear", function()
+test("+ Partner is the dashed outline of the partner's spot, and pressing it makes the spot real", function()
+  local s = game(2)
+  local n = panel(s, "Red").nodes
+  local add, front = n.partner.style, n["spot.cmdr1"].style
+  eq(n.partner.props.label, "+ Partner")
+  local dashes = 0
+  for id, node in pairs(n) do
+    if id:find("^dash%.") then
+      local b = node.style
+      dashes = dashes + 1
+      eq(b.left >= add.left and b.left + b.width <= add.left + add.width and b.top >= add.top and b.top + b.height <= add.top + add.height, true)
+    end
+  end
+  eq(dashes > 0, true)
+  State.setPartner(s, "Red", true)
+  n = panel(s, "Red").nodes
+  local back = n["spot.cmdr2"].style
+  eq({add.left, add.top, add.width, add.top + add.height}, {back.left, back.top, back.width, front.top}) -- all that shows above the commander
+  for id in pairs(n) do eq(id:find("^dash%."), nil) end
+  local remove, zone = n.partner.style, n["zone.cmdr2"].style
+  eq(n.partner.props.label, "×"); eq(remove.left >= back.left + back.width, true) -- a card in the spot can't cover it
+  eq({remove.left + remove.width + 3, remove.top + remove.height <= front.top}, {zone.left + zone.width, true}) -- 3: the border
+end)
+
+test("the bottom row has a gear", function()
   local n = panel(game(2), "Red").nodes
-  eq(n.partner.props.label, "+ Partner"); eq(n.partner.style.left, n["spot.cmdr1"].style.left)
-  eq(n.partner.style.top + n.partner.style.height < 1200, true); eq(n.playmat, nil)
+  eq(n.playmat, nil)
   eq(n.board.props.icon, "cog"); eq(n.board.props.iconOnly, true)
-  eq(n.endturn.style.left + n.endturn.style.width <= 1780, true)
+  eq(n.endturn.style.left + n.endturn.style.width <= 50 * (Layout.SIDE + Layout.MAT_W), true)
 end)
 
 test("a chosen highlight doesn't change the seat's own colour", function()
@@ -262,16 +298,28 @@ test("poison is red from ten", function()
   State.count(s, "Red", 1, 1); eq(panel(s, "Red").nodes["cn.1"].style.color, SeatPanel.LETHAL)
 end)
 
-test("the cannon opens its window, the last roll stays below the mat, and Add hides when the counters are full", function()
+test("the cannon opens its window, what it rolled is just below it, and Add hides when the counters are full", function()
   local s = game(2)
-  local n = panel(s, "Red", {rolled = {Red = "3 + 4 = 7"}, rolledWhat = {Red = "2 d6"}}).nodes
-  eq({n.cannon.component, n.die, n.fire, n.rolled.props.text, n.rolledlabel.props.text}, {"tts.button", nil, nil, "3 + 4 = 7", "Last roll: 2 d6"})
-  eq(panel(s, "Red").nodes.rolledlabel.props.text, "Last roll")
-  -- The last roll sits in the mat's bottom right corner, beside the cannon in the side column.
-  local box = n.rolledbox.style
-  eq(box.top + box.height <= 50 * Layout.MAT_D and box.left + box.width <= 50 * Layout.MAT_W and box.left + box.width < n.cannon.style.left, true)
+  local n = panel(s, "Red", {rolled = {Red = "3 + 4 = 7"}}).nodes
+  eq({n.cannon.component, n.die, n.fire, n.rolled.props.text}, {"tts.button", nil, nil, "7"})
+  eq({n.rolledbox, n.rolledlabel}, {}) -- only the result: no box or heading
+  eq(panel(s, "Red").nodes.rolled.props.text, "")
+  eq(n.rolleddice.props.text, "3 + 4")
+  for text, want in pairs({["14"] = {"14", ""}, ["2 heads, 1 tails"] = {"2 heads, 1 tails", ""}, ["..."] = {"...", ""}}) do
+    local one = panel(s, "Red", {rolled = {Red = text}}).nodes
+    eq({one.rolled.props.text, one.rolleddice.props.text}, want)
+  end
+  for _, id in ipairs({"rolled", "rolleddice"}) do -- below the cannon, in the right column and in line with it
+    local b, gap = n[id].style, n[id].style.top - n.cannon.style.top - n.cannon.style.height
+    eq(gap >= 0 and gap < 80 and b.left >= 50 * (Layout.SIDE + Layout.MAT_W) and b.left + b.width <= 50 * Layout.W, true)
+    near(b.left + b.width / 2, n.cannon.style.left + n.cannon.style.width / 2)
+  end
   near((n.cannon.style.left + n.cannon.style.width / 2 - 50 * Layout.HALF) / 50, Layout.CANNON.x)
   near((n.tokenspot.style.left + n.tokenspot.style.width / 2 - 50 * Layout.HALF) / 50, Layout.TOKENS.x)
+  for _, at in ipairs({{"spot.deck", "label.deck"}, {"spot.grave", "label.grave"}, {"spot.exile", "label.exile"}, {"tokenspot", "tokenlabel"}}) do
+    local frame, label = n[at[1]].style, n[at[2]].style -- the name is in the middle of its place
+    near(label.left + label.width / 2, frame.left + frame.width / 2); near(label.top + label.height / 2, frame.top + frame.height / 2)
+  end
   near((25 * Layout.D - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
   local w = require("mtg.panels.cannon").document({Red = {seat = "Red"}}).nodes
   eq({w.root.props.visibleTo, w["aimdie.d20"].component, w.aimfire.component, w.aimclear.component}, {"Red", "tts.button", "tts.button", "tts.button"})
@@ -301,4 +349,51 @@ test("eight seats dealt at random never share a mat", function()
     local seen = {}
     for _, c in ipairs(s.order) do eq(seen[s.seats[c].mat], nil); eq(Mats.isChosen(s.seats[c].mat), true); seen[s.seats[c].mat] = true end
   end
+end)
+
+test("down the left column: commander, counters, mana, tokens, then Import", function()
+  local s = game(2)
+  for i = 2, State.MOST_COUNTERS do State.addCounter(s, "Red", "c" .. i) end
+  local n, bottom = panel(s, "Red").nodes, 0
+  for _, ids in ipairs({{"spot.cmdr1", "spot.cmdr1"}, {"row.1", "row.7"}, {"mana.W", "mana.C.n"}, {"tokenspot", "tokenspot"}, {"import", "import"}}) do
+    local first, last = n[ids[1]].style, n[ids[2]].style
+    if first.top < bottom then error(ids[1] .. " is too high") end
+    bottom = last.top + last.height
+    eq(first.left + first.width <= 50 * Layout.SIDE and last.left + last.width <= 50 * Layout.SIDE, true)
+  end
+end)
+
+local function right(node) return node.style.left + node.style.width end
+
+test("the top row: name and gear on the left, time and life in the middle, buttons on the right", function()
+  local n = panel(game(2), "Red").nodes
+  eq(n.average.props.text, "Turn – · avg –")
+  eq(n.board.style.left >= right(n.name) and n.board.style.left - right(n.name) <= 12, true)
+  eq((n.timer.style.left + right(n["addlife.1"])) / 2, 25 * Layout.W) -- the middle of the mat
+  eq(right(n.board) < n.timer.style.left, true); eq(right(n["addlife.1"]) < n.draw.style.left, true)
+  eq(right(n.draw) < n.untap.style.left, true); eq(right(n.untap) < n.endturn.style.left, true)
+  eq(right(n.endturn), 1858)
+  eq({n.dmglabel, n.countlabel}, {})
+end)
+
+test("six kinds of mana, below the counters however many there are", function()
+  local s = game(8)
+  for i = 2, State.MOST_COUNTERS do State.addCounter(s, "Red", "c" .. i) end
+  State.addMana(s, "Red", "G", 12)
+  local n = panel(s, "Red").nodes
+  eq(n["mana.G.n"].props.label, "12"); eq(n["mana.W.n"].props.label, "0");
+  eq(n["row.7"].style.top + n["row.7"].style.height < n["mana.W"].style.top, true); eq(n["cn.7"].style.width >= 40, true)
+  for _, kind in ipairs(State.MANA) do eq(n["mana." .. kind].props.iconOnly, true) end
+  eq(right(n["dmgname.Pink"]) <= 1858, true)
+  s.seats.Red.counters[7] = nil
+  n = panel(s, "Red").nodes
+  eq(n.counters.props.visible, true); eq(n.counters.style.top + n.counters.style.height < n["mana.W"].style.top, true)
+end)
+
+test("a mana click edits only its number", function()
+  local s = game(2)
+  State.addMana(s, "Red", "U", 1)
+  local before = panel(s, "Red")
+  State.addMana(s, "Red", "U", 1)
+  eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "mana.U.n", name = "label", value = "2"}})
 end)

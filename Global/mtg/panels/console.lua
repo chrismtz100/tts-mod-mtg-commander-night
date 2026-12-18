@@ -12,7 +12,9 @@ function Console.document(s, ctx)
   local late = Clocks.isLate(s)
   local d = Kit.new("console", WIDTH, HEIGHT, {background = "#1a1512", radius = 26, borderWidth = 10, borderColor = "#6a4a34"})
   Kit.text(d, "gamelabel", 34, 22, 130, 84, "Game", 42, {color = "#b9ab98"})
-  Kit.text(d, "game", 180, 22, 470, 84, Clocks.format(s.clocks.game), 76, {fontStyle = "bold"})
+  Kit.text(d, "game", 180, 22, 290, 84, Clocks.format(s.clocks.game), 76, {fontStyle = "bold"})
+  Kit.text(d, "roundlabel", 480, 20, 170, 34, "Board turn", 28, {color = "#b9ab98", textAlign = "right"})
+  Kit.text(d, "round", 480, 52, 170, 56, s.turn and tostring(s.round) or "–", 50, {fontStyle = "bold", textAlign = "right"})
 
   Kit.box(d, "dot", 34, 135, 34, 34, s.turn and HEX[s.turn] or "#00000000", {radius = 17})
   Kit.text(d, "name", 82, 112, 370, 80, s.turn and (ctx.names[s.turn] or s.turn) or "No turn yet", 48,

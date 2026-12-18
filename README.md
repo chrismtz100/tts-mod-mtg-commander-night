@@ -7,18 +7,20 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Grows with the group.** When you load the table or join it, a window asks where you want to sit. **New seat** makes room, even mid-game, and every board moves with its cards.
 - **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the clock, the settings and loose pieces sit at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
-- **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name. Press **+ Partner** under your commander to add the second, which sits behind the first.
-- **Deck importer.** Press **Import**, in the top right corner of your mat, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a bag of tokens that never runs out land on your board.
-- **Dice cannon.** At the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows in the mat's bottom right corner as **Last roll**, with what was fired. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
-- **Counters.** A row below your playmat. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
-- **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**.
+- **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
+- **Deck importer.** Press **Import**, in the bottom left corner of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
+- **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows just below the cannon. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
+- **Turn counters.** Each board shows the turn its player is on. The console shows the **Board turn**, which goes up each time play comes back around to whoever went first.
+- **Mana.** Six symbols in the column left of your mat. Left-click to add one, right-click to take one away.
+- **Counters.** In the column left of your mat, under your commander. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
+- **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**. That is for corrections and counts no turn; giving it back to whoever just passed it undoes the pass.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
 - **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
 
 ## Importing a deck
 
-Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and a bag with the deck's tokens lands on the **Tokens** spot, below Exile in the column right of your mat. Drag a token out, or right-click and Search to choose one; another copy takes its place. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
+Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and the deck's tokens lie in a face-up pile on the **Tokens** spot, above **Import**. Drag a token off the top, or right-click and Search to choose one; a copy goes to the bottom, so the pile never runs out and dragging goes through the tokens in turn. With fewer than ten tokens, the pile holds several of each. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
 
 - Each card keeps the printing chosen on Archidekt. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in.
 - Two-sided cards flip to their other face with TTS's states: right-click the card, or use the Page Up and Page Down keys.
@@ -116,7 +118,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
 | `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
-| `Global/mtg/refill.lua` | Keeps the token bags and the dice chest full |
+| `Global/mtg/refill.lua` | Keeps the token piles and the dice chest full |
 | `Global/mtg/avatars.lua` | Steam pictures |
 | `Global/mtg/mats.lua`, `frame.lua` | Playmat gallery and links, and the frame for a picture from your own computer |
 | `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background and the light |

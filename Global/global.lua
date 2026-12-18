@@ -68,8 +68,8 @@ local function context()
   local names, pictures, places, h, here = {}, {}, {}, host(), occupied()
   for colour in pairs(here) do names[colour], pictures[colour] = Player[colour].steam_name, Avatars.url(Player[colour].steam_id) end
   for _, colour in ipairs(s.order) do places[colour] = State.place(s, colour, here) end
-  local rolled, rolledWhat = {}, {}
-  for colour, shot in pairs(shots) do rolled[colour], rolledWhat[colour] = shot.text, shot.what end
+  local rolled = {}
+  for colour, shot in pairs(shots) do rolled[colour] = shot.text end
   local choosingSeat, hasCards, watchers = {}, {}, false
   for _, p in ipairs(Player.getPlayers()) do
     if choosers[p.steam_id] then choosingSeat[p.color] = true end
@@ -80,7 +80,7 @@ local function context()
   end
   return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
-    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, rolledWhat = rolledWhat}
+    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -146,12 +146,12 @@ local function catchUp()
   end
 end
 
--- The only way a turn changes.
-function setTurn(colour)
+-- The only way a turn changes. passed: the last player finished theirs, so it counts.
+function setTurn(colour, passed)
   if not s.seats[colour] then return end
   catchUp()
   if not s.turn then Clocks.setRunning(s, true) end
-  Clocks.startTurn(s, colour, true)
+  Clocks.startTurn(s, colour, passed)
   syncTurns()
   refresh()
   SeatPanel.pulse(colour, SeatPanel.ringColour(s, colour), function() return s.turn == colour end)
@@ -159,13 +159,13 @@ end
 
 function onPlayerTurn(player, previous)
   local colour = player and player.color
-  if colour and colour ~= s.turn and s.seats[colour] then setTurn(colour) end
+  if colour and colour ~= s.turn and s.seats[colour] then setTurn(colour, true) end
 end
 
 local function endTurn(a, colour)
   if s.turn ~= colour then return tell(a.actor, "It isn't " .. colour .. "'s turn.") end
   local nextUp = State.nextTurn(s, occupied())
-  if nextUp then setTurn(nextUp) end
+  if nextUp then setTurn(nextUp, true) end
 end
 
 -- Dice
@@ -176,7 +176,7 @@ end
 
 -- Starts a new result for this seat. Returns what to call with the dice's values.
 local function newShot(colour, what)
-  local shot = {id = (shots[colour] and shots[colour].id or 0) + 1, text = "...", what = what}
+  local shot = {id = (shots[colour] and shots[colour].id or 0) + 1, text = "..."}
   shots[colour] = shot
   return function(values)
     if shots[colour] ~= shot or not s.seats[colour] then return end
@@ -234,6 +234,10 @@ end
 
 local seatActions = {
   count = function(a, c, i, by) State.count(s, c, tonumber(i), tonumber(by)) end,
+  mana = function(a, c, kind) -- left click adds one, right click takes one away
+    local button = tonumber(a.value)
+    State.addMana(s, c, kind, button == 0 and 1 or button == 1 and -1 or nil)
+  end,
   uncount = function(a, c, i) State.dropCounter(s, c, tonumber(i)) end,
   counters = function(a, c) countering[a.actor] = {seat = c, name = ""} end,
   cannon = function(a, c) aiming[a.actor] = {seat = c} end,
@@ -246,7 +250,10 @@ local seatActions = {
     State.setLife(s, c, a.value)
     Kit.resend(a.object.guid, "life", "value")
   end,
-  tax = function(a, c, i, steps) State.addTax(s, c, tonumber(i), tonumber(steps)) end,
+  tax = function(a, c, i) -- left click adds 2, right click takes 2 away
+    local button = tonumber(a.value)
+    State.addTax(s, c, tonumber(i), button == 0 and 1 or button == 1 and -1 or 0)
+  end,
   dmg = function(a, c, source, i, by) State.addDamage(s, c, source, tonumber(i), tonumber(by)) end,
   partner = function(a, c) State.setPartner(s, c, not s.seats[c].partner) end,
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
@@ -524,7 +531,7 @@ local function counterForPlayer(a, name)
     or "There is already a counter with that name.")
 end
 
--- Puts a marker at the left edge of the mat, below the command zone, clear of other markers.
+-- Puts a marker at the left edge of the mat, clear of other markers.
 local function counterForCard(a, name, hex)
   local seat = counterSeat(a)
   if not seat then return end
@@ -536,8 +543,8 @@ local function counterForCard(a, name, hex)
     end
     return true
   end
-  for k = 0, 53 do -- right of the command zone, on the left of the mat
-    x, z = Layout.toWorld(pose, -Layout.HALF + 5.2 + 1.9 * math.floor(k / 9), 4.6 - 1.3 * (k % 9))
+  for k = 0, 53 do
+    x, z = Layout.toWorld(pose, Layout.MAT_LEFT + 1.5 + 1.9 * math.floor(k / 9), 4.6 - 1.3 * (k % 9))
     if free() then break end
   end
   spawnObjectData({data = Marker.data(name, hex, {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw})})
@@ -616,7 +623,7 @@ local function removeSeat(a, colour)
         local others = occupied()
         others[colour] = nil
         local nextUp = State.nextTurn(s, others)
-        if nextUp then setTurn(nextUp) end
+        if nextUp then setTurn(nextUp, true) end
       end
       if Player[colour].seated then Player[colour].changeColor("Grey") end
       Wait.frames(go, 5)

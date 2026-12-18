@@ -163,10 +163,14 @@ local function check(plan, things)
 end
 
 test("on an empty board everything gets its own spot", function()
+  for _, name in ipairs({"grave", "exile"}) do -- piles on the spots beside them don't push the deck or the tokens away
+    local beside = Room.plan({{lx = SPOTS[name].lx, lz = SPOTS[name].lz, hx = 1.54, hz = 2.142}}, ALL)
+    eq({beside.deck.lz, beside.tokens.lz}, {SPOTS.deck.lz, Layout.TOKENS.z})
+  end
   local p = Room.plan({}, ALL)
   eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
   eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})
-  eq(p.tokens, {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z}) -- in its place, in the side column below exile
+  eq(p.tokens, {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z}) -- in its place, in the left column
   check(p, {})
 end)
 
@@ -185,16 +189,20 @@ test("a taken command spot sends the commanders beside the deck", function()
   eq(math.abs(p.commanders[1].lx - p.deck.lx) < 9, true) -- near the deck
 end)
 
-test("a second bag of tokens goes on the mat", function()
+test("a second pile of tokens goes on the mat", function()
   local things = {{lx = Layout.TOKENS.x, lz = Layout.TOKENS.z + 0.5, hx = 1.3, hz = 1.3}}
   local p = Room.plan(things, ALL)
   eq(p.tokens.lz > MAT_BOTTOM, true); check(p, things)
 end)
 
-test("a token bag holds each token once, and knows which is which", function()
-  local bag = Cards.bag(sample(3), "", {x = 1, y = 2, z = 3, yaw = 0}, "Tokens")
-  eq({bag.Name, bag.Tags[1], #bag.ContainedObjects, bag.Bag.Order}, {"Bag", "refill", 3, 1})
-  for i, c in ipairs(bag.ContainedObjects) do eq(c.Memo, sample(3)[i].id); eq(c.Name, "Card") end
+test("the token pile has every token, the first on top, and enough cards to stay a pile", function()
+  local function pile(n) return Cards.tokens(sample(n), "", {x = 1, y = 2, z = 3, yaw = 0}, "Tokens") end
+  local small, large = pile(3), pile(12)
+  eq({small.Name, small.Nickname, #small.ContainedObjects, small.Memo, small.Transform.rotZ}, {"Deck", "Tokens", 12, "tokens:4", 0})
+  eq({#pile(1).ContainedObjects, #large.ContainedObjects, large.Memo}, {10, 12, "tokens:1"})
+  for i = 0, 11 do -- TTS takes from the end of a face-up deck
+    eq(small.ContainedObjects[12 - i].Memo, sample(3)[i % 3 + 1].id); eq(large.ContainedObjects[12 - i].Memo, sample(12)[i + 1].id)
+  end
 end)
 
 test("a full mat has no room", function()

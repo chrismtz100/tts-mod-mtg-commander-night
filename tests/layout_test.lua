@@ -76,8 +76,8 @@ end)
 
 test("table size", function()
   local r8, o8 = Layout.compute(rect(8)), Layout.compute(round(8))
-  near(r8.table.scaleX, 90); near(r8.table.scaleZ, 27.48); near(r8.table.x, -10)
-  eq(o8.table.sides, 8); near(o8.table.scaleX, 74.04); near(o8.table.scaleZ, 74.04)
+  near(r8.table.scaleX, 100.8); near(r8.table.scaleZ, 26.88); near(r8.table.x, -10)
+  eq(o8.table.sides, 8); near(o8.table.scaleX, 79.96); near(o8.table.scaleZ, 79.96)
 end)
 
 local function inBox(x, z, box, edge) return math.abs(x - box.x) <= box.w - edge and math.abs(z - box.z) <= box.d - edge end
@@ -210,24 +210,30 @@ test("dice land in the middle of the seat's own mat, and the cannon faces there"
       eq(along > 12, true); near(across, 0)
     end
   end
-  -- Down the side column: deck, grave, exile, the token place, then the cannon at the bottom, each
+  -- Down the right column: deck, grave, exile, the cannon, then what it rolled at the bottom, each
   -- inside the column, on the board and clear of the others.
   local SeatPanel = require("mtg.panels.seat")
-  local matBottom, SPOTS, SW, SH = Layout.D / 2 - Layout.MAT_D, SeatPanel.SPOTS, SeatPanel.SPOT_W / 100, SeatPanel.SPOT_H / 100
-  local t, c = Layout.TOKENS, Layout.CANNON
+  local SPOTS, t, c, roll = SeatPanel.SPOTS, Layout.TOKENS, Layout.CANNON, Layout.ROLLED
   local column = {
-    {SPOTS.deck.lx, SPOTS.deck.lz, SW, SH}, {SPOTS.grave.lx, SPOTS.grave.lz, SW, SH}, {SPOTS.exile.lx, SPOTS.exile.lz, SW, SH},
-    {t.x, t.z, t.hx, t.hz}, {c.x, c.z, Layout.CORNER, Layout.CORNER},
+    {SPOTS.deck.lx, SPOTS.deck.lz, t.hx, t.hz}, {SPOTS.grave.lx, SPOTS.grave.lz, t.hx, t.hz}, {SPOTS.exile.lx, SPOTS.exile.lz, t.hx, t.hz},
+    {c.x, c.z, Layout.CORNER, Layout.CORNER}, {roll.x, roll.z, roll.w / 2, roll.d / 2},
   }
   for i, b in ipairs(column) do
     eq(b[1] - b[3] >= Layout.MAT_RIGHT and b[1] + b[3] <= Layout.HALF and b[2] + b[4] <= Layout.D / 2 and b[2] - b[4] >= -Layout.D / 2, true)
     if i > 1 then eq(b[2] + b[4] <= column[i - 1][2] - column[i - 1][4], true) end -- below the one before
   end
-  eq(Layout.MAT_X - Layout.MAT_W / 2, -Layout.HALF) -- the mat starts at the board's left edge
-  local roll = Layout.LAST_ROLL -- on the mat, in its bottom right corner, clear of the Import button
-  eq(roll.z - roll.d / 2 >= matBottom and roll.x + roll.w / 2 <= Layout.MAT_RIGHT, true)
-  local import = SeatPanel.IMPORT
-  eq(import.lx + import.hx <= Layout.MAT_RIGHT and import.lz + import.hz <= Layout.D / 2, true)
+  local Cards = require("mtg.cards") -- the places are the size of a card, with a thin edge, and evenly spaced
+  for _, spot in ipairs({{SeatPanel.SPOT_W / 50, SeatPanel.SPOT_H / 50}, {2 * t.hx, 2 * t.hz}}) do
+    for _, over in ipairs({spot[1] - Cards.W, spot[2] - Cards.D}) do eq(over > 0.1 and over < 0.25, true) end
+  end
+  near(SPOTS.deck.lz - SPOTS.grave.lz, SPOTS.grave.lz - SPOTS.exile.lz)
+  eq(Layout.MAT_X, 0) -- a column on each side of the mat, equally wide
+  near(Layout.MAT_LEFT + Layout.HALF, Layout.SIDE); near(Layout.HALF - Layout.MAT_RIGHT, Layout.SIDE)
+  eq(Layout.seatAt({Red = {x = 0, z = 0, yaw = 0}}, -Layout.HALF + 0.5, 0), "Red") -- the left column is part of the board
+  near(Layout.D / 2 + Layout.MAT_BOTTOM, Layout.SIDE) -- and the strip below it as deep as they are wide
+  for _, b in ipairs({{SPOTS.cmdr1.lx, t.hx}, {SPOTS.cmdr2.lx, t.hx}, {t.x, t.hx}}) do -- in the left column
+    eq(b[1] - b[2] >= -Layout.HALF and b[1] + b[2] <= Layout.MAT_LEFT, true)
+  end
 end)
 
 test("the old places are those of the smaller boards", function()
@@ -241,4 +247,10 @@ test("the old places are those of the smaller boards", function()
   near(math.sqrt(old.Blue.x ^ 2 + old.Blue.z ^ 2), 39.71)
   old = Layout.before(s, 2).seats
   near(math.sqrt(old.Blue.x ^ 2 + old.Blue.z ^ 2), 50.97)
+  for _, shape in ipairs({"rect", "round"}) do -- boards 6 and 7 had no left column, 5.4 inches narrower
+    State.setShape(s, shape)
+    local six, seven, now = Layout.before(s, 6).seats, Layout.before(s, 7), Layout.compute(s).seats
+    eq(seven.half, 18.7); eq(seven.seats, six)
+    if shape == "rect" then for c, p in pairs(six) do near(p.x * 44.8 / 39.4, now[c].x); near(math.abs(p.z - now[c].z), 0.3) end end
+  end
 end)

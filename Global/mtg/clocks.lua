@@ -17,14 +17,52 @@ function Clocks.advance(s, seconds)
   return false
 end
 
+-- Does play reach or pass whoever went first, on its way round to this seat?
+local function comesAround(s, colour)
+  local at = 0
+  for i, c in ipairs(s.order) do if c == s.turn then at = i end end
+  for i = 1, #s.order do
+    local c = s.order[(at + i - 1) % #s.order + 1]
+    if c == s.starter then return true end
+    if c == colour then return false end
+  end
+  return false
+end
+
+local function nobodyFinished(s)
+  for _, seat in pairs(s.seats) do if seat.turns > 0 then return false end end
+  return true
+end
+
+-- record: the turn was played and passed on, so it counts for the player and perhaps for the board.
+-- Without it the host is only putting the turn right. Handing it back to whoever just passed it
+-- undoes that pass, so nothing is counted twice, and their timer goes on from where it was.
 function Clocks.startTurn(s, colour, record)
-  local seat = s.turn and s.seats[s.turn]
+  local seat, passed, resumed = s.turn and s.seats[s.turn], s.passed, 0
+  s.passed = nil
   if record and seat then
+    s.starter = s.starter or s.turn -- none in a game from an older save
     seat.last = s.clocks.turn
     seat.total = seat.total + s.clocks.turn
     seat.turns = seat.turns + 1
+    s.passed = {from = s.turn, round = s.round}
+    if comesAround(s, colour) then s.round = s.round + 1 end
+  else
+    local back = passed and passed.from == colour and s.seats[colour]
+    if back then
+      back.turns, back.total = back.turns - 1, back.total - back.last
+      s.round, resumed = passed.round, back.last
+    end
+    if not s.starter or nobodyFinished(s) then s.starter = colour end
   end
-  s.turn, s.clocks.turn, s.alarm.fired = colour, 0, false
+  s.turn, s.clocks.turn = colour, resumed
+  s.alarm.fired = Clocks.isLate(s)
+end
+
+-- The turn this player is on, or their last one while they wait. nil before their first.
+function Clocks.turnNumber(s, colour)
+  local n = s.seats[colour].turns + (s.turn == colour and 1 or 0)
+  return n > 0 and n or nil
 end
 
 function Clocks.setRunning(s, on) s.clocks.running = on and true or false end

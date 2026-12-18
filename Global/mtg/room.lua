@@ -6,19 +6,19 @@ local Room = {}
 
 local HX, HZ, GAP = Cards.W / 2 + 0.05, Cards.D / 2 + 0.1, 0.35 -- half a card, and the space left around it
 Room.HX, Room.HZ = HX, HZ
-Room.TOKENS = {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z} -- the marked place in the side column, below exile
--- Where a new pile's middle may be: on the mat, right of the command zone. Deck, grave and exile are
--- in the side column, right of the mat; the Import button is kept clear of in Room.plan.
-local SW = SeatPanel.SPOT_W / 100 -- half a spot
-local LEFT = SeatPanel.SPOTS.cmdr1.lx + SW + 0.7 + HX
+Room.TOKENS = {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z} -- the marked place in the left column
+-- Where a new pile's middle may be: on the mat. Every marked place is in a column beside it.
+local LEFT = Layout.MAT_LEFT + 0.3 + HX
 local RIGHT = Layout.MAT_RIGHT - 0.3 - HX
 local TOP = Layout.D / 2 - 0.3 - HZ
 local BOTTOM = SeatPanel.MAT_BOTTOM + 0.85 + HZ
 local STEP = 0.5
 
-local function clear(things, lx, lz)
+local SNUG = 0.05 -- the gap kept around a marked place: those in the columns are close together
+local function clear(things, lx, lz, gap)
+  gap = gap or GAP
   for _, t in ipairs(things) do
-    if math.abs(lx - t.lx) < HX + t.hx + GAP and math.abs(lz - t.lz) < HZ + t.hz + GAP then return false end
+    if math.abs(lx - t.lx) < HX + t.hx + gap and math.abs(lz - t.lz) < HZ + t.hz + gap then return false end
   end
   return true
 end
@@ -41,13 +41,7 @@ end
 function Room.plan(things, want)
   local taken, spots = {}, SeatPanel.SPOTS
   for i, t in ipairs(things) do taken[i] = t end
-  local tokensFree = clear(things, Room.TOKENS.lx, Room.TOKENS.lz)
-  -- New piles keep off the cannon, the token bag's place, the last roll and the Import button.
-  taken[#taken + 1] = {lx = Layout.CANNON.x, lz = Layout.CANNON.z, hx = Layout.CORNER, hz = Layout.CORNER}
-  taken[#taken + 1] = {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z, hx = Layout.TOKENS.hx, hz = Layout.TOKENS.hz}
-  local roll = Layout.LAST_ROLL
-  taken[#taken + 1] = {lx = roll.x, lz = roll.z, hx = roll.w / 2, hz = roll.d / 2}
-  taken[#taken + 1] = SeatPanel.IMPORT
+  local tokensFree = clear(things, Room.TOKENS.lx, Room.TOKENS.lz, SNUG)
   local function take(place)
     if place then taken[#taken + 1] = {lx = place.lx, lz = place.lz, hx = HX, hz = HZ} end
     return place
@@ -58,7 +52,7 @@ function Room.plan(things, want)
     and (want.commanders < 2 or clear(things, spots.cmdr2.lx, spots.cmdr2.lz))}
   local centre = spots.deck
   if want.deck then
-    plan.deck = take(clear(taken, centre.lx, centre.lz) and at(centre) or nearest(taken, centre.lx, centre.lz))
+    plan.deck = take(clear(taken, centre.lx, centre.lz, SNUG) and at(centre) or nearest(taken, centre.lx, centre.lz))
     if not plan.deck then return nil end
     centre = plan.deck
   end

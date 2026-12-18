@@ -171,7 +171,7 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("deck", go(3, 15.9, 11.5)); on("grave", go(3, 15.88, 6.26)); on("exile", go(3, 15.88, 0.96))
   on("cmdr1", go(3, -16.3, 10.96, true)); on("cmdr2", go(3, -16.3, 11.86, true))
   p = go(3, 21.5, -11); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(3, 9, 2); near(p.lx, Layout.MAT_X + 9 * Layout.MAT_W / 2 / 18); near(p.lz, 3)
+  p = go(3, 9, 2); near(p.lx, Layout.MAT_X + 9 * Layout.MAT_W / 2 / 18); near(p.lz, 2.7)
   p = go(3, -21.5, 6); eq(p.lx > -Layout.HALF and p.lx < Layout.MAT_RIGHT and p.lz > -8, true) -- from the left side board, onto the mat
   -- From board 4, 48 x 34 with smaller cards: the spots, the token bag, and the rest in proportion on today's mat.
   on("deck", go(4, 21.88, 14.56)); on("grave", go(4, 21.9, 9.2)); on("exile", go(4, 21.88, 3.96))
@@ -183,7 +183,27 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("deck", go(5, 13.5, 9.62)); on("grave", go(5, 13.5, 3.78)); on("exile", go(5, 9.42, 3.78))
   on("cmdr1", go(5, -13.96, 8.76, true)); on("cmdr2", go(5, -13.96, 9.66, true))
   p = go(5, -13.2, -4.04); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(5, 4, 2); near(p.lx, Layout.MAT_X + 4); near(p.lz, 2)
+  p = go(5, 4, 2); near(p.lx, Layout.MAT_X + 4); near(p.lz, 1.7)
+  -- From board 6, no left column and the piles further apart.
+  on("deck", go(6, 16, 9.66)); on("grave", go(6, 16, 4.02)); on("exile", go(6, 16, -1.62))
+  on("cmdr1", go(6, -16.66, 8.76, true)); on("cmdr2", go(6, -16.66, 9.66, true))
+  p = go(6, 16, -6.24); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(6, 4, 2); near(p.lx, 6.7); near(p.lz, 1.7)
+  -- From board 7, with no left column: the rest keeps its place on the mat, whose top edge is 0.3 nearer the middle.
+  on("deck", go(7, 16, 9.9)); on("grave", go(7, 16, 5.18)); on("exile", go(7, 16, 0.46))
+  on("cmdr1", go(7, -16.66, 8.76, true)); on("cmdr2", go(7, -16.66, 9.66, true))
+  p = go(7, 16, -4.26); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(7, 4, 2); near(p.lx, 6.7); near(p.lz, 1.7)
+  -- From board 8, with an empty left column and the commander on the mat.
+  on("deck", go(8, 18.7, 9.9)); on("grave", go(8, 18.7, 5.18)); on("exile", go(8, 18.7, 0.46))
+  on("cmdr1", go(8, -13.96, 8.76, true)); on("cmdr2", go(8, -13.96, 9.66, true))
+  p = go(8, 18.7, -4.26); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(8, 4, 2); near(p.lx, 4); near(p.lz, 1.7)
+  -- From board 9, with the command zone at the left edge of its column: nothing else moves.
+  on("deck", go(9, 18.7, 9.6)); on("grave", go(9, 18.7, 4.88)); on("exile", go(9, 18.7, 0.16))
+  on("cmdr1", go(9, -19.6, 8.7, true)); on("cmdr2", go(9, -19.6, 9.6, true))
+  p = go(9, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(9, 4, 2); near(p.lx, 4); near(p.lz, 2)
 end)
 
 test("what lay between the rows of an older table isn't left on a board", function()

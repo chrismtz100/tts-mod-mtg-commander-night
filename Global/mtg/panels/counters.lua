@@ -4,7 +4,7 @@ local Board = require("mtg.board")
 local Marker = require("mtg.marker")
 local CountersPanel = {}
 
-CountersPanel.PLAYER = {"Energy", "Experience", "Rad", "Storm", "Treasure", "Tickets", "Mana", "Cards drawn"}
+CountersPanel.PLAYER = {"Energy", "Experience", "Rad", "Storm", "Treasure", "Tickets", "Cards drawn"}
 
 local BORDER = 5
 local WIDTH, HEIGHT = 680 + 2 * BORDER, 490 + 2 * BORDER -- positions count from inside the border

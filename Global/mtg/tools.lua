@@ -128,14 +128,14 @@ function Tools.bagSeat(s, colour, name)
 end
 
 -- Older saves may have a deck importer that drops decks on the rows of buttons below the mat. Lift anything that appears there
--- by itself onto the mat. The side column is left alone.
+-- by itself onto the mat. The side columns are left alone.
 function Tools.liftImported(s, o)
   if o.type ~= "Card" and o.type ~= "Deck" then return end
   local p, seats = o.getPosition(), Layout.compute(s).seats
   local colour = Layout.seatAt(seats, p.x, p.z)
   if not colour or o.held_by_color then return end
   local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
-  if lz >= SeatPanel.MAT_BOTTOM or lx < -Layout.HALF or lx > Layout.MAT_RIGHT or p.y < 0 then return end
+  if lz >= SeatPanel.MAT_BOTTOM or lx < Layout.MAT_LEFT or lx > Layout.MAT_RIGHT or p.y < 0 then return end
   local x, z = Layout.toWorld(seats[colour], lx, lz + 10)
   o.setPosition({x, math.max(p.y, 1.5), z})
 end

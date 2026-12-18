@@ -73,3 +73,55 @@ test("format", function()
     eq(Clocks.format(seconds), text)
   end
 end)
+
+local function four()
+  local s = State.new()
+  for _ = 1, 4 do State.addSeat(s) end
+  Clocks.startTurn(s, s.order[1]); Clocks.setRunning(s, true)
+  return s, s.order
+end
+
+test("the board turn goes up when play is back with whoever went first", function()
+  local s, o = four()
+  Clocks.startTurn(s, o[3]) -- the host lets someone else go first
+  eq(s.round, 1)
+  for _, i in ipairs({4, 1, 2}) do Clocks.startTurn(s, o[i], true); eq(s.round, 1) end
+  Clocks.startTurn(s, o[3], true); eq(s.round, 2)
+  eq({Clocks.turnNumber(s, o[3]), Clocks.turnNumber(s, o[2])}, {2, 1})
+end)
+
+test("the board turn counts past an empty seat, and with one player", function()
+  local s, o = four()
+  Clocks.startTurn(s, o[4], true); eq(s.round, 1)
+  Clocks.startTurn(s, o[2], true); eq(s.round, 2) -- the first player's seat is empty now
+  local one = State.new(); State.addSeat(one)
+  Clocks.startTurn(one, "Red"); Clocks.startTurn(one, "Red", true); eq(one.round, 2)
+end)
+
+test("when the first player's seat goes, the next in line marks the round", function()
+  local s, o = four()
+  local second, last = o[2], o[4]
+  Clocks.startTurn(s, last, true)
+  State.removeSeat(s, o[1]); eq(s.starter, second); eq(s.round, 1)
+  Clocks.startTurn(s, second, true); eq(s.round, 2)
+end)
+
+test("handing the turn back undoes the pass", function()
+  local s, o = four()
+  Clocks.startTurn(s, o[4], true); Clocks.advance(s, 70)
+  Clocks.startTurn(s, o[1], true); eq(s.round, 2); Clocks.advance(s, 3)
+  Clocks.startTurn(s, o[4]) -- the last player pressed End turn too early
+  eq({s.round, s.seats[o[4]].turns, s.seats[o[4]].total, s.clocks.turn}, {1, 0, 0, 70})
+  Clocks.startTurn(s, o[1], true); eq(s.round, 2); eq(s.seats[o[4]].turns, 1)
+  Clocks.startTurn(s, o[3]); Clocks.startTurn(s, o[4]) -- only the very last pass can be undone
+  eq({s.round, s.seats[o[4]].turns}, {2, 1})
+end)
+
+test("a game from an older save counts rounds from whoever is playing", function()
+  local s, o = four()
+  s.starter, s.round, s.seats[o[2]].turns = nil, nil, 3
+  s.turn = o[2]
+  s = State.load(s); eq(s.round, 1)
+  for _, i in ipairs({3, 4, 1}) do Clocks.startTurn(s, o[i], true); eq(s.round, 1) end
+  Clocks.startTurn(s, o[2], true); eq(s.round, 2)
+end)

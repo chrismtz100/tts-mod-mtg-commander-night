@@ -269,3 +269,15 @@ test("older saves get a poison counter, and keep theirs if they have them", func
   local s = State.load({seats = {Red = {life = 3}, Blue = {counters = {{name = "Poison", n = 4}, {name = "Rad", n = 2}}}}})
   eq(s.seats.Red.counters[1].n, 0); eq(s.seats.Blue.counters, {{name = "Poison", n = 4}, {name = "Rad", n = 2}})
 end)
+
+test("mana goes up and down but not below none, and a new game clears it", function()
+  local s = State.new(); State.addSeat(s)
+  State.addMana(s, "Red", "G", 1); State.addMana(s, "Red", "G", 1); State.addMana(s, "Red", "W", -1)
+  State.addMana(s, "Red", "X", 1); State.addMana(s, "Red", "U", nil); State.addMana(s, "Blue", "U", 1)
+  eq(s.seats.Red.mana, {W = 0, U = 0, B = 0, R = 0, G = 2, C = 0})
+  s.round, s.starter = 4, "Red"
+  State.newGame(s)
+  eq(s.seats.Red.mana.G, 0); eq({s.round, s.starter == nil, s.passed == nil}, {1, true, true})
+  s.seats.Red.mana = nil
+  eq(State.load(s).seats.Red.mana.G, 0) -- an older save
+end)

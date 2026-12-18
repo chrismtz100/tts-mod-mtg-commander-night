@@ -7,6 +7,7 @@ State.usesRound = Layout.usesRound
 
 local LIFE_LIMIT = 99999
 State.POISON, State.MOST_COUNTERS = "Poison", 7
+State.MANA = {"W", "U", "B", "R", "G", "C"} -- white, blue, black, red, green, colorless
 
 local function copy(v)
   if type(v) ~= "table" then return v end
@@ -17,7 +18,7 @@ end
 
 local function newSeat(life)
   return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
-    counters = {{name = State.POISON, n = 0}}, die = "d20", dice = 1,
+    counters = {{name = State.POISON, n = 0}}, mana = {W = 0, U = 0, B = 0, R = 0, G = 0, C = 0}, die = "d20", dice = 1,
     last = 0, total = 0, turns = 0}
 end
 
@@ -35,9 +36,10 @@ end
 
 function State.new()
   return {
-    board = 6, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 10, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
+    round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)
     clocks = {game = 0, turn = 0, running = false},
     alarm = {on = false, min = 10, fired = false},
   }
@@ -76,6 +78,10 @@ function State.removeSeat(s, colour)
     s.turn = s.order[at % #s.order + 1]
     if s.turn == colour then s.turn = nil end
     s.clocks.turn, s.alarm.fired = 0, false
+  end
+  if s.starter == colour then -- the next in line marks where a round begins
+    s.starter = s.order[at % #s.order + 1]
+    if s.starter == colour then s.starter = nil end
   end
   table.remove(s.order, at)
   s.seats[colour], s.slots[colour] = nil, nil
@@ -135,6 +141,11 @@ end
 
 function State.dropCounter(s, colour, i)
   if s.seats[colour] and i and i > 1 and s.seats[colour].counters[i] then table.remove(s.seats[colour].counters, i) end
+end
+
+function State.addMana(s, colour, kind, by)
+  local mana = s.seats[colour] and s.seats[colour].mana
+  if mana and mana[kind] and by then mana[kind] = math.max(0, math.min(999, mana[kind] + by)) end
 end
 
 function State.poison(seat) return seat.counters[1] and seat.counters[1].n or 0 end
@@ -209,6 +220,7 @@ function State.newGame(s)
     for k, v in pairs(newSeat(s.startLife)) do if not KEPT[k] then seat[k] = v end end
   end
   s.turn, s.alarm.fired = nil, false
+  s.round, s.starter, s.passed = 1, nil, nil
   s.clocks = {game = 0, turn = 0, running = false}
 end
 

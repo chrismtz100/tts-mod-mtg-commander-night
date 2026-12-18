@@ -1,24 +1,26 @@
 -- Where seats, life totals and the table go. Pure maths, no TTS calls.
 -- x is right, z runs from the bottom row to the top row, yaw is clockwise from above.
 -- A seat with yaw 0 is at the bottom, facing +z. A pose is {x, z, yaw}.
--- A seat is a board of W x D; HALF is half its width. The playmat (12:7) fills the left of the end
--- nearest the middle, and the strip below it holds the controls and the counters. Down the right side,
--- from the top: the deck, the grave, exile, the token bag's place and the dice cannon.
+-- A seat is a board of W x D; HALF is half its width. The playmat (12:7) is at the end
+-- nearest the middle, between two columns, and the strip below it, as deep as they are wide, holds the controls
+-- and commander damage. Down the left column, from the top: the command zone, counters, mana, the token
+-- bag's place and Import. Down the right one: the deck, the grave, exile, the dice cannon and what it rolled.
 local Layout = {}
 
 -- The mat is a real 24 x 14 inch playmat in proportion to the cards (see Cards.SCALE): about ten
 -- cards across and four deep. 18.68 rather than 18.67 keeps the panel's pixels whole.
-Layout.MAT_W, Layout.MAT_D = 32, 18.68 -- the playmat, from the board's left edge and the end nearest the middle
-Layout.SIDE = 5.4 -- the column down the right side of the board
-Layout.W, Layout.D, Layout.GAP, Layout.RIM = Layout.MAT_W + Layout.SIDE, 24.68, 2, 1.8
+Layout.MAT_W, Layout.MAT_D = 32, 18.68 -- the playmat, at the end nearest the middle
+Layout.SIDE = 5.4 -- the column down each side of the board, and the strip below the mat
+Layout.W, Layout.D, Layout.GAP, Layout.RIM = Layout.MAT_W + 2 * Layout.SIDE, Layout.MAT_D + Layout.SIDE, 2, 1.8
 Layout.HALF = Layout.W / 2
-Layout.MAT_X = Layout.MAT_W / 2 - Layout.HALF -- the playmat's middle, left of the board's
-Layout.MAT_RIGHT = Layout.MAT_X + Layout.MAT_W / 2 -- its right edge, where the side column starts
-Layout.SIDE_X = Layout.HALF - Layout.SIDE / 2 -- the middle of the side column
-Layout.MAT_BOTTOM = Layout.D / 2 - Layout.MAT_D -- its bottom edge; the 6 inch strip is below it
+Layout.MAT_X = 0 -- the playmat's middle is the board's
+Layout.MAT_LEFT = Layout.MAT_X - Layout.MAT_W / 2 -- its left edge, where the left column ends
+Layout.MAT_RIGHT = Layout.MAT_X + Layout.MAT_W / 2 -- its right edge, where the right column starts
+Layout.SIDE_X = Layout.HALF - Layout.SIDE / 2 -- the middle of the right column
+Layout.MAT_BOTTOM = Layout.D / 2 - Layout.MAT_D -- its bottom edge; the strip is below it
 Layout.RECT_HALF_GAP, Layout.MIN_R = 1, 16.5
 Layout.EXTRAS_W = 18 -- the strip added on the left for the console and loose pieces
-Layout.FACE = {size = 78, x = -Layout.HALF + 1.18, z = Layout.MAT_BOTTOM - 1.02} -- the player's picture: pixels across, and its middle on the board
+Layout.FACE = {size = 96, x = Layout.MAT_LEFT + 1.28, z = Layout.MAT_BOTTOM - 1.4} -- the player's picture: pixels across, and its middle on the board
 local W, D, GAP, RIM, HALF = Layout.W, Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
 
 -- Columns of seats, in the order they are filled. The third to sixth seats go on the left, so that
@@ -102,7 +104,7 @@ end
 -- Open places for bags of removed cards: two rows on the near side of the chest.
 local function rectSpares(extras)
   local out = {}
-  for i = 0, 7 do out[i + 1] = {x = extras.x - 6.9 + 4.6 * (i % 4), z = extras.z - 7.9 - 3 * math.floor(i / 4)} end
+  for i = 0, 7 do out[i + 1] = {x = extras.x - 6.9 + 4.6 * (i % 4), z = extras.z - 7.8 - 3 * math.floor(i / 4)} end
   return out
 end
 
@@ -119,7 +121,7 @@ local function rect(state)
   return {
     seats = seats, extras = extras, spares = rectSpares(extras),
     table = {sides = 4, x = (low + high) / 2, scaleX = (high - low) / 2 + 2.2, scaleZ = Layout.RECT_HALF_GAP + D + RIM},
-    console = {x = extras.x, z = extras.z + 5.4, scale = 1}, chest = {x = extras.x, z = extras.z - 2.4},
+    console = {x = extras.x, z = extras.z + 5.2, scale = 1}, chest = {x = extras.x, z = extras.z - 2.4},
   }
 end
 
@@ -232,14 +234,18 @@ function Layout.compute(state)
   return Layout.usesRound(state) and round(state) or rect(state)
 end
 
--- At the foot of the side column: the token bag's place (hx, hz: half its size), below exile, and
--- under it the cannon, which fires at the middle of the mat. Clicking the cannon opens its window.
-Layout.TOKENS = {x = Layout.SIDE_X, z = 6.1 - Layout.D / 2, hx = 1.8, hz = 1.3}
-Layout.CANNON = {x = Layout.SIDE_X, z = 2 - Layout.D / 2}
+-- The places for cards. In panel pixels, 50 to the inch: each is a card (154 x 214) with 5 around it.
+-- Down the right column are deck, grave and exile, and each starts 12 below the last.
+Layout.PILE = {w = 164, h = 224, top = 10, step = 236}
+-- The token pile's place (hx, hz: half its size) is near the foot of the left column, above Import. At the
+-- foot of the right column is the cannon, with its result below it, which fires at the middle of the mat. Clicking the cannon opens its window.
+local PILE = Layout.PILE
+Layout.TOKENS = {x = -Layout.SIDE_X, z = Layout.D / 2 - (928 + PILE.h / 2) / 50, hx = PILE.w / 100, hz = PILE.h / 100}
+Layout.CANNON = {x = Layout.SIDE_X, z = 3.96 - Layout.D / 2}
 Layout.LANDING = {x = Layout.MAT_X, z = Layout.D / 2 - Layout.MAT_D / 2}
 Layout.CORNER = 1.7 -- half the size of the cannon's place
--- What the last shot showed: the mat's bottom right corner, beside the cannon.
-Layout.LAST_ROLL = {x = Layout.MAT_RIGHT - 3.7, z = Layout.MAT_BOTTOM + 1.3, w = 6.8, d = 2.2}
+-- What the last shot showed: below the cannon.
+Layout.ROLLED = {x = Layout.SIDE_X, z = 1.18 - Layout.D / 2, w = 5, d = 1.96}
 
 -- Where a seat's dice land: the middle of its own mat.
 function Layout.target(state, colour)
@@ -258,13 +264,18 @@ end
 
 -- The table as it was in older saves. board 1: seats of 30 x 24; board 2: with side boards, 43 wide;
 -- board 3: 36 x 28 with side boards, 49 wide; board 4: 48 x 34 with no side boards; board 5: 32 x 24.68,
--- all mat and strip. Call it before the slots are changed to today's.
+-- all mat and strip; board 6: the same with a column on the right for the piles; board 7: the piles closer together; board 8: an empty column on the left;
+-- board 9: as today, with the command zone at the left edge of its column. Call it before the slots are changed to today's.
 local OLD = {
   {half = 15, deep = 12, step = 32, z = 16.2},
   {half = 21.5, deep = 12, step = 45, z = 17},
   {half = 24.5, deep = 14, step = 51, z = 15},
   {half = 24, deep = 17, step = 50, z = 18},
   {half = 16, deep = 12.34, step = 34, z = 13.34},
+  {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
+  {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
+  {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
 }
 function Layout.before(state, board)
   local old = OLD[board]

@@ -1,7 +1,11 @@
 -- For saves from when the boards were smaller: where things on them belong today. Pure maths.
 -- board 1: 30 x 24 inches. board 2: the same with side boards. board 3: 36 x 28 with side boards.
 -- board 4: 48 x 34, with no side boards and smaller cards. board 5: 32 x 24.68, the mat as wide as the board.
--- Today's is board 6: the same mat and strip, with a column down the right for the piles, tokens and cannon.
+-- board 6: the same mat and strip, with a column down the right for the piles, tokens and cannon.
+-- board 7: board 6 with the places in that column the size of a card and closer together.
+-- board 8: board 7 with an empty column down the left as well, so the mat is in the middle.
+-- board 9: the command zone and the tokens are in the left column, and the strip is less deep.
+-- Today's is board 10: the command zone is in the middle of that column.
 local Layout = require("mtg.layout")
 local SeatPanel = require("mtg.panels.seat")
 local Room = require("mtg.room")
@@ -12,6 +16,10 @@ local PILES = {
   [3] = {deck = {15.88, 11.56}, grave = {15.88, 6.26}, exile = {15.88, 0.96}},
   [4] = {deck = {21.88, 14.56}, grave = {21.88, 9.26}, exile = {21.88, 3.96}},
   [5] = {deck = {13.5, 9.62}, grave = {13.5, 3.78}, exile = {9.42, 3.78}},
+  [6] = {deck = {16, 9.66}, grave = {16, 4.02}, exile = {16, -1.62}},
+  [7] = {deck = {16, 9.9}, grave = {16, 5.18}, exile = {16, 0.46}},
+  [8] = {deck = {18.7, 9.9}, grave = {18.7, 5.18}, exile = {18.7, 0.46}},
+  [9] = {deck = {18.7, 9.6}, grave = {18.7, 4.88}, exile = {18.7, 0.16}},
 }
 PILES[2] = PILES[1]
 local ZONES = { -- the command zone moved a few times
@@ -21,20 +29,25 @@ local ZONES = { -- the command zone moved a few times
   [3] = {cmdr1 = {-16.3, 10.96}, cmdr2 = {-16.3, 11.86}},
   [4] = {cmdr1 = {-22.34, 13.96}, cmdr2 = {-22.34, 14.86}},
   [5] = {cmdr1 = {-13.96, 8.76}, cmdr2 = {-13.96, 9.66}},
+  [6] = {cmdr1 = {-16.66, 8.76}, cmdr2 = {-16.66, 9.66}},
+  [7] = {cmdr1 = {-16.66, 8.76}, cmdr2 = {-16.66, 9.66}},
+  [8] = {cmdr1 = {-13.96, 8.76}, cmdr2 = {-13.96, 9.66}},
+  [9] = {cmdr1 = {-19.6, 8.7}, cmdr2 = {-19.6, 9.6}},
 }
 -- The old mat: half its width, and its bottom and top edges, in seat inches.
 local MATS = {{x = 15, low = -8, high = 12}, {x = 15, low = -8, high = 12}, {x = 18, low = -10, high = 14}, {x = 24, low = -11, high = 17},
   {x = 16, low = -6.34, high = 12.34}}
-local DEEP = {12, 12, 14, 17, 12.34} -- half the old board's depth
-local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}} -- where the token bag went on boards 4 and 5
+local DEEP = {12, 12, 14, 17, 12.34, 12.34, 12.34, 12.34, 12.04} -- half the old board's depth
+local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}, [6] = {16, -6.24}, [7] = {16, -4.26}, [8] = {18.7, -4.26}, [9] = {-18.7, -8.76}} -- where the token bag went since board 4
 local MAT_HALF = Layout.MAT_W / 2
+local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0} -- how far left of the board's middle the mat's was
 local LOWEST = SeatPanel.MAT_BOTTOM + 1.8 -- for the middle of a card on the mat
 local MAT_TOP = Layout.D / 2
 
--- board: 1 to 5; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+-- board: 1 to 9; first: is it one of the very first saves? partner(colour): has that seat two commanders?
 function Upgrade.new(board, first, partner)
   local zone, piles, mat = ZONES[board == 1 and first and "first" or board], PILES[board], MATS[board]
-  local up = {hand = Layout.D / 2 - DEEP[board]} -- the hand is this much further from the board's middle
+  local up = {hand = Layout.D / 2 - DEEP[board]} -- the hand and the mat's top edge are this much further from the board's middle
   function up.place(colour, lx, lz)
     local name, best
     local function try(spot, at)
@@ -52,6 +65,7 @@ function Upgrade.new(board, first, partner)
     if tokens and math.abs(lx - tokens[1]) <= 1.7 and math.abs(lz - tokens[2]) <= 1.7 then
       return Room.TOKENS.lx, Room.TOKENS.lz, 0
     end
+    if SHIFT[board] then return lx + SHIFT[board], lz + up.hand, 0 end -- the same mat: the rest keeps its place on it
     if math.abs(lx) > mat.x + 0.5 then -- on a side board: the token bag, a marker or a die
       if lx > 0 and lz < (board == 3 and -5 or 0) then return Room.TOKENS.lx, Room.TOKENS.lz, 0 end
       return Layout.MAT_X + (lx > 0 and 1 or -1) * (MAT_HALF - 3), math.max(LOWEST, math.min(MAT_TOP - 3, lz)), 0

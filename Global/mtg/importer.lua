@@ -134,7 +134,7 @@ local TOKEN_PROBLEMS = {silent = "Scryfall couldn't be reached. The host may nee
 
 local function summary(deck, tokens, plan, problem)
   local out = {"Imported " .. count(#deck.cards + #deck.commanders, "card")
-    .. (#tokens > 0 and " and a bag with " .. count(#tokens, "token") or "") .. " from \"" .. deck.name .. "\"."}
+    .. (#tokens > 0 and " and a pile with " .. count(#tokens, "token") or "") .. " from \"" .. deck.name .. "\"."}
   if deck.odd == "none" then out[#out + 1] = "Archidekt doesn't mark a commander for this deck, so every card is in the deck." end
   if deck.odd == "many" then out[#out + 1] = "Archidekt marks more than two commanders, so every card is in the deck." end
   if #deck.commanders > 0 and not plan.zone then
@@ -168,7 +168,7 @@ local function land(job, deck, tokens, problem)
   if plan.deck then put(Cards.shuffle(deck.cards), plan.deck, 1.2, true) end
   if plan.tokens then
     local x, z = Layout.toWorld(pose, plan.tokens.lx, plan.tokens.lz)
-    spawnObjectData({data = Cards.bag(tokens, seat.back, {x = x, y = Board.SURFACE_Y + 0.5, z = z, yaw = (pose.yaw + 180) % 360},
+    spawnObjectData({data = Cards.tokens(tokens, seat.back, {x = x, y = Board.SURFACE_Y + 0.5, z = z, yaw = (pose.yaw + 180) % 360},
       "Tokens: " .. deck.name)})
   end
   finish(job, true, summary(deck, tokens, plan, problem))

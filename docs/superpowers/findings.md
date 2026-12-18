@@ -211,3 +211,32 @@ Not checked: another person's screen.
 - A new script file needs a slashed require here too: `require("mtg/panels/cannon")`. With dots, loading failed with "no such module has been registered", only in the system chat.
 - Scripts can't open a file picker or read the player's files. TTS's own Custom window can: its Image field takes a dropped file or one picked with its folder button, puts local files in the player's Steam Cloud by itself, and Apply spawns the object again (`onObjectSpawn` fires) with the new link. That is how a playmat comes from a player's computer.
 - A `Custom_Tile` spawned with no image opens its Custom window at once, on the screen of whoever spawned it: for a script, the host. Closing that window without applying deletes the object. On an object that has a picture, the window is under right-click > More Actions > Edit Custom.
+
+## Seventh round: turn counters and mana (2026-12-18)
+
+- `pointer-down` on a control of a board's panel gives the mouse button as its value: 0 left, 1 right, 2 middle. A right click on a button there doesn't open TTS's own menu; beside the button it does.
+- Built-in icons draw anywhere on a board's panel, unlike pictures. The mana symbols are icons for that reason.
+
+Checked in TTS, alone: left and right click on a mana symbol, seven counters beside three-digit mana, and the board turn on the console. Not checked: another person's screen.
+
+## Eighth round: a column on each side (2026-12-18)
+
+Checked in TTS, alone, on board 9:
+
+| Check | Result |
+|---|---|
+| A board 7 table with a deck, commander, grave, exile and token bag | Each on its new place, all cards there |
+| A partner, seven counters, three-digit mana, seven opponents, two of them with partners | Everything fits and can be read |
+| Six d10 in one shot | Total and dice above the cannon |
+| Rectangle with 2, then Rectangle and Round with 8 | Boards clear of each other, cards stay on their places |
+
+Not checked in TTS: importing a deck onto the new places (covered by `tests/`), and another person's screen.
+
+## Ninth round: a token pile instead of a bag (2026-12-18)
+
+- `putObject` into a bag glides the object there and about an inch above the bag, for some 18 frames. With the refilling token bag, every token taken made a second card appear on top. The dice chest still refills this way.
+- `putObject` into a deck is instant. A card that comes from below joins at the bottom. An index past the end is refused.
+- A locked deck with a tag didn't take an untagged card; an unlocked one without a tag did. The token pile is therefore known by its memo, which a deck keeps when cards leave and join.
+- A deck of two becomes a loose card when one is taken, so the token pile holds at least ten cards.
+
+Checked in TTS, with a pile of four kinds and one of a single kind: one token taken, then three in one frame from each. Both were full again, in turn, with nothing seen above them. Not checked in TTS: dragging by hand, and a full import (covered by `tests/`).
