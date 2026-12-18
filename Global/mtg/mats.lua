@@ -5,7 +5,7 @@
 local State = require("mtg.state")
 local Mats = {}
 
-local BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/playmats/art/"
+local BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod-mtg-commander-night/main/assets/playmats/art/"
 Mats.GALLERY = {}
 for i, m in ipairs({
   {"demonic-ruckus", "Demonic Ruckus", "Andrew Mar"},                    -- Red

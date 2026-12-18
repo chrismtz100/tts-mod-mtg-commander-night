@@ -6,7 +6,7 @@ Cards.OLD_SCALE = 1.05 -- what cards were before the boards became 32 wide; load
 Cards.W, Cards.D = 2.2 * Cards.SCALE, 3.06 * Cards.SCALE -- a card's width and length on the table
 
 -- The official Magic card back (from Scryfall), kept here because Scryfall refuses TTS's picture requests
-Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/mtg-cardback.jpg"
+Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod-mtg-commander-night/main/assets/mtg-cardback.jpg"
 
 function Cards.shuffle(list)
   for i = #list, 2, -1 do

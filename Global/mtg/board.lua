@@ -8,7 +8,7 @@ local Dice = require("mtg.dice")
 local Board = {}
 
 Board.SURFACE_Y = 1 -- what cards rest on. Panels must be above it, or their buttons don't work
-Board.BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/"
+Board.BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod-mtg-commander-night/main/assets/"
 
 local HAND_BACK = Layout.D / 2 + Layout.RIM + 3.4 -- hand zone centre, behind the seat's centre
 local RISE = 0.05 -- the surface is this much above the drawn tabletop

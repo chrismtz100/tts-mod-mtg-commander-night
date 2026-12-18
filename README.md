@@ -1,6 +1,6 @@
-# Magic the Gathering: Dynamic Table
+# Magic the Gathering: Commander Night
 
-<img src="assets/thumbnail.jpg" alt="A gold hexagon with six playmats around a fire, over the name Magic the Gathering: Dynamic Table" width="480">
+<img src="assets/thumbnail.jpg" alt="A gold hexagon with six playmats around a fire, over the name Magic the Gathering: Commander Night" width="480">
 
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
@@ -71,10 +71,10 @@ The table loads its tabletops, playmats and background from this repository, so 
    lua tests/run.lua
    ```
    The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load.
-3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
+3. Copy `assets/mtg-commander-night.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
 4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
 
-On 2026-12-16 the history of `main` was rewritten once, to remove a copy of another importer's script committed by mistake. It was rewritten again on 2026-12-18, to take a private email address out of six commits. A clone made before that should be thrown away and cloned again.
+This repository replaced `tts-mod` on 2026-12-18. Clone this one afresh rather than pushing from a copy of the old one.
 
 ### Connecting Claude Code to TTS
 
@@ -128,9 +128,9 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 ### Still to do
 
 1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. A spectator's **Choose a seat** button has also not been seen on screen.
-2. **Decide about the Workshop.** The title is **Magic the Gathering: Dynamic Table** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
+2. **Decide whether to make the Workshop item public.** It is private. The title is **Magic the Gathering: Commander Night** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
 
-Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-dynamic-table`. **Not approved: Steam Cloud uploads and Workshop publishing.**
+Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-commander-night`. So is publishing it as a private Workshop item. **Not approved: Steam Cloud uploads.**
 
 ### Design decisions
 

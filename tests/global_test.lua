@@ -607,7 +607,7 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   press(w, bo)
   eq(w.seen["Blue.importgo.enabled"], false)
   local asked = answer(w, deckOf(1, 99))
-  eq({asked.url, asked.method, asked.headers["User-Agent"]}, {"https://archidekt.com/api/decks/5/", "GET", "MTG-dynamic-table/1.0"})
+  eq({asked.url, asked.method, asked.headers["User-Agent"]}, {"https://archidekt.com/api/decks/5/", "GET", "MTG-commander-night/1.0"})
   eq(#w.asked[1].body.identifiers, 75); answer(w, MADE)
   eq(#w.asked[1].body.identifiers, 25); answer(w, MADE)
   eq(w.asked[1].body, {identifiers = {{id = uid(900)}}}); answer(w, TOKENS)

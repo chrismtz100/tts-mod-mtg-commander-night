@@ -12,7 +12,7 @@ local Importer = {}
 
 local PATIENCE = 60 -- seconds to wait for an answer, including the host's OK for a new website
 local PAUSE = 0.15  -- between questions, as Scryfall asks
-local HEADERS = {["User-Agent"] = "MTG-dynamic-table/1.0", Accept = "application/json", ["Content-Type"] = "application/json"}
+local HEADERS = {["User-Agent"] = "MTG-commander-night/1.0", Accept = "application/json", ["Content-Type"] = "application/json"}
 
 local running = {} -- seat colour -> the import on its way there
 local getState
