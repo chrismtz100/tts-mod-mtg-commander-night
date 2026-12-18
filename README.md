@@ -74,7 +74,7 @@ The table loads its tabletops, playmats and background from this repository, so 
 3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
 4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
 
-On 2026-12-16 the history of `main` was rewritten once, to remove a copy of another importer's script committed by mistake. A clone made before that should be thrown away and cloned again.
+On 2026-12-16 the history of `main` was rewritten once, to remove a copy of another importer's script committed by mistake. It was rewritten again on 2026-12-18, to take a private email address out of six commits. A clone made before that should be thrown away and cloned again.
 
 ### Connecting Claude Code to TTS
 

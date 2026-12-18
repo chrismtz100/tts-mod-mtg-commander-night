@@ -6,6 +6,13 @@ local function cross(a, b)
   return {a[2] * b[3] - a[3] * b[2], a[3] * b[1] - a[1] * b[3], a[1] * b[2] - a[2] * b[1]}
 end
 
+-- Whether a zero is written 0.00000 or -0.00000 depends on the computer's maths library, and means nothing.
+local function unsigned(text) return (text:gsub("%-(0%.0+)%f[%D]", "%1")) end
+
+test("the sign of a zero is ignored, and nothing else", function()
+  eq(unsigned("vn -0.00000 -0.70711 -0.00001\nv -0.00000"), "vn 0.00000 -0.70711 -0.00001\nv 0.00000")
+end)
+
 test("tabletop meshes", function()
   for n = 3, 8 do
     local m = Meshes.prism(n)
@@ -37,14 +44,14 @@ end)
 test("mesh files match the generator", function()
   for n = 3, 8 do
     local f = assert(io.open("assets/mesh/top" .. n .. ".obj"))
-    eq(f:read("a"), Meshes.obj(n)); f:close()
+    eq(unsigned(f:read("a")), unsigned(Meshes.obj(n))); f:close()
   end
 end)
 
 test("the other models match their generator", function()
   for name, text in pairs(Things.files()) do
     local f = assert(io.open("assets/mesh/" .. name .. ".obj"))
-    eq(f:read("a"), text); f:close()
+    eq(unsigned(f:read("a")), unsigned(text)); f:close()
   end
 end)
 
