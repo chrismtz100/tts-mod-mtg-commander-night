@@ -1,6 +1,6 @@
-# MTG Dynamic Table
+# Magic the Gathering: Dynamic Table
 
-<img src="assets/thumbnail.jpg" alt="A six-seat round table in front of a fire" width="480">
+<img src="assets/thumbnail.jpg" alt="A gold hexagon with six playmats around a fire, over the name Magic the Gathering: Dynamic Table" width="480">
 
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
@@ -51,6 +51,7 @@ lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
 lua assets/make_things.lua # rebuild the cannon, tray, chest, markers and boards
 python3 assets/make_mats.py # rebuild the playmats (needs pillow and numpy)
+python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 ```
 
 The table loads its tabletops, playmats and background from this repository, so it must stay public and keep its name, or `BASE` in `Global/mtg/board.lua` and `Global/mtg/mats.lua` must change. TTS remembers files by address: give a changed file a new name.

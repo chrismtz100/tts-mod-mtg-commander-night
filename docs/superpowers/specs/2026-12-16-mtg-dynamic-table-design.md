@@ -211,7 +211,7 @@ None of these has been tried yet. Each could change the design, so check them in
 
 ## Mockup
 
-`2026-12-16-mtg-dynamic-table-mockup.html` in this folder shows both shapes, the timers, the reminder and the settings panel. Its colours and playmats are placeholders.
+A mockup, removed on 2026-12-17 and still in git history, showed both shapes, the timers, the reminder and the settings panel. Its colours and playmats are placeholders.
 
 ## Left to the builder
 

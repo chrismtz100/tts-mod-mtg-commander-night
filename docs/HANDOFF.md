@@ -4,17 +4,17 @@ Written 2026-12-16. To resume with Claude Code, open this folder and say: **"Rea
 
 ## Where things stand
 
-The table is built and works on one computer. Tasks 1 to 10 of the [plan](superpowers/plans/2026-12-16-mtg-dynamic-table.md) are done, and Task 11 is done except for playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 199 passed, 0 failed.
+The table is built and works on one computer. Everything in the first design is done except playing with a friend. The final code review is done; its fixes are in and were checked in TTS on Windows. `lua tests/run.lua` gives 199 passed, 0 failed.
 
-On 2026-12-17 a second round was finished: choosing a seat, Space, snapping, the command zone, the two settings windows and the fireplace. See its [design](superpowers/specs/2026-12-16-table-comfort-design.md) and [plan](superpowers/plans/2026-12-16-table-comfort.md).
+On 2026-12-17 a second round was finished: choosing a seat, Space, snapping, the command zone, the two settings windows and the fireplace. See its [design](superpowers/specs/2026-12-16-table-comfort-design.md).
 
-On the same day the table got its own deck importer, for Archidekt links, and stopped using rikrassen's. See its [design](superpowers/specs/2026-12-17-card-importer-design.md) and [plan](superpowers/plans/2026-12-17-card-importer.md).
+On the same day the table got its own deck importer, for Archidekt links, and stopped using rikrassen's. See its [design](superpowers/specs/2026-12-17-card-importer-design.md).
 
-The night after, the boards got side boards with counters, a dice cannon and a token bag, and the owner's list of 13 changes was built. See its [design](superpowers/specs/2026-12-17-side-boards-design.md), [plan](superpowers/plans/2026-12-17-side-boards.md) and [notes for the owner](NOTES-2026-12-17.md).
+The night after, the boards got side boards with counters, a dice cannon and a token bag, and the owner's list of 13 changes was built. See its [design](superpowers/specs/2026-12-17-side-boards-design.md).
 
 On 2026-12-17 the boards were made larger: the console left the middle, the rows below the mat were halved, cards grew by 5% and dice now land in a tray on each side board. See the [design](superpowers/specs/2026-12-17-bigger-boards-design.md).
 
-- [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner. The mockup is beside it.
+- [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
 - [README](../README.md): what the table does and how to run the tests.
 
@@ -27,11 +27,9 @@ Everything needed is in this repository.
    ```
    git config user.email "66785488+chrismtz100@users.noreply.github.com"
    git update-index --skip-worktree tts-project.json
-   mkdir -p .superpowers/sdd/2026-12-16-mtg-dynamic-table
-   cp docs/superpowers/build-log.md .superpowers/sdd/2026-12-16-mtg-dynamic-table/progress.md
    lua tests/run.lua
    ```
-   The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load. The copy puts the build log where the `superpowers` plugin looks for it.
+   The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load.
 3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
 4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
 5. Connect Claude to TTS, as described in the next section. Claude needs this for the in-game steps, so it can also be done first.
@@ -64,7 +62,7 @@ The build also used the `superpowers` plugin for Claude Code; install it with `/
 ## What is left
 
 1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves.
-2. **Decide about the Workshop.** The picture for it is `assets/thumbnail.jpg` (1024 x 1024), which still shows the table before the side boards. Publishing has not been approved. Nothing in the table needs anyone's permission any more.
+2. **Decide about the Workshop.** The title is **Magic the Gathering: Dynamic Table** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`. Publishing has not been approved. Nothing in the table needs anyone's permission any more.
 
 Also not seen on screen: a spectator's **Choose a seat** button (the script shows it, but screenshots don't work for spectators).
 
@@ -106,13 +104,12 @@ On 2026-12-16 the history of `main` was rewritten once, with the owner's OK, to 
 
 Each gives the reason and what it costs if wrong.
 
-- assets/importer.json is git-ignored — it is rikrassen's code with no licence and the repo is public — cost if wrong: anyone cloning the repo must add the importer themselves.
 - commits use the GitHub no-reply address — public repo, owner's email is private — cost if wrong: none, the account is still credited.
 - Task 1: ring is a coloured root panel with 70 px padding, not borderWidth — TTS caps borderWidth at 32 — cost if wrong: none, checked on screen.
 - Task 1: pasted playmat links are checked with a preview the player confirms, not WebRequest — a request makes the host approve every new website — cost if wrong: a player can press Use on a blank preview and get a blank mat until they pick another.
 - Task 1: importer step tested by calling its service directly and spawning the reply, not through its panel — avoids granting web permission on the owner's behalf — cost if wrong: panel problem surfaces at Task 11.
 - Task 5: meshes and mats are served from the public GitHub repo (raw.githubusercontent.com), not Steam Cloud — owner already approved the public repo, so no extra upload or approval is needed — cost if wrong: if the repo goes private or is renamed, tables lose their tabletop and mats.
-- Task 5: tabletop is two models (felt and a rim 0.02 inch lower), not one — gives the wooden edge in the mockup — cost if wrong: none seen.
+- Task 5: tabletop is two models (felt and a rim 0.02 inch lower), not one — gives a wooden edge — cost if wrong: none seen.
 - Task 5: the mesh test also checks the committed files match the generator.
 - Task 5: TTS's generated per-object script folders are git-ignored and tts-project.json is committed with Global only — they change on every load — cost if wrong: none, board.lua recreates the objects.
 - Task 6: the new state goes live in the same frame as the move, not after settling — a life change made during the 1-2 s settle would otherwise be lost — cost if wrong: an error after that frame can't roll back (only unlocking and unhiding are left by then).
@@ -130,7 +127,6 @@ Each gives the reason and what it costs if wrong.
 - Task 9: two people joining at once is covered by the queue test and a double-click test, not two real clients — hotseat players share one Steam ID — cost if wrong: shows up in Task 11 with friends.
 - Task 10: bags of removed cards sit in the middle of the table, not outside it — there is no floor beyond this table, so a bag outside would fall — cost if wrong: one more thing in the middle until someone moves it.
 - Task 10: loose things that a smaller table would leave behind are brought back onto it — the spec says the middle stays put, but they would have fallen — cost if wrong: none.
-- Task 10: the importer lives only in the save file (and the ignored assets/importer.json) — licence — cost if wrong: a save rebuilt from the repo needs it added by hand.
 - Task 10: cards that appear by themselves on the button rows are lifted onto the mat — that is where the importer drops decks — cost if wrong: a card pasted there jumps up 10 inches.
 - Task 10: every resize first stores a rewind point and blocks others until it ends — cost if wrong: none.
 - Task 10: importing tested by placing a deck where the importer puts it, not by using its panel, which asks the host for web permission — cost if wrong: shows up in Task 11.
