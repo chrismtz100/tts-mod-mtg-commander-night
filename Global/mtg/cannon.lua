@@ -9,7 +9,9 @@ local SLOPE = math.sqrt(0.5) -- the barrel points up by 45 degrees
 local OUT, UP = 1.75, 4.17  -- where a shot starts: this far in front of the cannon, and this high
 local DROP = UP - Board.SURFACE_Y - 0.4
 local ROLL = 1              -- dice stop about where they land on the mat, so aim the whole way
-local PATIENCE = 12         -- seconds to wait for dice to stop
+local SLOW = 2              -- inches and radians a second: below both, a die has too little left to tip over
+local HOLD = 0.25           -- seconds every die must be that slow, its number unchanged, before they are read
+local PATIENCE = 6          -- seconds to wait for that
 
 -- How fast a shot must leave to land `distance` away.
 function Cannon.speed(distance)
@@ -46,6 +48,8 @@ function Cannon.recoil(colour, cannon)
   end
 end
 
+local function slow(v) return v.x * v.x + v.y * v.y + v.z * v.z < SLOW * SLOW end
+
 -- Calls done(values) when these dice have stopped. Dice that were taken away are left out.
 function Cannon.whenStill(dice, done)
   local function report()
@@ -55,11 +59,22 @@ function Cannon.whenStill(dice, done)
     end
     done(values)
   end
+  -- TTS's own `resting` comes about a second after a die's number stops changing: too late to wait for.
+  local since, shown = nil, {}
   local function stopped()
-    for _, o in ipairs(dice) do if not o.isDestroyed() and not o.resting then return false end end
-    return true
+    local still = true
+    for i, o in ipairs(dice) do
+      if not o.isDestroyed() then
+        local value = o.getValue()
+        if value ~= shown[i] or not slow(o.getVelocity()) or not slow(o.getAngularVelocity()) then still = false end
+        shown[i] = value
+      end
+    end
+    if not still then since = nil return false end
+    since = since or Time.time
+    return Time.time - since >= HOLD
   end
-  Wait.time(function() Wait.condition(report, stopped, PATIENCE, report) end, 1.5) -- they rest for a moment before they fly, too
+  Wait.time(function() Wait.condition(report, stopped, PATIENCE, report) end, 0.5) -- let the last one leave the barrel
 end
 
 -- job: seat, kind, count, cannon {x, z, yaw}, x and z (where to), done(values).

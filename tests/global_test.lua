@@ -59,6 +59,9 @@ local function world()
     end
     function o.setVelocity(v) o.speed = v end
     function o.setAngularVelocity() end
+    o.drift, o.spin = {x = 0, y = 0, z = 0}, {x = 0, y = 0, z = 0}
+    function o.getVelocity() return o.drift end
+    function o.getAngularVelocity() return o.spin end
     function o.putObject(other)
       other.gone = true
       data.ContainedObjects[#data.ContainedObjects + 1] = {Nickname = other.name, Memo = other.memo}
@@ -903,6 +906,29 @@ play("fired dice go when the table changes, because the middle moves", function(
   w.click(host, "mtg-console", "settings"); w.click(host, "mtg-settings", "players.1"); w.pass(10)
   eq(#MTG.state().order, 3)
   eq(#getObjectsWithTag("cannon-shot"), 0)
+end)
+
+play("dice are read once they are nearly still and their numbers hold, before TTS calls them resting", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "fire"); w.pass(0.6)
+  local dice = getObjectsWithTag("cannon-shot")
+  for _, d in ipairs(dice) do d.resting, d.value, d.drift = false, 2, {x = 9, y = 0, z = 0} end
+  w.pass(1.5); eq(#host.heard, 0) -- rolling
+  for _, d in ipairs(dice) do d.drift, d.spin = {x = 0.3, y = 0, z = 0}, {x = 0, y = 5, z = 0} end
+  w.pass(0.5); eq(#host.heard, 0) -- spinning on the spot
+  for _, d in ipairs(dice) do d.spin = {x = 0, y = 0.4, z = 0} end
+  w.pass(0.15); dice[1].value = 6 -- tips over at the last moment
+  w.pass(0.2); eq(#host.heard, 0)
+  w.pass(0.2); eq(#host.heard, 1)
+  eq(host.heard[1]:find("6", 1, true) ~= nil, true)
+end)
+
+play("dice that never lie still are read anyway after a while", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "fire"); w.pass(0.6)
+  for _, d in ipairs(getObjectsWithTag("cannon-shot")) do d.value, d.drift = 4, {x = 9, y = 0, z = 0} end
+  w.pass(5); eq(#host.heard, 0)
+  w.pass(2.5); eq(#host.heard, 1)
 end)
 
 play("a die dropped on your own cannon is fired, on someone else's it isn't", function(w)
