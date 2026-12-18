@@ -158,7 +158,7 @@ end)
 
 test("without a partner there is no partner spot, snap point or tax", function()
   local back = SeatPanel.SPOTS.cmdr2
-  eq(SeatPanel.spotAt(back.lx, back.lz), "cmdr1"); eq(SeatPanel.spotAt(back.lx, back.lz + 1.5), nil)
+  eq(SeatPanel.spotAt(back.lx, back.lz), "cmdr1"); eq(SeatPanel.spotAt(back.lx, back.lz + 2), nil)
   eq(#SeatPanel.snapPoints(false), 4); eq(#SeatPanel.snapPoints(true), 5)
   eq(panel(game(2), "Red").nodes["taxn.2"], nil)
 end)
@@ -170,10 +170,10 @@ test("tax is never over a card, and all of the command zone fits in the corner",
     local n = panel(s, "Red").nodes
     for i = 1, partner and 2 or 1 do
       local box, card = n["taxbox." .. i].style, n["spot.cmdr1"].style
-      eq(box.top + box.height <= card.top or box.top >= card.top + card.height, true); eq(box.width < 171 and box.height < 50, true)
+      eq(box.top + box.height <= card.top or box.top >= card.top + card.height, true); eq(box.width <= SeatPanel.SPOT_W and box.height < 50, true)
     end
     eq({n["spot.cmdr1"].style.left, n["spot.cmdr1"].style.top}, {12, 55})
-    eq(n.partner.style.top + n.partner.style.height < 400, true)
+    eq(n.partner.style.top + n.partner.style.height < 450, true)
   end
 end)
 
@@ -251,12 +251,12 @@ test("the cannon opens its window, the last roll stays below the mat, and Add hi
   local n = panel(s, "Red", {rolled = {Red = "3 + 4 = 7"}, rolledWhat = {Red = "2 d6"}}).nodes
   eq({n.cannon.component, n.die, n.fire, n.rolled.props.text, n.rolledlabel.props.text}, {"tts.button", nil, nil, "3 + 4 = 7", "Last roll: 2 d6"})
   eq(panel(s, "Red").nodes.rolledlabel.props.text, "Last roll")
-  -- The last roll sits on the mat, left of the cannon.
+  -- The last roll sits in the mat's bottom right corner, beside the cannon in the side column.
   local box = n.rolledbox.style
-  eq(box.top + box.height <= 1400 and box.left + box.width < n.cannon.style.left, true)
-  near((n.cannon.style.left + n.cannon.style.width / 2 - 1200) / 50, Layout.CANNON.x)
-  near((n.tokenspot.style.left + n.tokenspot.style.width / 2 - 1200) / 50, Layout.TOKENS.x)
-  near((850 - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
+  eq(box.top + box.height <= 50 * Layout.MAT_D and box.left + box.width <= 50 * Layout.MAT_W and box.left + box.width < n.cannon.style.left, true)
+  near((n.cannon.style.left + n.cannon.style.width / 2 - 50 * Layout.HALF) / 50, Layout.CANNON.x)
+  near((n.tokenspot.style.left + n.tokenspot.style.width / 2 - 50 * Layout.HALF) / 50, Layout.TOKENS.x)
+  near((25 * Layout.D - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
   local w = require("mtg.panels.cannon").document({Red = {seat = "Red"}}).nodes
   eq({w.root.props.visibleTo, w["aimdie.d20"].component, w.aimfire.component, w.aimclear.component}, {"Red", "tts.button", "tts.button", "tts.button"})
   eq(panel(s, "Red").nodes.counters.props.visible, true)

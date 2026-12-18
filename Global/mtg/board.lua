@@ -10,7 +10,7 @@ local Board = {}
 Board.SURFACE_Y = 1 -- what cards rest on. Panels must be above it, or their buttons don't work
 Board.BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/"
 
-local HAND_BACK = Layout.D / 2 + Layout.RIM + 2.7 -- hand zone centre, behind the seat's centre
+local HAND_BACK = Layout.D / 2 + Layout.RIM + 3.4 -- hand zone centre, behind the seat's centre
 local RISE = 0.05 -- the surface is this much above the drawn tabletop
 local TOPS = { -- the rim sits a hair lower, so cards lie flat across the join
   {tag = "mtg-table", colour = {r = 0.27, g = 0.22, b = 0.17}, inset = 1.2, drop = 0},
@@ -90,7 +90,7 @@ local function slab(tag, memo, pose, y, w, d, colour, picture)
   return o
 end
 
-local MAT_Z = (Layout.D - Layout.MAT_D) / 2 -- the playmat's middle on the board
+local MAT_X, MAT_Z = Layout.MAT_X, (Layout.D - Layout.MAT_D) / 2 -- the playmat's middle on the board
 
 -- The playmat. TTS can't change a model's picture, so another picture means another model.
 function Board.syncMat(colour, url)
@@ -100,8 +100,8 @@ function Board.syncMat(colour, url)
   if o then return end
   local p = base.getPosition()
   local pose = {x = p.x, z = p.z, yaw = base.getRotation().y}
-  pose.x, pose.z = Layout.toWorld(pose, 0, MAT_Z)
-  slab("mtg-mat", colour, pose, MAT_Y, Layout.W, Layout.MAT_D, WHITE, url)
+  pose.x, pose.z = Layout.toWorld(pose, MAT_X, MAT_Z)
+  slab("mtg-mat", colour, pose, MAT_Y, Layout.MAT_W, Layout.MAT_D, WHITE, url)
 end
 
 local rings = {} -- highlight object -> the colour it shows, or false
@@ -136,8 +136,8 @@ local function syncSeat(s, colour, pose)
   slab("mtg-base", colour, pose, BASE_Y, 2 * Layout.HALF, Layout.D, BASE_COLOUR)
   local mat = tagged("mtg-mat", colour)
   if mat then
-    local x, z = Layout.toWorld(pose, 0, MAT_Z)
-    mat.setScale({Layout.W, 1, Layout.MAT_D})
+    local x, z = Layout.toWorld(pose, MAT_X, MAT_Z)
+    mat.setScale({Layout.MAT_W, 1, Layout.MAT_D})
     place(mat, {x, MAT_Y, z}, pose.yaw)
   end
   Board.syncPanel("mtg-seat", colour, pose)
@@ -181,7 +181,7 @@ end
 
 function Board.handPose(pose)
   local x, z = Layout.toWorld(pose, 0, -HAND_BACK)
-  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {36, 9, 5}}
+  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {Layout.W - 2, 9, 6.5}}
 end
 
 function Board.hand(colour)

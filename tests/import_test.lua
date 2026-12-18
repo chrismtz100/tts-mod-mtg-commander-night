@@ -3,6 +3,7 @@ local Archidekt = require("mtg.archidekt")
 local Tokens = require("mtg.tokens")
 local Cards = require("mtg.cards")
 local Room = require("mtg.room")
+local Layout = require("mtg.layout")
 
 local function uid(n) return string.format("ab%06d-1111-2222-3333-444444444444", n) end
 local function entry(n, name, category, more)
@@ -148,7 +149,7 @@ local ALL = {deck = true, commanders = 2, zone = true, tokens = true}
 local function clear(p, t) return math.abs(p.lx - t.lx) >= 1.1 + t.hx or math.abs(p.lz - t.lz) >= 1.55 + t.hz end
 local function check(plan, things)
   local piles = {plan.deck}
-  if plan.tokens and plan.tokens.lx ~= -21.2 then piles[2] = plan.tokens end -- not in the bag's own place
+  if plan.tokens and plan.tokens.lx ~= Layout.TOKENS.x then piles[2] = plan.tokens end -- not in the bag's own place
   local before = #piles
   for _, c in ipairs(plan.commanders) do piles[#piles + 1] = c end
   for i, p in ipairs(piles) do
@@ -157,7 +158,7 @@ local function check(plan, things)
       local zone = plan.zone and i > before and j > before
       if i ~= j and not zone and not clear(p, {lx = q.lx, lz = q.lz, hx = 1.1, hz = 1.55}) then error("piles touch") end
     end
-    if math.abs(p.lx) + 1.2 > 24 or p.lz + 1.67 > 17 or p.lz - 1.67 < MAT_BOTTOM then error("off the mat") end
+    if math.abs(p.lx) + Room.HX > Layout.HALF or p.lz + Room.HZ > Layout.D / 2 or p.lz - Room.HZ < MAT_BOTTOM then error("off the mat") end
   end
 end
 
@@ -165,14 +166,14 @@ test("on an empty board everything gets its own spot", function()
   local p = Room.plan({}, ALL)
   eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
   eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})
-  eq(p.tokens, {lx = -21.2, lz = -8.7}) -- in its place, the mat's bottom left corner
+  eq(p.tokens, {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z}) -- in its place, in the side column below exile
   check(p, {})
 end)
 
 test("a taken deck spot sends the new deck to clear mat, clear of tapped cards and dice", function()
   local things = {{lx = SPOTS.deck.lx, lz = SPOTS.deck.lz, hx = 1.1, hz = 1.55}, {lx = 18.5, lz = 12.5, hx = 1.55, hz = 1.1}, {lx = 4, lz = 5, hx = 0.4, hz = 0.4}}
   local p = Room.plan(things, ALL)
-  eq(p.deck.lx < 20, true); check(p, things)
+  eq(p.deck.lx + Room.HX <= Layout.MAT_RIGHT, true); check(p, things) -- on the mat
 end)
 
 test("a taken command spot sends the commanders beside the deck", function()
@@ -181,11 +182,11 @@ test("a taken command spot sends the commanders beside the deck", function()
   eq(p.zone, false); check(p, things)
   p = Room.plan({}, {deck = true, commanders = 1, zone = false})
   eq({p.zone, #p.commanders, p.tokens}, {false, 1})
-  eq(math.abs(p.commanders[1].lx - p.deck.lx) < 4, true)
+  eq(math.abs(p.commanders[1].lx - p.deck.lx) < 9, true) -- near the deck
 end)
 
 test("a second bag of tokens goes on the mat", function()
-  local things = {{lx = -21.2, lz = -8.2, hx = 1.3, hz = 1.3}}
+  local things = {{lx = Layout.TOKENS.x, lz = Layout.TOKENS.z + 0.5, hx = 1.3, hz = 1.3}}
   local p = Room.plan(things, ALL)
   eq(p.tokens.lz > MAT_BOTTOM, true); check(p, things)
 end)

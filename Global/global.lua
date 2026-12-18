@@ -25,6 +25,7 @@ local Refill = require("mtg.refill")
 local Importer = require("mtg.importer")
 local Cards = require("mtg.cards")
 local Mats = require("mtg.mats")
+local Frame = require("mtg/frame") -- a slash, as for the other new files
 local View = require("mtg.view")
 
 local s = State.new()
@@ -423,6 +424,35 @@ local function setMat(a, mat)
   if choice.link then choice.link, linkTries = nil, linkTries + 1 end
 end
 
+-- A picture frame on the mat that takes a picture from the player's computer (see mtg.frame).
+local function uploadMat(a)
+  local choice = choosing[a.actor]
+  if not choice or not s.seats[choice.seat] then return end
+  local at = Frame.place(s, choice.seat)
+  local frame = Frame.of(choice.seat)
+  local blank = a.host and not frame -- its Custom window opens on the host's screen: see mtg.frame
+  if frame then
+    frame.setPosition({at.x, at.y, at.z}); frame.setRotation({0, at.yaw, 0})
+  else
+    spawnObjectData({data = Frame.data(choice.seat, at, blank and "" or Mats.url(s.seats[choice.seat].mat, choice.seat))})
+  end
+  choosing[a.actor] = nil -- out of the way of the frame
+  tell(a.actor, "A picture frame is on your playmat. " .. (blank and Frame.HOW_OPEN or Frame.HOW))
+end
+
+-- TTS spawns a frame again when someone gives it a picture in its Custom window.
+local function framed(object)
+  local seat, picture = object.memo, Frame.picture(object)
+  if picture == "" or not s.seats[seat] or picture == Mats.url(s.seats[seat].mat, seat) then return end
+  if not Mats.isLink(picture) then
+    return tell(seat, "That picture is only on your computer, so nobody else could see it. Pick the file again in Edit Custom: TTS puts it in your Steam Cloud.")
+  end
+  s.seats[seat].mat = picture
+  object.destruct()
+  tell(seat, "Your playmat has its new picture.")
+  refresh()
+end
+
 local function setRing(a, hex)
   if choosing[a.actor] then State.setRing(s, choosing[a.actor].seat, hex) end
 end
@@ -504,8 +534,8 @@ local function counterForCard(a, name, hex)
     end
     return true
   end
-  for k = 0, 53 do
-    x, z = Layout.toWorld(pose, -16.6 + 1.9 * math.floor(k / 9), 5.4 - 1.4 * (k % 9))
+  for k = 0, 53 do -- right of the command zone, on the left of the mat
+    x, z = Layout.toWorld(pose, -Layout.HALF + 5.2 + 1.9 * math.floor(k / 9), 4.6 - 1.3 * (k % 9))
     if free() then break end
   end
   spawnObjectData({data = Marker.data(name, hex, {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw})})
@@ -563,6 +593,7 @@ local screenActions = {
     if not choice.link then tell(a.actor, "That isn't a web link, so your playmat wasn't changed. It should start with https://") end
   end,
   use = function(a) if choosing[a.actor] and choosing[a.actor].link then setMat(a, choosing[a.actor].link) end end,
+  upload = uploadMat,
 }
 
 local function removeSeat(a, colour)
@@ -696,6 +727,9 @@ function onPlayerDisconnect(player)
 end
 
 function onObjectSpawn(object)
+  if object.hasTag(Frame.TAG) then
+    return Wait.frames(function() if not object.isDestroyed() then framed(object) end end, 1)
+  end
   if object.type ~= "Card" and object.type ~= "Deck" then return end
   Wait.frames(function() 
     if object.isDestroyed() then return end
@@ -750,7 +784,7 @@ function onLoad(saved)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Kit = Kit,
+MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

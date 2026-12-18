@@ -8,21 +8,21 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the clock, the settings and loose pieces sit at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name. Press **+ Partner** under your commander to add the second, which sits behind the first.
-- **Deck importer.** Press **Import** beside your Deck spot and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a bag of tokens that never runs out land on your board.
-- **Dice cannon.** In the bottom right corner of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows beside the cannon as **Last roll**, with what was fired. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
+- **Deck importer.** Press **Import**, in the top right corner of your mat, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a bag of tokens that never runs out land on your board.
+- **Dice cannon.** At the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows in the mat's bottom right corner as **Last roll**, with what was fired. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
 - **Counters.** A row below your playmat. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
-- **Board Settings.** The gear on your seat opens playmats (pick one, or paste a link to a picture), the color of your turn border, and **Change seat**.
+- **Board Settings.** The gear on your seat opens playmats (pick one, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
 
 ## Importing a deck
 
-Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and a bag with the deck's tokens lands on the **Tokens** spot, in the bottom left corner of your mat. Drag a token out, or right-click and Search to choose one; another copy takes its place. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
+Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and a bag with the deck's tokens lands on the **Tokens** spot, below Exile in the column right of your mat. Drag a token out, or right-click and Search to choose one; another copy takes its place. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
 
 - Each card keeps the printing chosen on Archidekt. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in.
 - Two-sided cards flip to their other face with TTS's states: right-click the card, or use the Page Up and Page Down keys.
-- You can paste a link to a picture for your card backs. It is kept with your seat.
+- Cards come with the official Magic card back. You can paste a link to a picture for your own backs instead. It is kept with your seat.
 - The first time, TTS asks the host to allow `archidekt.com` (decks) and `api.scryfall.com` (tokens). **Allow for This Mod** can be asked again after the table changes; **Allow Always** is asked once. Without Scryfall, decks arrive without tokens.
 - It also asks about `steamcommunity.com`, to show each player's Steam picture beside their name. Refuse it and the first letter of the name is shown instead.
 
@@ -56,10 +56,112 @@ python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 
 The table loads its tabletops, playmats and background from this repository, so it must stay public and keep its name, or `BASE` in `Global/mtg/board.lua` and `Global/mtg/mats.lua` must change. TTS remembers files by address: give a changed file a new name.
 
-`docs/superpowers/findings.md` lists the TTS behaviour that caught us out.
+`docs/superpowers/findings.md` lists the TTS behaviour that caught us out. Read it before changing code. The designs for each round of changes are in `docs/superpowers/specs/`.
+
+### Setting up
+
+1. Clone the repository and install Lua (5.5.1 was used on the Mac; on Windows `winget install DEVCOM.Lua` gives 5.4.6, which also works). Python with pillow and numpy is needed only to redraw playmats.
+2. In the clone, run:
+   ```
+   git config user.email "66785488+chrismtz100@users.noreply.github.com"
+   git update-index --skip-worktree tts-project.json
+   lua tests/run.lua
+   ```
+   The first keeps a private email out of public commits. The second is needed because TTS rewrites that file on every load.
+3. Copy `assets/mtg-dynamic-table.json` into TTS's `Saves` folder. It is the table with two clean seats. Mac: `~/Library/Tabletop Simulator/Saves/`. Windows, usually: `Documents\My Games\Tabletop Simulator\Saves\`.
+4. In TTS, load that save and link this folder as its Project Folder. If TTS asks which scripts to keep, choose the **folder's**.
+
+On 2026-12-16 the history of `main` was rewritten once, to remove a copy of another importer's script committed by mistake. A clone made before that should be thrown away and cloned again.
+
+### Connecting Claude Code to TTS
+
+The server comes with Tabletop Simulator 2.0; there is nothing else to download.
+
+1. Start TTS once. It puts its command-line tool, and its private connection settings, in a `.tts` folder in your home folder.
+2. In TTS, check that **Settings > Other > Tools > AI Assistant Access** is on. It is on by default.
+3. Register the server with Claude Code, once per computer.
+
+   Windows PowerShell:
+   ```powershell
+   claude mcp add --transport stdio --scope user tabletop-simulator -- "$env:USERPROFILE\.tts\tts.exe" mcp
+   ```
+   Mac or Linux:
+   ```sh
+   claude mcp add --transport stdio --scope user tabletop-simulator -- "$HOME/.tts/tts" mcp
+   ```
+4. Restart Claude Code. `claude mcp list` should show `tabletop-simulator` as connected.
+
+If it cannot connect, check that TTS is running and that step 2 is on. The full guide is `README-CLI.md` in the TTS install folder (in Steam: right-click the game, Manage, Browse local files).
+
+**Never share or commit `.tts/automation.json`:** it holds a private key for controlling the game. **Never commit a save that contains a player's Steam name:** saved panels include the names of people who were seated, so search the file first. Saves from before 2026-12-17 may also hold rikrassen's importer, which has no licence to be shared here.
+
+### Working with TTS
+
+- Edit the files here, then Save & Play and wait about 13 seconds. That refreshes scripts only and restarts from the save file. To keep objects or the game state, do a full save of the table.
+- After testing, put the save back to two clean seats.
+- `MTG` in TTS's Lua console exposes the modules, the live state and `MTG.set(state)`. Buttons can be tested without the mouse by calling `onPanelAction({object, actor, steam, host, id, event, value})`.
+- TTS creates folders such as `MTG panel · 1a2b3c/` here. They are ignored and safe to delete while TTS is closed.
+- TTS's Lua has no `//`, bitwise operators, `goto` or `unpack`.
+
+| File | Job |
+|---|---|
+| `Global/global.lua` | Events, button actions, clock tick, choosing seats, save and load |
+| `Global/mtg/layout.lua`, `state.lua`, `clocks.lua` | Rules and geometry, no TTS calls |
+| `Global/mtg/upgrade.lua` | Where things on the boards of older saves go |
+| `Global/mtg/board.lua` | Tabletop, hand zones, panel objects |
+| `Global/mtg/mover.lua` | Moves every card when the table changes |
+| `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
+| `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
+| `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
+| `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
+| `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
+| `Global/mtg/refill.lua` | Keeps the token bags and the dice chest full |
+| `Global/mtg/avatars.lua` | Steam pictures |
+| `Global/mtg/mats.lua`, `frame.lua` | Playmat gallery and links, and the frame for a picture from your own computer |
+| `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background and the light |
+| `Global/mtg/panels/` | What each panel shows |
+| `tests/global_test.lua` | Runs the whole Global script against a small stand-in for TTS |
+
+### Still to do
+
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. A spectator's **Choose a seat** button has also not been seen on screen.
+2. **Decide about the Workshop.** The title is **Magic the Gathering: Dynamic Table** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
+
+Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-dynamic-table`. **Not approved: Steam Cloud uploads and Workshop publishing.**
+
+### Design decisions
+
+Each gives the reason and what it costs if wrong.
+
+- Commits use the GitHub no-reply address — public repo, owner's email is private — cost if wrong: none, the account is still credited.
+- Ring is a coloured root panel with 70 px padding, not borderWidth — TTS caps borderWidth at 32 — cost if wrong: none, checked on screen.
+- Pasted playmat links are checked with a preview the player confirms, not WebRequest — a request makes the host approve every new website — cost if wrong: a player can press Use on a blank preview and get a blank mat until they pick another.
+- Importer step tested by calling its service directly and spawning the reply, not through its panel — avoids granting web permission on the owner's behalf — cost if wrong: panel problem surfaces when playing with a friend.
+- Meshes and mats are served from the public GitHub repo (raw.githubusercontent.com), not Steam Cloud — owner already approved the public repo, so no extra upload or approval is needed — cost if wrong: if the repo goes private or is renamed, tables lose their tabletop and mats.
+- Tabletop is two models (felt and a rim 0.02 inch lower), not one — gives a wooden edge — cost if wrong: none seen.
+- The mesh test also checks the committed files match the generator.
+- TTS's generated per-object script folders are git-ignored and tts-project.json is committed with Global only — they change on every load — cost if wrong: none, board.lua recreates the objects.
+- The new state goes live in the same frame as the move, not after settling — a life change made during the 1-2 s settle would otherwise be lost — cost if wrong: an error after that frame can't roll back (only unlocking and unhiding are left by then).
+- Every loose object is locked during a move, not only those on moving seats — the tabletop itself is swapped — cost if wrong: none seen.
+- Resize also waits for cards in flight and takes an optional `before` step (for bagging a removed seat).
+- Control IDs are name.arg.arg, not name:arg:arg — TTS refuses colons — cost if wrong: none.
+- Documents validated by setDocument accepting them in the game for 2, 4 and 8 seats plus a screenshot, not tts_ui_authoring_validate — same parser, no huge payload — cost if wrong: an ignored style name would only show as a visual flaw.
+- When the current player becomes a spectator in hotseat, TTS's own turn marker sticks and ignores direct sets; left as is, our ring and turn stay right — cost if wrong: the same could happen online; check with real friends.
+- Settings and life totals have their own files (panels/settings.lua, panels/life.lua) and the settings panel its own object — one object holds one document — cost if wrong: none.
+- Settings turn to face the host's seat — readable wherever the host sits — cost if wrong: none.
+- Clock drift checked over about 70 s plus a pause, not five minutes — the clock adds real elapsed time, so error cannot build up — cost if wrong: none expected.
+- The scoreboard collapses by changing which colours may see it, not a per-player property — survives redraws — cost if wrong: all spectators share one setting.
+- People TTS seats at a colour without a seat are moved to a free seat, or to spectator — otherwise the host starts at a seat that doesn't exist — cost if wrong: none seen.
+- The host answers joiners through an on-screen panel, not TTS's dialog — that dialog never reports "no" — cost if wrong: none.
+- Two people joining at once is covered by the queue test and a double-click test, not two real clients — hotseat players share one Steam ID — cost if wrong: shows up when playing with friends.
+- Bags of removed cards sit in the middle of the table, not outside it — there is no floor beyond this table, so a bag outside would fall — cost if wrong: one more thing in the middle until someone moves it.
+- Loose things that a smaller table would leave behind are brought back onto it — the spec says the middle stays put, but they would have fallen — cost if wrong: none.
+- Cards that appear by themselves on the button rows are lifted onto the mat — that is where the importer drops decks — cost if wrong: a card pasted there jumps up 10 inches.
+- Every resize first stores a rewind point and blocks others until it ends — cost if wrong: none.
+- Importing tested by placing a deck where the importer puts it, not by using its panel, which asks the host for web permission — cost if wrong: shows up when playing with a friend.
 
 ## Credits
 
-The playmats, models and card back here are original. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
+The playmats and models here are original. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The background is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
 
 Magic: The Gathering belongs to Wizards of the Coast. This is an unofficial fan project.

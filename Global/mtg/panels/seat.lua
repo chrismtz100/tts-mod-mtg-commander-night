@@ -1,7 +1,7 @@
 -- The panel on each board: card spots and controls. 50 pixels are one inch. The playmat and the
 -- highlight under it are solid objects, made in board.lua. Below the mat, from the left: life and turns,
--- commander damage and counters in three rows. The cannon, what it last showed and the place for the
--- token bag are along the bottom of the mat.
+-- commander damage and counters in three rows. Down the side column right of the mat: deck, grave,
+-- exile, the place for the token bag and the cannon. What the cannon last showed is in the mat's corner.
 local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
 local Mats = require("mtg.mats")
@@ -17,20 +17,27 @@ SeatPanel.DEADLY = 10 -- poison counters
 local HEX, DIM = SeatPanel.HEX, "#b9ab98"
 
 local WIDTH, HEIGHT, MAT = 50 * Layout.W, 50 * Layout.D, 50 * Layout.MAT_D
+local MAT_W = 50 * Layout.MAT_W -- the mat and the rows below it are this wide; the side column is right of them
 local FACE = Layout.FACE.size
-local SPOT_W, SPOT_H = 142, 194
+local SPOT_W, SPOT_H = 180, 248 -- a card with a little room around it
+SeatPanel.SPOT_W, SeatPanel.SPOT_H = SPOT_W, SPOT_H
 
 -- Where cards go, in pixels from the top left of the seat. The partner's card lies behind the
--- commander's, with its top edge showing.
+-- commander's, with its top edge showing. Deck, grave and exile are down the side column, each with
+-- its name below it.
+local SIDE_COLUMN, STEP, LABEL_H = MAT_W + (50 * Layout.SIDE - SPOT_W) / 2, SPOT_H + 34, 32
 local BOXES = {
   cmdr2 = {12, 10}, cmdr1 = {12, 55},
-  deck = {2223, 25, "Deck"}, grave = {2223, 290, "Grave"}, exile = {2223, 555, "Exile"},
+  deck = {SIDE_COLUMN, 10, "Deck"}, grave = {SIDE_COLUMN, 10 + STEP, "Grave"}, exile = {SIDE_COLUMN, 10 + 2 * STEP, "Exile"},
 }
+local IMPORT = {MAT_W - 12 - SPOT_W, 12, SPOT_W, 34} -- the Import button, in the mat's top right corner
 SeatPanel.SPOTS = {} -- the same centres in seat inches
 for name, b in pairs(BOXES) do
   SeatPanel.SPOTS[name] = {lx = (b[1] + SPOT_W / 2 - WIDTH / 2) / 50, lz = (HEIGHT / 2 - b[2] - SPOT_H / 2) / 50}
 end
 SeatPanel.MAT_BOTTOM = (HEIGHT / 2 - MAT) / 50
+SeatPanel.IMPORT = {lx = (IMPORT[1] + IMPORT[3] / 2 - WIDTH / 2) / 50, lz = (HEIGHT / 2 - IMPORT[2] - IMPORT[4] / 2) / 50,
+  hx = IMPORT[3] / 100, hz = IMPORT[4] / 100} -- in seat inches: its middle and half its size
 
 -- The spot at this place. Where the two commander spots overlap, the nearer one.
 function SeatPanel.spotAt(lx, lz, partner)
@@ -68,7 +75,7 @@ local function drawSpot(d, name, label)
   local b = BOXES[name]
   Kit.box(d, "spot." .. name, b[1], b[2], SPOT_W, SPOT_H, "#00000048",
     {borderWidth = 3, borderColor = "#ffffff80", radius = 10})
-  if label then Kit.text(d, "label." .. name, b[1] - 30, b[2] + SPOT_H + 2, SPOT_W + 60, 36, label, 28, OUTLINED) end
+  if label then Kit.text(d, "label." .. name, b[1] - 30, b[2] + SPOT_H + 2, SPOT_W + 60, LABEL_H, label, 28, OUTLINED) end
 end
 
 local TAX_H = 34
@@ -100,7 +107,7 @@ local function drawCommandZone(d, seat)
 end
 
 local CHIP = {textAlign = "center", fontStyle = "bold"}
-local LEFT_END = 2388 -- the rows below the mat end here
+local LEFT_END = MAT_W - 12 -- the rows below the mat end here
 local function drawDamage(d, s, colour, ctx)
   local seat, others, at = s.seats[colour], {}, 0
   for i, c in ipairs(s.order) do if c == colour then at = i end end
@@ -130,7 +137,7 @@ local function drawDamage(d, s, colour, ctx)
 end
 
 -- The third row: the seat's own counters. Poison is always the first and turns red at DEADLY.
-local COUNTER_W = 180
+local COUNTER_W = 176
 local function drawCounters(d, seat)
   local y = MAT + 202
   Kit.text(d, "countlabel", 20, y, 160, 90, "Counters", 26, {color = DIM})
@@ -149,8 +156,8 @@ local function drawCounters(d, seat)
     "Counters for you or for a card, or with your own name").props.visible = #seat.counters < State.MOST_COUNTERS
 end
 
--- On the mat, in its bottom corners: a click area over the cannon, which opens the cannon's window, and
--- the place for the token bag. Left of the cannon: what the last shot was, and what it showed.
+-- At the foot of the side column: the place for the token bag and a click area over the cannon, which
+-- opens the cannon's window. In the mat's bottom right corner: what the last shot was, and what it showed.
 local function corner(spot) return 50 * spot.x + WIDTH / 2, HEIGHT / 2 - 50 * spot.z end
 local CORNER = 50 * 2 * Layout.CORNER
 local function drawDice(d, rolled, what)
@@ -158,8 +165,9 @@ local function drawDice(d, rolled, what)
   Kit.button(d, "cannon", cx - CORNER / 2, cy - CORNER / 2, CORNER, CORNER, "", 20, {background = "#00000000"},
     "Dice cannon: choose dice and fire")
   local tx, ty = corner(Layout.TOKENS)
-  Kit.box(d, "tokenspot", tx - CORNER / 2, ty - CORNER / 2, CORNER, CORNER, "#00000048", {borderWidth = 3, borderColor = "#ffffff60", radius = 14})
-  Kit.text(d, "tokenlabel", tx - CORNER / 2, ty - CORNER / 2 - 36, CORNER, 34, "Tokens", 26, OUTLINED)
+  local tw, th = 100 * Layout.TOKENS.hx, 100 * Layout.TOKENS.hz
+  Kit.box(d, "tokenspot", tx - tw / 2, ty - th / 2, tw, th, "#00000048", {borderWidth = 3, borderColor = "#ffffff80", radius = 10})
+  Kit.text(d, "tokenlabel", tx - tw / 2 - 30, ty + th / 2 + 2, tw + 60, LABEL_H, "Tokens", 28, OUTLINED)
   local rx, ry = corner(Layout.LAST_ROLL)
   local w, h = 50 * Layout.LAST_ROLL.w, 50 * Layout.LAST_ROLL.d
   rx, ry = rx - w / 2, ry - h / 2
@@ -188,7 +196,7 @@ function SeatPanel.document(s, colour, ctx)
 
   drawCommandZone(d, seat)
   for _, name in ipairs({"deck", "grave", "exile"}) do drawSpot(d, name, BOXES[name][3]) end
-  Kit.button(d, "import", BOXES.deck[1] - SPOT_W - 12, BOXES.deck[2], SPOT_W, 34, "Import", 22,
+  Kit.button(d, "import", IMPORT[1], IMPORT[2], IMPORT[3], IMPORT[4], "Import", 22,
     {radius = 6, background = "#1a1512d0"}, "Bring in a deck from Archidekt")
 
   local y, h = MAT + 8, 86 -- one row: who, their time, life and the buttons

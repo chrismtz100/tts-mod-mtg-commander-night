@@ -34,16 +34,18 @@ end)
 
 test("rect rows face each other", function()
   local seats = Layout.compute(rect(2)).seats
-  eq(seats.Red, {x = 25, z = -18, yaw = 0})
-  eq(seats.Blue, {x = 25, z = 18, yaw = 180})
+  local x, z = Layout.HALF + Layout.GAP / 2, Layout.RECT_HALF_GAP + Layout.D / 2
+  eq(seats.Red, {x = x, z = -z, yaw = 0})
+  eq(seats.Blue, {x = x, z = z, yaw = 180})
 end)
 
 test("round faces the middle", function()
   local seats = Layout.compute(round(6)).seats
-  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -60.30)
+  local out = (2 * Layout.HALF + Layout.GAP) / (2 * math.tan(math.pi / 6)) + Layout.D / 2
+  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -out)
   eq(seats.Blue.yaw, 60)
   for c, p in pairs(seats) do
-    local x, z = Layout.toWorld(p, 0, 60.3013)
+    local x, z = Layout.toWorld(p, 0, out)
     near(x, 0, 0.02); near(z, 0, 0.02)
   end
 end)
@@ -53,11 +55,11 @@ test("round seats never overlap", function()
     local seats = Layout.compute(round(n)).seats
     for c, p in pairs(seats) do
       for sx = -1, 1 do for sz = -1, 1 do
-        local x, z = Layout.toWorld(p, sx * 24, sz * 17)
+        local x, z = Layout.toWorld(p, sx * Layout.HALF, sz * Layout.D / 2)
         for other, q in pairs(seats) do
           if other ~= c then
             local lx, lz = Layout.toLocal(q, x, z)
-            if math.abs(lx) < 24 - 0.001 and math.abs(lz) < 17 - 0.001 then
+            if math.abs(lx) < Layout.HALF - 0.001 and math.abs(lz) < Layout.D / 2 - 0.001 then
               error(n .. " seats: " .. c .. " overlaps " .. other)
             end
           end
@@ -74,8 +76,8 @@ end)
 
 test("table size", function()
   local r8, o8 = Layout.compute(rect(8)), Layout.compute(round(8))
-  near(r8.table.scaleX, 111.2); near(r8.table.scaleZ, 36.8); near(r8.table.x, -10)
-  eq(o8.table.sides, 8); near(o8.table.scaleX, 96.16); near(o8.table.scaleZ, 96.16)
+  near(r8.table.scaleX, 90); near(r8.table.scaleZ, 27.48); near(r8.table.x, -10)
+  eq(o8.table.sides, 8); near(o8.table.scaleX, 74.04); near(o8.table.scaleZ, 74.04)
 end)
 
 local function inBox(x, z, box, edge) return math.abs(x - box.x) <= box.w - edge and math.abs(z - box.z) <= box.d - edge end
@@ -86,12 +88,12 @@ test("the console and chest use the empty seat, or a strip added on the left", f
     local e, left = l.extras, math.huge
     for _, p in pairs(l.seats) do left = math.min(left, p.x) end
     eq(e.added == true, n % 2 == 0)
-    if e.added then eq(e.x + e.w < left - 24, true) -- nothing further left but the rim
+    if e.added then eq(e.x + e.w < left - Layout.HALF, true) -- nothing further left but the rim
     elseif n ~= 7 then eq(e.x <= left, true) end
     eq(inBox(l.console.x, l.console.z, e, 6.8) and inBox(l.chest.x, l.chest.z, e, 3), true)
     for _, p in pairs(l.seats) do
       local dx, dz = math.abs(p.x - e.x), math.abs(p.z - e.z)
-      if dx < 24 + e.w and dz < 17 + e.d then error(n .. ": a seat is on the extras") end
+      if dx < Layout.HALF + e.w and dz < Layout.D / 2 + e.d then error(n .. ": a seat is on the extras") end
     end
     for _, side in ipairs({-1, 1}) do -- on the table, and where TTS leaves things alone
       eq(math.abs(e.x + side * e.w - l.table.x) < l.table.scaleX, true)
@@ -161,7 +163,7 @@ test("the chest and places for bags are clear of seats, life totals and the cons
         local x, z, w, h = place[1], place[2], place[3], place[4]
         for _, p in pairs(l.seats) do
           local lx, lz = Layout.toLocal(p, x, z)
-          if math.abs(lx) < 24 + w and math.abs(lz) < 17 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
+          if math.abs(lx) < Layout.HALF + w and math.abs(lz) < Layout.D / 2 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
         end
         for _, p in pairs(l.life or {}) do
           local lx, lz = Layout.toLocal(p, x, z)
@@ -200,28 +202,32 @@ test("dice land in the middle of the seat's own mat, and the cannon faces there"
     State.setShape(s, shape)
     for c, p in pairs(Layout.compute(s).seats) do
       local lx, lz = Layout.toLocal(p, Layout.target(s, c))
-      near(lx, 0); near(lz, Layout.D / 2 - Layout.MAT_D / 2)
+      near(lx, Layout.MAT_X); near(lz, Layout.D / 2 - Layout.MAT_D / 2)
       local cannon = Layout.cannon(s, c)
       local tx, tz = Layout.target(s, c)
       local a = math.rad(cannon.yaw)
       local along, across = (tx - cannon.x) * math.sin(a) + (tz - cannon.z) * math.cos(a), (tx - cannon.x) * math.cos(a) - (tz - cannon.z) * math.sin(a)
-      eq(along > 20, true); near(across, 0)
+      eq(along > 12, true); near(across, 0)
     end
   end
-  -- The cannon and the token place are in the mat's bottom corners, on the mat and clear of its spots.
-  local matBottom, SPOTS = Layout.D / 2 - Layout.MAT_D, require("mtg.panels.seat").SPOTS
-  for _, corner in ipairs({Layout.CANNON, Layout.TOKENS}) do
-    eq(corner.z - Layout.CORNER >= matBottom and math.abs(corner.x) + Layout.CORNER <= Layout.HALF, true)
-    for name, spot in pairs(SPOTS) do
-      if math.abs(spot.lx - corner.x) < 1.42 + Layout.CORNER and math.abs(spot.lz - corner.z) < 1.94 + Layout.CORNER then error(name .. " is on a corner") end
-    end
+  -- Down the side column: deck, grave, exile, the token place, then the cannon at the bottom, each
+  -- inside the column, on the board and clear of the others.
+  local SeatPanel = require("mtg.panels.seat")
+  local matBottom, SPOTS, SW, SH = Layout.D / 2 - Layout.MAT_D, SeatPanel.SPOTS, SeatPanel.SPOT_W / 100, SeatPanel.SPOT_H / 100
+  local t, c = Layout.TOKENS, Layout.CANNON
+  local column = {
+    {SPOTS.deck.lx, SPOTS.deck.lz, SW, SH}, {SPOTS.grave.lx, SPOTS.grave.lz, SW, SH}, {SPOTS.exile.lx, SPOTS.exile.lz, SW, SH},
+    {t.x, t.z, t.hx, t.hz}, {c.x, c.z, Layout.CORNER, Layout.CORNER},
+  }
+  for i, b in ipairs(column) do
+    eq(b[1] - b[3] >= Layout.MAT_RIGHT and b[1] + b[3] <= Layout.HALF and b[2] + b[4] <= Layout.D / 2 and b[2] - b[4] >= -Layout.D / 2, true)
+    if i > 1 then eq(b[2] + b[4] <= column[i - 1][2] - column[i - 1][4], true) end -- below the one before
   end
-  eq(Layout.CANNON.x > 0 and Layout.TOKENS.x < 0, true)
-  local roll = Layout.LAST_ROLL -- left of the cannon, on the mat, clear of the spots
-  eq(roll.z - roll.d / 2 >= matBottom and roll.x + roll.w / 2 < Layout.CANNON.x - Layout.CORNER, true)
-  for name, spot in pairs(SPOTS) do
-    if math.abs(spot.lx - roll.x) < 1.42 + roll.w / 2 and math.abs(spot.lz - roll.z) < 1.94 + roll.d / 2 then error(name .. " is on the last roll") end
-  end
+  eq(Layout.MAT_X - Layout.MAT_W / 2, -Layout.HALF) -- the mat starts at the board's left edge
+  local roll = Layout.LAST_ROLL -- on the mat, in its bottom right corner, clear of the Import button
+  eq(roll.z - roll.d / 2 >= matBottom and roll.x + roll.w / 2 <= Layout.MAT_RIGHT, true)
+  local import = SeatPanel.IMPORT
+  eq(import.lx + import.hx <= Layout.MAT_RIGHT and import.lz + import.hz <= Layout.D / 2, true)
 end)
 
 test("the old places are those of the smaller boards", function()

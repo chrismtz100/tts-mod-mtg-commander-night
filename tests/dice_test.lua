@@ -25,7 +25,7 @@ test("every cannon faces the middle of its own mat", function()
         local far = math.sqrt((x - cannon.x) ^ 2 + (z - cannon.z) ^ 2)
         local a = math.rad(cannon.yaw)
         near(cannon.x + far * math.sin(a), x, 0.01); near(cannon.z + far * math.cos(a), z, 0.01)
-        if far < 20 or far > 26 then error(shape .. n .. " " .. c .. " shoots " .. far) end
+        if far < 13 or far > 25 then error(shape .. n .. " " .. c .. " shoots " .. far) end
       end
     end
   end

@@ -1,12 +1,13 @@
 -- Board Settings: the playmat (from the gallery, or a pasted link that the player checks in a preview
--- first) and the colour of the highlight around the board.
+-- first, or from their computer through a picture frame: see mtg.frame) and the colour of the highlight
+-- around the board.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Mats = require("mtg.mats")
 local Picker = {}
 
 local BORDER = 5
-local WIDTH, HEIGHT = 900 + 2 * BORDER, 764 + 2 * BORDER -- positions count from inside the border
+local WIDTH, HEIGHT = 900 + 2 * BORDER, 874 + 2 * BORDER -- positions count from inside the border
 
 Picker.COLOURS = {"#ff3b3b", "#ff8a3d", "#ffd24a", "#6be04b", "#2fe0c8", "#3da5ff", "#a66bff", "#ff5fc4"}
 
@@ -40,17 +41,23 @@ function Picker.document(choosing, tries)
   Kit.only(Kit.add(d, "preview", "tts.image", 650, 416, 220, 106, {image = "", scale = "crop"}, {background = "#1a1512", radius = 8}), linked)
   Kit.only(Kit.button(d, "use", 650, 530, 220, 40, "Use this picture", 20, {background = "#4f6f3a"}), linked)
 
-  Kit.box(d, "line", 30, 586, 840, 2, "#4a3d33")
-  Kit.text(d, "ringlabel", 30, 598, 190, 34, "Highlight color", 21, {fontStyle = "bold"})
-  Kit.text(d, "ringhint", 215, 598, 480, 34, "The border around your board on your turn", 17, {color = "#b9ab98"})
+  Kit.text(d, "uploadlabel", 30, 576, 600, 34, "Or use a picture from your computer", 21, {fontStyle = "bold"})
+  Kit.button(d, "upload", 30, 618, 260, 46, "Upload a picture...", 20, {background = "#4f6f3a"})
+  local how = Kit.text(d, "uploadhint", 310, 612, 560, 60, "Puts a picture frame on your playmat. Right-click it, More Actions >\n" ..
+    "Edit Custom, drop your file on Image (or use its folder), then Apply.", 16, {color = "#b9ab98"})
+  how.style.top, how.style.height = 612, 60
+
+  Kit.box(d, "line", 30, 696, 840, 2, "#4a3d33")
+  Kit.text(d, "ringlabel", 30, 708, 190, 34, "Highlight color", 21, {fontStyle = "bold"})
+  Kit.text(d, "ringhint", 215, 708, 480, 34, "The border around your board on your turn", 17, {color = "#b9ab98"})
   for i, hex in ipairs(Picker.COLOURS) do
-    Kit.button(d, "ring." .. i, 30 + (i - 1) * 58, 640, 48, 48, " ", 18, {background = hex, radius = 24})
+    Kit.button(d, "ring." .. i, 30 + (i - 1) * 58, 750, 48, 48, " ", 18, {background = hex, radius = 24})
   end
-  Kit.button(d, "ringcustom", 506, 640, 130, 48, "Custom...", 20)
-  Kit.button(d, "ringreset", 648, 640, 148, 48, "Seat color", 20)
-  Kit.box(d, "ringnow", 812, 640, 58, 48, "#4a3d33", {radius = 8, borderWidth = 2, borderColor = "#ffffff80"})
-  Kit.button(d, "changeseat", 30, 702, 230, 42, "Change seat", 19)
-  Kit.text(d, "spacehint", 280, 702, 590, 42, "Space can center on your seat: bind it once in Menu > Game Options > Game Keys.", 16, {color = "#b9ab98"})
+  Kit.button(d, "ringcustom", 506, 750, 130, 48, "Custom...", 20)
+  Kit.button(d, "ringreset", 648, 750, 148, 48, "Seat color", 20)
+  Kit.box(d, "ringnow", 812, 750, 58, 48, "#4a3d33", {radius = 8, borderWidth = 2, borderColor = "#ffffff80"})
+  Kit.button(d, "changeseat", 30, 812, 230, 42, "Change seat", 19)
+  Kit.text(d, "spacehint", 280, 812, 590, 42, "Space can center on your seat: bind it once in Menu > Game Options > Game Keys.", 16, {color = "#b9ab98"})
   return d
 end
 

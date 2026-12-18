@@ -209,3 +209,5 @@ Not checked: another person's screen.
 - TTS's d10 (`Die_10`) shows faces 0 to 9, and `getValue` gives 10 for the 0. The dice cannon counts it as 10.
 - A see-through button on a board's panel, under a locked, non-interactable model, still gets the click: that is how clicking the cannon opens its window.
 - A new script file needs a slashed require here too: `require("mtg/panels/cannon")`. With dots, loading failed with "no such module has been registered", only in the system chat.
+- Scripts can't open a file picker or read the player's files. TTS's own Custom window can: its Image field takes a dropped file or one picked with its folder button, puts local files in the player's Steam Cloud by itself, and Apply spawns the object again (`onObjectSpawn` fires) with the new link. That is how a playmat comes from a player's computer.
+- A `Custom_Tile` spawned with no image opens its Custom window at once, on the screen of whoever spawned it: for a script, the host. Closing that window without applying deletes the object. On an object that has a picture, the window is under right-click > More Actions > Edit Custom.

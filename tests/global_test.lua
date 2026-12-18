@@ -47,7 +47,10 @@ local function world()
     function o.setColorTint(c) o.tint = c end
     function o.setName(n) o.name = n end
     function o.setDescription() end
-    function o.getCustomObject() return data.CustomMesh and {diffuse = data.CustomMesh.DiffuseURL, collider = data.CustomMesh.ColliderURL} or {} end
+    function o.getCustomObject()
+      if data.CustomImage then return {image = data.CustomImage.ImageURL} end
+      return data.CustomMesh and {diffuse = data.CustomMesh.DiffuseURL, collider = data.CustomMesh.ColliderURL} or {}
+    end
     function o.setVelocity(v) o.speed = v end
     function o.setAngularVelocity() end
     function o.putObject(other)
@@ -450,6 +453,30 @@ play("snap points follow the partner button", function(w)
   eq(#MTG.Board.seatObject("Red").snaps, 5)
 end)
 
+play("a picture frame puts a picture from the cloud on the playmat, and turns down one only on this computer", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w)
+  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "upload")
+  local frames = getObjectsWithTag("mtg-frame")
+  eq(#frames, 1); eq(frames[1].memo, "Red"); eq(w.panel("mtg-picker").doc, nil)
+  eq(frames[1].data.CustomImage.ImageURL, "") -- blank, so its Custom window opens for the host
+  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "upload")
+  eq(#getObjectsWithTag("mtg-frame"), 1) -- the same frame, brought back
+  frames[1].data.CustomImage.ImageURL = "file:///Users/me/mat.png"
+  onObjectSpawn(frames[1]); w.pass(0.1)
+  eq(frames[1].gone, nil); eq(MTG.state().seats.Red.mat, "")
+  frames[1].data.CustomImage.ImageURL = "https://steamusercontent-a.akamaihd.net/ugc/1/ABC/"
+  onObjectSpawn(frames[1]); w.pass(0.1)
+  eq(frames[1].gone, true); eq(MTG.state().seats.Red.mat, "https://steamusercontent-a.akamaihd.net/ugc/1/ABC/")
+
+  -- Anyone else's frame starts with their playmat, which isn't taken as a new one.
+  w.click(bo, "mtg-seat", "board"); w.click(bo, "mtg-picker", "upload")
+  local theirs = MTG.Frame.of("Blue")
+  eq(theirs.data.CustomImage.ImageURL, MTG.Mats.url("", "Blue"))
+  onObjectSpawn(theirs); w.pass(0.1)
+  eq(theirs.gone, nil); eq(MTG.state().seats.Blue.mat, "")
+end)
+
 play("Board Settings stays open after a choice, and a late colour answer is harmless", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
@@ -532,7 +559,7 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
   eq({bag.name, #bag.getObjects(), bag.getObjects()[1].nickname}, {"Tokens: My deck", 1, "Treasure\nToken Artifact"})
   local lx, lz = MTG.Layout.toLocal(MTG.Layout.compute(MTG.state()).seats.Blue, bag.data.Transform.posX, bag.data.Transform.posZ)
-  near(lx, -21.2); near(lz, -8.7)
+  near(lx, MTG.Layout.TOKENS.x); near(lz, MTG.Layout.TOKENS.z)
   eq(bo.heard, {"Imported 100 cards and a bag with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
 end)
 
@@ -682,7 +709,7 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 3 do
+  for board = 1, 5 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -690,15 +717,19 @@ play("saves with smaller boards are carried over once, with nothing on another b
     for _ = 1, 2 do MTG.State.addSeat(MTG.state()) end
     local saved = onSave()
     saved.slots, saved.order = {Red = 0, Blue = 1, White = 2, Green = 3}, {"White", "Red", "Blue", "Green"} -- as it was then
-    if board == 3 then saved.slots = MTG.Layout.rectSlots(saved.order) end
+    if board >= 3 then saved.slots = MTG.Layout.rectSlots(saved.order) end
     saved.seats.Green.partner, saved.turn = true, "Red"
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
-    local places = board == 3 and {{-14.5, -1}, {15.88, 6.26}, {-16.3, 10.96}, {3, 2}} or {{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}
+    local places = board == 5 and {{-12, -1}, {13.5, 3.78}, {-13.96, 8.76}, {3, 2}}
+      or board == 4 and {{-14.5, -1}, {21.88, 9.26}, {-22.34, 13.96}, {3, 2}}
+      or board == 3 and {{-14.5, -1}, {15.88, 6.26}, {-16.3, 10.96}, {3, 2}} or {{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}
     for c, pose in pairs(old.seats) do
       for _, at in ipairs(places) do
         local x, z = MTG.Layout.toWorld(pose, at[1], at[2])
-        cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = w.object({type = "Card", x = x, z = z})}
+        local o = w.object({type = "Card", x = x, z = z})
+        if board >= 4 then o.scale = {x = 1.05, y = 1, z = 1.05} end -- cards were that size then
+        cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = o}
       end
     end
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
@@ -707,27 +738,31 @@ play("saves with smaller boards are carried over once, with nothing on another b
       local seats = MTG.Layout.compute(MTG.state()).seats
       for _, card in ipairs(cards) do
         local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
-        if board == 3 and (card.lx == 3 or card.lx == -14.5) then near(lx, card.lx * 4 / 3); near(lz, -11 + (card.lz + 10) * 28 / 24)
-        elseif card.lx == 3 or card.lx == -14.5 then near(lx, card.lx); near(lz, card.lz + 2)
+        local mat = ({[3] = {x = 18, low = -10, high = 14}, [4] = {x = 24, low = -11, high = 17}, [5] = {x = 16, low = -6.34, high = 12.34}})[board]
+        local bottom = MTG.SeatPanel.MAT_BOTTOM
+        if mat and (card.lx == 3 or card.lx == -14.5 or card.lx == -12) then
+          near(lx, MTG.Layout.MAT_X + card.lx * MTG.Layout.MAT_W / 2 / mat.x)
+          near(lz, bottom + (card.lz - mat.low) * (MTG.Layout.D / 2 - bottom) / (mat.high - mat.low))
+        elseif card.lx == 3 or card.lx == -14.5 then near(lx, MTG.Layout.MAT_X + card.lx); near(lz, card.lz + 2)
         else eq(MTG.SeatPanel.spotAt(lx, lz, true), card.lx < 0 and "cmdr1" or "grave") end
-        eq(card.o.locked, false); near(card.o.scale.x, 1.05)
+        eq(card.o.locked, false); near(card.o.scale.x, MTG.Cards.SCALE)
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 4)
+    saved = onSave(); eq(saved.board, 6)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
 end)
 
-play("cards are 5% larger, unless someone chose another size", function(w)
+play("cards are 40% larger, unless someone chose another size", function(w)
   local host = table2(w)
   press(w, host); answer(w, deckOf(1, 3)); answer(w, SILENT)
-  for _, p in ipairs(piles()) do near(p.o.scale.x, 1.05) end
-  local plain, big = w.object({type = "Card"}), w.object({type = "Card"})
-  big.scale = {x = 2, y = 1, z = 2}
-  onObjectSpawn(plain); onObjectSpawn(big); w.pass(0.5)
-  eq({plain.scale.x, big.scale.x}, {1.05, 2})
+  for _, p in ipairs(piles()) do near(p.o.scale.x, 1.4) end
+  local plain, old, big = w.object({type = "Card"}), w.object({type = "Card"}), w.object({type = "Card"})
+  old.scale, big.scale = {x = 1.05, y = 1, z = 1.05}, {x = 2, y = 1, z = 2} -- old: from before the boards were 32 wide
+  onObjectSpawn(plain); onObjectSpawn(old); onObjectSpawn(big); w.pass(0.5)
+  eq({plain.scale.x, old.scale.x, big.scale.x}, {1.4, 1.4, 2})
 end)
 
 play("a token that leaves the bag is replaced once, and not while its kind is still inside", function(w)

@@ -91,7 +91,9 @@ end
 function Tools.fitCard(o)
   if o.type ~= "Card" and o.type ~= "Deck" then return end
   local size = o.getScale()
-  if math.abs(size.x - 1) < 0.001 and math.abs(size.z - 1) < 0.001 then o.setScale({Cards.SCALE, size.y, Cards.SCALE}) end
+  for _, old in ipairs({1, Cards.OLD_SCALE}) do -- TTS's own size, or from before the boards became 32 wide
+    if math.abs(size.x - old) < 0.001 and math.abs(size.z - old) < 0.001 then return o.setScale({Cards.SCALE, size.y, Cards.SCALE}) end
+  end
 end
 
 -- Puts everything on a seat and in its hand into one bag among the extra pieces, in one frame,
@@ -126,14 +128,14 @@ function Tools.bagSeat(s, colour, name)
 end
 
 -- Older saves may have a deck importer that drops decks on the rows of buttons below the mat. Lift anything that appears there
--- by itself onto the mat.
+-- by itself onto the mat. The side column is left alone.
 function Tools.liftImported(s, o)
   if o.type ~= "Card" and o.type ~= "Deck" then return end
   local p, seats = o.getPosition(), Layout.compute(s).seats
   local colour = Layout.seatAt(seats, p.x, p.z)
   if not colour or o.held_by_color then return end
   local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
-  if lz >= SeatPanel.MAT_BOTTOM or math.abs(lx) > Layout.W / 2 or p.y < 0 then return end
+  if lz >= SeatPanel.MAT_BOTTOM or lx < -Layout.HALF or lx > Layout.MAT_RIGHT or p.y < 0 then return end
   local x, z = Layout.toWorld(seats[colour], lx, lz + 10)
   o.setPosition({x, math.max(p.y, 1.5), z})
 end

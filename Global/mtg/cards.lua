@@ -1,9 +1,12 @@
 -- Turns cards into the data TTS spawns objects from. Pure data, no TTS calls.
 local Cards = {}
 
-Cards.SCALE = 1.05 -- TTS's own size is 1
+Cards.SCALE = 1.4 -- TTS's own size is 1; next to the 32 inch mat, a card looks as it does on a real 24 inch one
+Cards.OLD_SCALE = 1.05 -- what cards were before the boards became 32 wide; loading a save makes them SCALE
+Cards.W, Cards.D = 2.2 * Cards.SCALE, 3.06 * Cards.SCALE -- a card's width and length on the table
 
-Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/cardback.jpg"
+-- The official Magic card back (from Scryfall), kept here because Scryfall refuses TTS's picture requests
+Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod/main/assets/mtg-cardback.jpg"
 
 function Cards.shuffle(list)
   for i = #list, 2, -1 do
