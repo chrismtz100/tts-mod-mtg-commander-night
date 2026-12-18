@@ -1,6 +1,7 @@
 -- Makes the models that aren't tabletops. Run from the project folder: lua assets/make_things.lua
 -- bed3..8  the tabletop shapes again, a little higher: what cards rest on, above the drawn felt
--- slab     a flat square, 1 x 1, for playmats and board backs; its top is at y = 0
+-- slab     a flat square, 1 x 1, for board backs and highlights; its top is at y = 0
+-- mat      the same for playmats, with a picture on top
 -- marker   a small counter to put on a card
 -- cannon   points at +z, standing on y = 0
 -- tray     where the cannon's dice land: 5.6 wide, 6.6 deep, standing on y = 0
@@ -92,19 +93,23 @@ local function circle(centre, axis, radius, sides)
   return out
 end
 
-function Things.slab()
+-- TTS turns x around when it loads a model, so a picture's left edge (u = 0) goes at +x. slab has it the
+-- other way, which mirrors pictures; it is kept as it was because TTS remembers files by address.
+local function flat(left, right)
   local m = Things.new()
   local a, b = {}, {}
   for i, p in ipairs({{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}}) do
     a[i], b[i] = {p[1], 0, p[2]}, {p[1], -0.04, p[2]}
   end
-  m:face(a, nil, {0, -1, 0}, {{0, 0}, {1, 0}, {1, 1}, {0, 1}})
+  m:face(a, nil, {0, -1, 0}, {{left, 0}, {right, 0}, {right, 1}, {left, 1}})
   for i = 1, 4 do
     local j = i % 4 + 1
     m:face({a[i], a[j], b[j], b[i]}, nil, {0, -0.02, 0}, {{0, 0}, {0, 0}, {0, 0}, {0, 0}})
   end
   return m
 end
+function Things.slab() return flat(0, 1) end
+function Things.mat() return flat(1, 0) end
 
 function Things.marker()
   local m, low, high = Things.new(), {}, {}
@@ -208,7 +213,7 @@ end
 function Things.files()
   local out = {}
   for n = 3, 8 do out["bed" .. n] = Things.bed(n) end
-  for _, name in ipairs({"slab", "marker", "cannon", "chest", "tray", "traybed"}) do out[name] = Things[name]():obj(name) end
+  for _, name in ipairs({"slab", "mat", "marker", "cannon", "chest", "tray", "traybed"}) do out[name] = Things[name]():obj(name) end
   return out
 end
 

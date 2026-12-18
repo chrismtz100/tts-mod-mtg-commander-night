@@ -47,3 +47,14 @@ test("the other models match their generator", function()
     eq(f:read("a"), text); f:close()
   end
 end)
+
+test("a playmat's picture isn't mirrored", function()
+  -- TTS turns x around when it loads a model, so the picture's left edge (u = 0) must be at +x in the file.
+  for _, f in ipairs(Things.mat().faces) do
+    if f.normal[2] > 0.5 then
+      for i, p in ipairs(f.points) do near(f.uv[i][1], 0.5 - p[1]); near(f.uv[i][2], p[3] + 0.5) end
+      return
+    end
+  end
+  error("the mat has no top")
+end)

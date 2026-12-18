@@ -516,6 +516,19 @@ play("the playmat gallery turns its pages and opens on the seat's mat", function
   w.click(host, "mtg-picker", "close"); w.click(host, "mtg-seat", "board"); eq(page(2), "Red")
 end)
 
+play("a mat from an older save, whose model mirrored its picture, is made again", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  local mesh = w.panel("mtg-mat").data.CustomMesh
+  local good = mesh.ColliderURL
+  eq(good, MTG.Board.BASE .. "mesh/mat.obj")
+  local old = w.panel("mtg-mat")
+  MTG.Board.syncMat(old.memo, mesh.DiffuseURL); eq(old.gone, nil) -- a good one is kept
+  mesh.ColliderURL = MTG.Board.BASE .. "mesh/slab.obj"
+  MTG.Board.syncMat(old.memo, mesh.DiffuseURL)
+  eq(old.gone, true); eq(w.panel("mtg-mat").data.CustomMesh.ColliderURL, good)
+end)
+
 play("Board Settings stays open after a choice, and a late colour answer is harmless", function(w)
   local host = w.person("Host", "Red", true)
   start(w)

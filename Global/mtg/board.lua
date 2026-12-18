@@ -84,8 +84,8 @@ local function syncModel(tag, memo, pose, y, make)
   return o
 end
 
-local function slab(tag, memo, pose, y, w, d, colour, picture)
-  local o = syncModel(tag, memo, pose, y, function() return model(tag, memo, "slab", picture or "", pose, y, {w, d}, colour) end)
+local function slab(tag, memo, pose, y, w, d, colour, mesh, picture)
+  local o = syncModel(tag, memo, pose, y, function() return model(tag, memo, mesh or "slab", picture or "", pose, y, {w, d}, colour) end)
   o.setScale({w, 1, d}) -- it may be from an older save
   return o
 end
@@ -96,12 +96,16 @@ local MAT_X, MAT_Z = Layout.MAT_X, (Layout.D - Layout.MAT_D) / 2 -- the playmat'
 function Board.syncMat(colour, url)
   local base, o = tagged("mtg-base", colour), tagged("mtg-mat", colour)
   if not base then return end
-  if o and o.getCustomObject().diffuse ~= url then o.destruct(); o = nil end
+  if o then
+    local now = o.getCustomObject()
+    -- Mats in older saves are on slab.obj, which mirrors the picture.
+    if now.diffuse ~= url or now.collider ~= Board.BASE .. "mesh/mat.obj" then o.destruct(); o = nil end
+  end
   if o then return end
   local p = base.getPosition()
   local pose = {x = p.x, z = p.z, yaw = base.getRotation().y}
   pose.x, pose.z = Layout.toWorld(pose, MAT_X, MAT_Z)
-  slab("mtg-mat", colour, pose, MAT_Y, Layout.MAT_W, Layout.MAT_D, WHITE, url)
+  slab("mtg-mat", colour, pose, MAT_Y, Layout.MAT_W, Layout.MAT_D, WHITE, "mat", url)
 end
 
 local rings = {} -- highlight object -> the colour it shows, or false
