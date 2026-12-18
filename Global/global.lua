@@ -14,9 +14,8 @@ local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
 local Picker = require("mtg.panels.picker")
 local ImportPanel = require("mtg.panels.import")
-local LeftPanel = require("mtg.panels.left")
-local RightPanel = require("mtg.panels.right")
 local ChestPanel = require("mtg.panels.chest")
+local CannonPanel = require("mtg/panels/cannon") -- new files need slashes in this save: see findings
 local CountersPanel = require("mtg.panels.counters")
 local Avatars = require("mtg.avatars")
 local Cannon = require("mtg.cannon")
@@ -38,6 +37,7 @@ local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
 local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
+local aiming = {}    -- colour -> {seat} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
 local joining = {}   -- steam id -> true from asking for a new seat until it is settled
@@ -67,6 +67,8 @@ local function context()
   local names, pictures, places, h, here = {}, {}, {}, host(), occupied()
   for colour in pairs(here) do names[colour], pictures[colour] = Player[colour].steam_name, Avatars.url(Player[colour].steam_id) end
   for _, colour in ipairs(s.order) do places[colour] = State.place(s, colour, here) end
+  local rolled, rolledWhat = {}, {}
+  for colour, shot in pairs(shots) do rolled[colour], rolledWhat[colour] = shot.text, shot.what end
   local choosingSeat, hasCards, watchers = {}, {}, false
   for _, p in ipairs(Player.getPlayers()) do
     if choosers[p.steam_id] then choosingSeat[p.color] = true end
@@ -77,7 +79,7 @@ local function context()
   end
   return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
-    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised}
+    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, rolledWhat = rolledWhat}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -93,13 +95,13 @@ local function refresh()
   local ctx = context()
   for colour, window in pairs(importing) do if not s.seats[window.seat] then importing[colour] = nil end end
   for colour, window in pairs(countering) do if not s.seats[window.seat] then countering[colour] = nil end end
+  for colour, window in pairs(aiming) do if not s.seats[window.seat] then aiming[colour] = nil end end
   for colour in pairs(s.seats) do
     SeatPanel.update(s, colour, ctx)
-    LeftPanel.update(s, colour)
-    RightPanel.update(s, colour, shots[colour] and shots[colour].text)
   end
   ChestPanel.update()
   CountersPanel.update(countering, nameTries)
+  CannonPanel.update(aiming, s.seats)
   Console.update(s, ctx)
   Settings.update(s, ctx)
   LifePanel.update(s, ctx)
@@ -171,7 +173,7 @@ end
 
 -- Starts a new result for this seat. Returns what to call with the dice's values.
 local function newShot(colour, what)
-  local shot = {id = (shots[colour] and shots[colour].id or 0) + 1, text = "..."}
+  local shot = {id = (shots[colour] and shots[colour].id or 0) + 1, text = "...", what = what}
   shots[colour] = shot
   return function(values)
     if shots[colour] ~= shot or not s.seats[colour] then return end
@@ -214,14 +216,28 @@ local function loadCannon(player, object)
   end
 end
 
+-- Takes away every die and coin lying on this seat's board, whoever put it there, except those
+-- someone is holding. The dice chest's own are inside it, so they stay.
+local function clearBoard(a, colour)
+  local seats = Layout.compute(s).seats
+  for _, o in ipairs(getObjects()) do
+    if Dice.isDie(o) and not o.held_by_color and not o.isDestroyed() then
+      local p = o.getPosition()
+      if Layout.seatAt(seats, p.x, p.z) == colour then o.destruct() end
+    end
+  end
+  shots[colour] = nil
+end
+
 local seatActions = {
   count = function(a, c, i, by) State.count(s, c, tonumber(i), tonumber(by)) end,
   uncount = function(a, c, i) State.dropCounter(s, c, tonumber(i)) end,
   counters = function(a, c) countering[a.actor] = {seat = c, name = ""} end,
+  cannon = function(a, c) aiming[a.actor] = {seat = c} end,
   die = function(a, c, kind) if Dice.isKind(kind) then s.seats[c].die = kind end end,
   dice = function(a, c, by) s.seats[c].dice = math.max(1, math.min(Dice.MOST, s.seats[c].dice + tonumber(by))) end,
   fire = fire,
-  cleardice = function(a, c) Cannon.clear(c); shots[c] = nil end,
+  cleardice = clearBoard,
   addlife = function(a, c, by) State.setLife(s, c, s.seats[c].life + tonumber(by)) end,
   life = function(a, c)
     State.setLife(s, c, a.value)
@@ -507,7 +523,19 @@ local function ownCounter(add)
   end
 end
 
+-- The cannon window's buttons do what the seat's own would, for the seat whose cannon was clicked.
+local function aimed(name)
+  return function(a, ...)
+    local window = aiming[a.actor]
+    if not window or not s.seats[window.seat] then return end
+    if not State.canEdit(a.actor, a.host, window.seat) then return tell(a.actor, "Only " .. window.seat .. " or the host can fire that cannon.") end
+    seatActions[name](a, window.seat, ...)
+  end
+end
+
 local screenActions = {
+  aimclose = function(a) aiming[a.actor] = nil end,
+  aimdie = aimed("die"), aimdice = aimed("dice"), aimfire = aimed("fire"), aimclear = aimed("cleardice"),
   countersclose = function(a) countering[a.actor] = nil end,
   forplayer = function(a, i) counterForPlayer(a, CountersPanel.PLAYER[tonumber(i)]) end,
   forcard = function(a, i) counterForCard(a, Marker.KINDS[tonumber(i)][1], Marker.KINDS[tonumber(i)][2]) end,
@@ -583,7 +611,7 @@ function onPanelAction(a)
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)
   local colour = a.object.memo
-  local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-left") or a.object.hasTag("mtg-right")
+  local onSeat = a.object.hasTag("mtg-seat")
   if onSeat and seatActions[name] and s.seats[colour] then
     if State.canEdit(a.actor, a.host, colour) then
       seatActions[name](a, colour, parts[1], parts[2], parts[3])
@@ -597,7 +625,7 @@ function onPanelAction(a)
     hostActions[name](a, parts[1])
     refresh()
   elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")
-    or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters")) then
+    or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")) then
     screenActions[name](a, parts[1])
     refresh()
   elseif a.object.hasTag("mtg-dice") and name == "take" and Dice.isKind(parts[1]) then
@@ -635,7 +663,7 @@ end
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
-  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour], countering[colour] = nil, nil, nil end end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
   for i = #asking, 1, -1 do
     if not findPerson(asking[i].steam, asking[i].from) then joining[table.remove(asking, i).steam] = nil end
   end
@@ -661,7 +689,7 @@ function onPlayerConnect(player)
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false)
-  choosing[player.color], importing[player.color], countering[player.color] = nil, nil, nil
+  choosing[player.color], importing[player.color], countering[player.color], aiming[player.color] = nil, nil, nil, nil
   for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
   joining[player.steam_id], choosers[player.steam_id] = nil, nil
   peopleChanged()

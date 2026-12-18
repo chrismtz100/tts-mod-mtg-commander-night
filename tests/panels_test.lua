@@ -3,13 +3,17 @@ local SeatPanel = require("mtg.panels.seat")
 local Mats = require("mtg.mats")
 local State = require("mtg.state")
 local Clocks = require("mtg.clocks")
+local Layout = require("mtg.layout")
 
 local function game(n)
   local s = State.new()
   for i = 1, n do State.addSeat(s) end
   return s
 end
-local function panel(s, colour, ctx) return SeatPanel.document(s, colour, ctx or {names = {}}) end
+local function panel(s, colour, ctx)
+  ctx = ctx or {}; ctx.names = ctx.names or {}
+  return SeatPanel.document(s, colour, ctx)
+end
 
 test("no change means no edits", function()
   local s = game(4)
@@ -68,13 +72,14 @@ end)
 test("everything on a board fits, and the rows below the mat don't overlap", function()
   local s = game(8)
   for _, c in ipairs(s.order) do State.setPartner(s, c, true) end
-  local nodes, low = panel(s, "Red").nodes, {}
+  for i = 1, 9 do State.addCounter(s, "Red", "A long counter name " .. i) end
+  local nodes, low = panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}).nodes, {}
   for id, node in pairs(nodes) do
     local b = node.style
     if id ~= "root" then
-      if b.left < 0 or b.top < 0 or b.left + b.width > 1800 or b.top + b.height > 1400 then error(id .. " is outside the board") end
-      if b.top < 1200 and b.top + b.height > 1200 then error(id .. " is half on the mat") end
-      if b.top >= 1200 and node.component == "tts.button" then low[#low + 1] = {id = id, b = b} end
+      if b.left < 0 or b.top < 0 or b.left + b.width > 2400 or b.top + b.height > 1700 then error(id .. " is outside the board") end
+      if b.top < 1400 and b.top + b.height > 1400 then error(id .. " is half on the mat") end
+      if b.top >= 1400 and (node.component == "tts.button" or node.component == "tts.choice") then low[#low + 1] = {id = id, b = b} end
     end
   end
   for i, p in ipairs(low) do for j, q in ipairs(low) do
@@ -219,12 +224,12 @@ test("a picture replaces the first letter of the name", function()
   eq(SeatPanel.face("Red", "https://a/b.jpg").nodes.picture.props.image, "https://a/b.jpg")
 end)
 
-test("side boards fit, with names TTS accepts", function()
-  local Left, Right = require("mtg.panels.left"), require("mtg.panels.right")
+test("panels fit, with names TTS accepts", function()
   local s = game(2)
   for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
-  for _, d in ipairs({Left.document(s, "Red"), Right.document(s, "Red", "6 + 6 + 6 + 6 + 6 + 6 = 36"),
-    require("mtg.panels.counters").document({Red = true}), require("mtg.panels.chest").document()}) do
+  for _, d in ipairs({panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}),
+    require("mtg.panels.counters").document({Red = true}), require("mtg.panels.chest").document(),
+    require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}})}) do
     local root = d.nodes.root.style
     for id, node in pairs(d.nodes) do
       if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
@@ -236,8 +241,25 @@ test("side boards fit, with names TTS accepts", function()
 end)
 
 test("poison is red from ten", function()
-  local Left = require("mtg.panels.left")
   local s = game(2)
-  State.count(s, "Red", 1, 9); eq(Left.document(s, "Red").nodes["cn.1"].style.color, "#ffffff")
-  State.count(s, "Red", 1, 1); eq(Left.document(s, "Red").nodes["cn.1"].style.color, SeatPanel.LETHAL)
+  State.count(s, "Red", 1, 9); eq(panel(s, "Red").nodes["cn.1"].style.color, "#ffffff")
+  State.count(s, "Red", 1, 1); eq(panel(s, "Red").nodes["cn.1"].style.color, SeatPanel.LETHAL)
+end)
+
+test("the cannon opens its window, the last roll stays below the mat, and Add hides when the counters are full", function()
+  local s = game(2)
+  local n = panel(s, "Red", {rolled = {Red = "3 + 4 = 7"}, rolledWhat = {Red = "2 d6"}}).nodes
+  eq({n.cannon.component, n.die, n.fire, n.rolled.props.text, n.rolledlabel.props.text}, {"tts.button", nil, nil, "3 + 4 = 7", "Last roll: 2 d6"})
+  eq(panel(s, "Red").nodes.rolledlabel.props.text, "Last roll")
+  -- The last roll sits on the mat, left of the cannon.
+  local box = n.rolledbox.style
+  eq(box.top + box.height <= 1400 and box.left + box.width < n.cannon.style.left, true)
+  near((n.cannon.style.left + n.cannon.style.width / 2 - 1200) / 50, Layout.CANNON.x)
+  near((n.tokenspot.style.left + n.tokenspot.style.width / 2 - 1200) / 50, Layout.TOKENS.x)
+  near((850 - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
+  local w = require("mtg.panels.cannon").document({Red = {seat = "Red"}}).nodes
+  eq({w.root.props.visibleTo, w["aimdie.d20"].component, w.aimfire.component, w.aimclear.component}, {"Red", "tts.button", "tts.button", "tts.button"})
+  eq(panel(s, "Red").nodes.counters.props.visible, true)
+  for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
+  eq(panel(s, "Red").nodes.counters.props.visible, false)
 end)

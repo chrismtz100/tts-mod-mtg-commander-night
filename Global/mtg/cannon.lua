@@ -1,4 +1,4 @@
--- Shoots dice from a seat's cannon into its tray and reads them when they stop.
+-- Shoots dice from a seat's cannon onto the middle of its mat and reads them when they stop.
 local Board = require("mtg.board")
 local Dice = require("mtg.dice")
 local Cannon = {}
@@ -8,7 +8,7 @@ local GRAVITY = 25          -- TTS's, in inches
 local SLOPE = math.sqrt(0.5) -- the barrel points up by 45 degrees
 local OUT, UP = 1.75, 4.17  -- where a shot starts: this far in front of the cannon, and this high
 local DROP = UP - Board.SURFACE_Y - 0.4
-local ROLL = 0.87           -- dice roll on after landing, so aim this much of the way
+local ROLL = 1              -- dice stop about where they land on the mat, so aim the whole way
 local PATIENCE = 12         -- seconds to wait for dice to stop
 
 -- How fast a shot must leave to land `distance` away.

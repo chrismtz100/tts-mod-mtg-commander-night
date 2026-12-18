@@ -34,7 +34,7 @@ function Picker.document(choosing, tries)
   local input = Kit.add(d, "link." .. (tries or 0), "tts.input", 30, 450, 600, 46, {value = "", placeholder = "https://", keepValue = false},
     {fontSize = 18, background = "#1a1512", color = "#ffffff", radius = 8}, "change")
   input.parts = {input = {style = {fontSize = 18, padding = 8, background = "#1a1512", color = "#ffffff"}}}
-  Kit.text(d, "hint", 30, 504, 600, 60, "Pictures are stretched to fit, so 3 wide by 2 high is best. If the\npreview stays empty, the link isn't a picture that everyone can open.", 16,
+  Kit.text(d, "hint", 30, 504, 600, 60, "Pictures are stretched to fit, so 16 wide by 9 high is best. If the\npreview stays empty, the link isn't a picture that everyone can open.", 16,
     {color = "#b9ab98"})
   d.nodes.hint.style.top, d.nodes.hint.style.height = 504, 60
   Kit.only(Kit.add(d, "preview", "tts.image", 650, 416, 220, 106, {image = "", scale = "crop"}, {background = "#1a1512", radius = 8}), linked)

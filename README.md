@@ -9,8 +9,8 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name. Press **+ Partner** under your commander to add the second, which sits behind the first.
 - **Deck importer.** Press **Import** beside your Deck spot and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a bag of tokens that never runs out land on your board.
-- **Dice cannon.** Beside each board. Choose a die and how many, press **Fire!**, and they land in your own tray. A chest beside the clock has every kind of die.
-- **Counters.** Poison is always on your board. **+ Add counter** has more, for you or for a card, and takes any name you type.
+- **Dice cannon.** In the bottom right corner of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows beside the cannon as **Last roll**, with what was fired. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
+- **Counters.** A row below your playmat. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
 - **Board Settings.** The gear on your seat opens playmats (pick one, or paste a link to a picture), the color of your turn border, and **Change seat**.
@@ -18,7 +18,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 
 ## Importing a deck
 
-Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and a bag with the deck's tokens lands on the **Tokens** spot. Drag a token out, or right-click and Search to choose one; another copy takes its place. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
+Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and a bag with the deck's tokens lands on the **Tokens** spot, in the bottom left corner of your mat. Drag a token out, or right-click and Search to choose one; another copy takes its place. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
 
 - Each card keeps the printing chosen on Archidekt. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in.
 - Two-sided cards flip to their other face with TTS's states: right-click the card, or use the Page Up and Page Down keys.
@@ -32,7 +32,7 @@ The host presses **Start** on the console with the clock. **Settings**, also on 
 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 
-**Dice:** dropping a die of your own on your cannon fires it. Firing again clears your last dice, except any that someone picked up.
+**Dice:** they land on your mat and can bump your cards. Dropping a die of your own on your cannon fires it. Firing again clears your last shot. **Clear dice**, in the cannon's window, takes away every die and coin on your board, wherever it came from, except one someone is holding.
 
 **Counters on cards:** drop a marker on a card and it travels with the card. Press − or +, or point at it and type a number.
 
@@ -49,7 +49,7 @@ Scripts are in `Global/`, and TTS loads them as a Project Folder: open the save,
 ```
 lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
-lua assets/make_things.lua # rebuild the cannon, tray, chest, markers and boards
+lua assets/make_things.lua # rebuild the cannon, chest, markers and boards (and the tray, no longer used)
 python3 assets/make_mats.py # rebuild the playmats (needs pillow and numpy)
 python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 ```

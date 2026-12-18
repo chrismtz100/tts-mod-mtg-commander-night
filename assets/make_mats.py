@@ -1,9 +1,9 @@
-"""Draws the eight gallery playmats (1800 x 1200). Needs pillow and numpy.
+"""Draws the eight gallery playmats (1920 x 1120, 12:7). Needs pillow and numpy.
 Run from the project folder: python3 assets/make_mats.py"""
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-W, H = 1800, 1200
+W, H = 1920, 1120
 MATS = {
     "ember": ("#4a1712", "#b4552b"), "tide": ("#0f2b46", "#3d86a0"),
     "dune": ("#6f5a3a", "#cdb582"), "grove": ("#15301c", "#5b8347"),

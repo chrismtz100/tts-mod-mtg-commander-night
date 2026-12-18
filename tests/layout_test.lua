@@ -34,16 +34,16 @@ end)
 
 test("rect rows face each other", function()
   local seats = Layout.compute(rect(2)).seats
-  eq(seats.Red, {x = 25.5, z = -15, yaw = 0})
-  eq(seats.Blue, {x = 25.5, z = 15, yaw = 180})
+  eq(seats.Red, {x = 25, z = -18, yaw = 0})
+  eq(seats.Blue, {x = 25, z = 18, yaw = 180})
 end)
 
 test("round faces the middle", function()
   local seats = Layout.compute(round(6)).seats
-  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -58.17)
+  eq(seats.Red.yaw, 0); near(seats.Red.x, 0); near(seats.Red.z, -60.30)
   eq(seats.Blue.yaw, 60)
   for c, p in pairs(seats) do
-    local x, z = Layout.toWorld(p, 0, 58.1673)
+    local x, z = Layout.toWorld(p, 0, 60.3013)
     near(x, 0, 0.02); near(z, 0, 0.02)
   end
 end)
@@ -53,11 +53,11 @@ test("round seats never overlap", function()
     local seats = Layout.compute(round(n)).seats
     for c, p in pairs(seats) do
       for sx = -1, 1 do for sz = -1, 1 do
-        local x, z = Layout.toWorld(p, sx * 24.5, sz * 14)
+        local x, z = Layout.toWorld(p, sx * 24, sz * 17)
         for other, q in pairs(seats) do
           if other ~= c then
             local lx, lz = Layout.toLocal(q, x, z)
-            if math.abs(lx) < 24.5 - 0.001 and math.abs(lz) < 14 - 0.001 then
+            if math.abs(lx) < 24 - 0.001 and math.abs(lz) < 17 - 0.001 then
               error(n .. " seats: " .. c .. " overlaps " .. other)
             end
           end
@@ -74,8 +74,8 @@ end)
 
 test("table size", function()
   local r8, o8 = Layout.compute(rect(8)), Layout.compute(round(8))
-  near(r8.table.scaleX, 113.2); near(r8.table.scaleZ, 30.8); near(r8.table.x, -10)
-  eq(o8.table.sides, 8); near(o8.table.scaleX, 91.36); near(o8.table.scaleZ, 91.36)
+  near(r8.table.scaleX, 111.2); near(r8.table.scaleZ, 36.8); near(r8.table.x, -10)
+  eq(o8.table.sides, 8); near(o8.table.scaleX, 96.16); near(o8.table.scaleZ, 96.16)
 end)
 
 local function inBox(x, z, box, edge) return math.abs(x - box.x) <= box.w - edge and math.abs(z - box.z) <= box.d - edge end
@@ -86,12 +86,12 @@ test("the console and chest use the empty seat, or a strip added on the left", f
     local e, left = l.extras, math.huge
     for _, p in pairs(l.seats) do left = math.min(left, p.x) end
     eq(e.added == true, n % 2 == 0)
-    if e.added then eq(e.x + e.w < left - 24.5, true) -- nothing further left but the rim
+    if e.added then eq(e.x + e.w < left - 24, true) -- nothing further left but the rim
     elseif n ~= 7 then eq(e.x <= left, true) end
     eq(inBox(l.console.x, l.console.z, e, 6.8) and inBox(l.chest.x, l.chest.z, e, 3), true)
     for _, p in pairs(l.seats) do
       local dx, dz = math.abs(p.x - e.x), math.abs(p.z - e.z)
-      if dx < 24.5 + e.w and dz < 14 + e.d then error(n .. ": a seat is on the extras") end
+      if dx < 24 + e.w and dz < 17 + e.d then error(n .. ": a seat is on the extras") end
     end
     for _, side in ipairs({-1, 1}) do -- on the table, and where TTS leaves things alone
       eq(math.abs(e.x + side * e.w - l.table.x) < l.table.scaleX, true)
@@ -161,7 +161,7 @@ test("the chest and places for bags are clear of seats, life totals and the cons
         local x, z, w, h = place[1], place[2], place[3], place[4]
         for _, p in pairs(l.seats) do
           local lx, lz = Layout.toLocal(p, x, z)
-          if math.abs(lx) < 24.5 + w and math.abs(lz) < 14 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
+          if math.abs(lx) < 24 + w and math.abs(lz) < 17 + h then error(shape .. n .. " spare " .. k .. " on a seat") end
         end
         for _, p in pairs(l.life or {}) do
           local lx, lz = Layout.toLocal(p, x, z)
@@ -193,17 +193,35 @@ test("the camera looks at the player's own seat from their side", function()
   eq(Layout.view(State.new(), "Grey"), nil)
 end)
 
-test("dice land in the seat's own tray", function()
+test("dice land in the middle of the seat's own mat, and the cannon faces there", function()
   for _, shape in ipairs({"rect", "round"}) do
     local s = State.new()
     for _ = 1, 8 do State.addSeat(s) end
     State.setShape(s, shape)
     for c, p in pairs(Layout.compute(s).seats) do
       local lx, lz = Layout.toLocal(p, Layout.target(s, c))
-      near(lx, Layout.TRAY.x); eq(math.abs(lz - Layout.TRAY.z) < 1, true)
+      near(lx, 0); near(lz, Layout.D / 2 - Layout.MAT_D / 2)
+      local cannon = Layout.cannon(s, c)
+      local tx, tz = Layout.target(s, c)
+      local a = math.rad(cannon.yaw)
+      local along, across = (tx - cannon.x) * math.sin(a) + (tz - cannon.z) * math.cos(a), (tx - cannon.x) * math.cos(a) - (tz - cannon.z) * math.sin(a)
+      eq(along > 20, true); near(across, 0)
     end
   end
-  eq(Layout.TRAY.z + 3.3 < 14 and Layout.TRAY.x + 2.8 < 24.5 and Layout.TRAY.x - 2.8 > 18, true)
+  -- The cannon and the token place are in the mat's bottom corners, on the mat and clear of its spots.
+  local matBottom, SPOTS = Layout.D / 2 - Layout.MAT_D, require("mtg.panels.seat").SPOTS
+  for _, corner in ipairs({Layout.CANNON, Layout.TOKENS}) do
+    eq(corner.z - Layout.CORNER >= matBottom and math.abs(corner.x) + Layout.CORNER <= Layout.HALF, true)
+    for name, spot in pairs(SPOTS) do
+      if math.abs(spot.lx - corner.x) < 1.42 + Layout.CORNER and math.abs(spot.lz - corner.z) < 1.94 + Layout.CORNER then error(name .. " is on a corner") end
+    end
+  end
+  eq(Layout.CANNON.x > 0 and Layout.TOKENS.x < 0, true)
+  local roll = Layout.LAST_ROLL -- left of the cannon, on the mat, clear of the spots
+  eq(roll.z - roll.d / 2 >= matBottom and roll.x + roll.w / 2 < Layout.CANNON.x - Layout.CORNER, true)
+  for name, spot in pairs(SPOTS) do
+    if math.abs(spot.lx - roll.x) < 1.42 + roll.w / 2 and math.abs(spot.lz - roll.z) < 1.94 + roll.d / 2 then error(name .. " is on the last roll") end
+  end
 end)
 
 test("the old places are those of the smaller boards", function()
@@ -211,6 +229,7 @@ test("the old places are those of the smaller boards", function()
   for _ = 1, 6 do State.addSeat(s) end
   local one, two = Layout.before(s, 1), Layout.before(s, 2)
   eq(one.seats.Red, {x = -16, z = -16.2, yaw = 0}); eq(two.seats.Red, {x = -22.5, z = -17, yaw = 0}); eq(two.seats.Blue.yaw, 180)
+  eq(Layout.before(s, 3).seats.Red, {x = 25.5, z = -15, yaw = 0}); eq(Layout.before(s, 3).seats.Orange, {x = -76.5, z = -15, yaw = 0})
   State.setShape(s, "round")
   local old = Layout.before(s, 1).seats
   near(math.sqrt(old.Blue.x ^ 2 + old.Blue.z ^ 2), 39.71)

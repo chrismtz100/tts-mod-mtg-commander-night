@@ -1,11 +1,12 @@
 -- Finds clear places on a mat for new piles. Pure maths in seat inches, no TTS calls.
 local SeatPanel = require("mtg.panels.seat")
+local Layout = require("mtg.layout")
 local Room = {}
 
 local HX, HZ, GAP = 1.2, 1.67, 0.35 -- half a card, and the space left around it
 Room.HX, Room.HZ = HX, HZ
-Room.TOKENS = {lx = 21.5, lz = -11} -- the marked place on the right side board
-local STEP, LEFT, RIGHT, BOTTOM, TOP = 0.5, -13, 12.5, -8, 11 -- between the columns of marked spots, below the Import button
+Room.TOKENS = {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z} -- the marked place in the bottom left corner of the mat
+local STEP, LEFT, RIGHT, BOTTOM, TOP = 0.5, -19, 18.5, -8.5, 13 -- between the columns of marked spots, below the Import button
 
 local function clear(things, lx, lz)
   for _, t in ipairs(things) do
@@ -32,6 +33,13 @@ end
 function Room.plan(things, want)
   local taken, spots = {}, SeatPanel.SPOTS
   for i, t in ipairs(things) do taken[i] = t end
+  local tokensFree = clear(things, Room.TOKENS.lx, Room.TOKENS.lz)
+  -- New piles keep off the cannon, the token bag's place and the last roll.
+  for _, corner in ipairs({Layout.CANNON, Layout.TOKENS}) do
+    taken[#taken + 1] = {lx = corner.x, lz = corner.z, hx = Layout.CORNER, hz = Layout.CORNER}
+  end
+  local roll = Layout.LAST_ROLL
+  taken[#taken + 1] = {lx = roll.x, lz = roll.z, hx = roll.w / 2, hz = roll.d / 2}
   local function take(place)
     if place then taken[#taken + 1] = {lx = place.lx, lz = place.lz, hx = HX, hz = HZ} end
     return place
@@ -51,7 +59,7 @@ function Room.plan(things, want)
     if not plan.commanders[i] then return nil end
   end
   if want.tokens then
-    plan.tokens = take(clear(taken, Room.TOKENS.lx, Room.TOKENS.lz) and at(Room.TOKENS) or nearest(taken, centre.lx, centre.lz))
+    plan.tokens = take(tokensFree and at(Room.TOKENS) or nearest(taken, centre.lx, centre.lz))
     if not plan.tokens then return nil end
   end
   return plan

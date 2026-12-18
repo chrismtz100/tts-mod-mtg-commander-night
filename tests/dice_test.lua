@@ -13,7 +13,7 @@ test("a shot comes down where it should", function()
   end
 end)
 
-test("every cannon faces its landing place from its own side board", function()
+test("every cannon faces the middle of its own mat", function()
   for _, shape in ipairs({"rect", "round"}) do
     for n = 1, 8 do
       local s = State.new()
@@ -25,7 +25,7 @@ test("every cannon faces its landing place from its own side board", function()
         local far = math.sqrt((x - cannon.x) ^ 2 + (z - cannon.z) ^ 2)
         local a = math.rad(cannon.yaw)
         near(cannon.x + far * math.sin(a), x, 0.01); near(cannon.z + far * math.cos(a), z, 0.01)
-        if far < 4 or far > 8 then error(shape .. n .. " " .. c .. " shoots " .. far) end
+        if far < 20 or far > 26 then error(shape .. n .. " " .. c .. " shoots " .. far) end
       end
     end
   end

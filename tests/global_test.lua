@@ -101,7 +101,7 @@ local function world()
 
   -- On a seat, people press their own buttons.
   function w.click(p, tag, id, value)
-    local found = having(function(o) return o.hasTag(tag) and ((tag ~= "mtg-seat" and tag ~= "mtg-left" and tag ~= "mtg-right") or o.memo == p.color) end)[1]
+    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" or o.memo == p.color) end)[1]
     onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
   end
   function w.panel(tag) return having(function(o) return o.hasTag(tag) end)[1] end
@@ -532,7 +532,7 @@ play("a deck lands on the presser's board with its commander and tokens", functi
   eq({deck.n, deck.spot, deck.down, deck.facing}, {99, "deck", true, 180})
   eq({bag.name, #bag.getObjects(), bag.getObjects()[1].nickname}, {"Tokens: My deck", 1, "Treasure\nToken Artifact"})
   local lx, lz = MTG.Layout.toLocal(MTG.Layout.compute(MTG.state()).seats.Blue, bag.data.Transform.posX, bag.data.Transform.posZ)
-  near(lx, 21.5); near(lz, -11)
+  near(lx, -21.2); near(lz, -8.7)
   eq(bo.heard, {"Imported 100 cards and a bag with 1 token from \"My deck\"."}); eq(w.panel("mtg-import").doc, nil)
 end)
 
@@ -608,8 +608,8 @@ end)
 play("a full board takes nothing and says so", function(w)
   local host = table2(w)
   local pose = MTG.Layout.compute(MTG.state()).seats.Red
-  for lx = -17, 17, 2 do
-    for lz = -10, 13, 2 do
+  for lx = -23, 23, 2 do
+    for lz = -10, 16, 2 do
       local x, z = MTG.Layout.toWorld(pose, lx, lz)
       w.object({type = "Card", x = x, z = z})
     end
@@ -682,7 +682,7 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 2 do
+  for board = 1, 3 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -690,11 +690,13 @@ play("saves with smaller boards are carried over once, with nothing on another b
     for _ = 1, 2 do MTG.State.addSeat(MTG.state()) end
     local saved = onSave()
     saved.slots, saved.order = {Red = 0, Blue = 1, White = 2, Green = 3}, {"White", "Red", "Blue", "Green"} -- as it was then
+    if board == 3 then saved.slots = MTG.Layout.rectSlots(saved.order) end
     saved.seats.Green.partner, saved.turn = true, "Red"
-    saved.board = board == 2 and 2 or nil
+    saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
+    local places = board == 3 and {{-14.5, -1}, {15.88, 6.26}, {-16.3, 10.96}, {3, 2}} or {{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}
     for c, pose in pairs(old.seats) do
-      for _, at in ipairs({{-14.5, -1}, {12.95, 4.65}, {-13, 7.6}, {3, 2}}) do
+      for _, at in ipairs(places) do
         local x, z = MTG.Layout.toWorld(pose, at[1], at[2])
         cards[#cards + 1] = {seat = c, lx = at[1], lz = at[2], o = w.object({type = "Card", x = x, z = z})}
       end
@@ -705,13 +707,14 @@ play("saves with smaller boards are carried over once, with nothing on another b
       local seats = MTG.Layout.compute(MTG.state()).seats
       for _, card in ipairs(cards) do
         local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
-        if card.lx == 3 or card.lx == -14.5 then near(lx, card.lx); near(lz, card.lz + 2)
-        else eq(MTG.SeatPanel.spotAt(lx, lz, true), card.lx == -13 and "cmdr1" or "grave") end
+        if board == 3 and (card.lx == 3 or card.lx == -14.5) then near(lx, card.lx * 4 / 3); near(lz, -11 + (card.lz + 10) * 28 / 24)
+        elseif card.lx == 3 or card.lx == -14.5 then near(lx, card.lx); near(lz, card.lz + 2)
+        else eq(MTG.SeatPanel.spotAt(lx, lz, true), card.lx < 0 and "cmdr1" or "grave") end
         eq(card.o.locked, false); near(card.o.scale.x, 1.05)
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 3)
+    saved = onSave(); eq(saved.board, 4)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -743,33 +746,54 @@ end)
 
 play("the cannon fires the chosen dice and says what they show", function(w)
   local host, bo = table2(w)
-  w.click(host, "mtg-right", "die.d6"); w.click(host, "mtg-right", "dice.1")
+  w.click(bo, "mtg-seat", "cannon"); w.click(bo, "mtg-cannonwin", "aimdie.d6"); eq(MTG.state().seats.Blue.die, "d6")
+  w.click(host, "mtg-seat", "cannon")
+  w.click(host, "mtg-cannonwin", "aimdie.d6"); w.click(host, "mtg-cannonwin", "aimdice.1")
+  w.click(host, "mtg-cannonwin", "aimdie.d7"); eq(MTG.state().seats.Red.die, "d6")
   eq({MTG.state().seats.Red.die, MTG.state().seats.Red.dice}, {"d6", 2})
-  w.click(host, "mtg-right", "fire"); w.click(host, "mtg-right", "fire"); w.pass(1.2)
+  w.click(host, "mtg-cannonwin", "aimfire"); w.click(host, "mtg-cannonwin", "aimfire"); w.pass(1.2)
   local dice = getObjectsWithTag("cannon-shot")
   eq({#dice, dice[1].data.Name, dice[1].speed ~= nil}, {2, "Die_6", true})
   for i, d in ipairs(dice) do d.getValue = function() return i + 2 end end
   w.pass(3)
   eq({host.heard[1], bo.heard[1], #host.heard}, {"Host rolled 3 + 4 = 7 (2 d6).", "Host rolled 3 + 4 = 7 (2 d6).", 1})
-  eq(w.panel("mtg-right") ~= nil, true)
+  local ctx = MTG.context()
+  eq(ctx.rolled.Red, "3 + 4 = 7"); eq(MTG.SeatPanel.document(MTG.state(), "Red", ctx).nodes.rolled.props.text, "3 + 4 = 7")
   onObjectPickUp("Blue", dice[1]) -- someone takes one: it is no longer cleared
-  w.click(host, "mtg-right", "fire"); w.pass(0.02)
+  w.click(host, "mtg-cannonwin", "aimfire"); w.pass(0.02)
   eq({dice[1].gone, dice[2].gone}, {nil, true})
+  w.click(host, "mtg-cannonwin", "aimclose"); w.click(host, "mtg-cannonwin", "aimdie.d4")
+  eq(MTG.state().seats.Red.die, "d6") -- closed: the window's buttons do nothing for Red now
+end)
+
+play("Clear dice takes every die on that board, and only there, except one being held", function(w)
+  local host, bo = table2(w)
+  local seats = MTG.Layout.compute(MTG.state()).seats
+  local function die(colour, lx, lz, kind)
+    local x, z = MTG.Layout.toWorld(seats[colour], lx, lz)
+    return w.object({type = kind or "Dice", x = x, z = z})
+  end
+  local loose, coin, held, theirs, middle = die("Red", 0, 3), die("Red", -10, 8, "Coin"), die("Red", 5, 5), die("Blue", 0, 3), w.object({type = "Dice", x = 200, z = 0})
+  held.held_by_color = "Red"
+  w.click(bo, "mtg-seat", "cannon"); w.click(bo, "mtg-cannonwin", "aimclear") -- Blue's window is for Blue's board
+  eq({loose.gone, theirs.gone}, {nil, true})
+  w.click(host, "mtg-seat", "cleardice")
+  eq({loose.gone, coin.gone, held.gone, middle.gone}, {true, true, nil, nil})
 end)
 
 play("a shot whose seat goes away, or whose dice are taken, says nothing", function(w)
   local host, bo = table2(w)
-  w.click(host, "mtg-right", "fire"); w.pass(1)
+  w.click(host, "mtg-seat", "fire"); w.pass(1)
   for _, d in ipairs(getObjectsWithTag("cannon-shot")) do d.destruct() end
   w.pass(3); eq(#host.heard, 0)
-  w.click(bo, "mtg-right", "fire")
+  w.click(bo, "mtg-seat", "fire")
   w.click(host, "mtg-settings", "remove.Blue"); w.confirm(); w.pass(15)
   eq(MTG.state().seats.Blue, nil); eq(#host.heard, 0)
 end)
 
 play("fired dice go when the table changes, because the middle moves", function(w)
   local host = table2(w)
-  w.click(host, "mtg-right", "fire"); w.pass(1.2)
+  w.click(host, "mtg-seat", "fire"); w.pass(1.2)
   eq(#getObjectsWithTag("cannon-shot") > 0, true)
   w.click(host, "mtg-console", "settings"); w.click(host, "mtg-settings", "players.1"); w.pass(10)
   eq(#MTG.state().order, 3)
@@ -788,25 +812,25 @@ end)
 play("counters: from the window to the board or a card, and your own names", function(w)
   local host = table2(w)
   local seat = MTG.state().seats.Red
-  w.click(host, "mtg-left", "count.1.1"); w.click(host, "mtg-left", "counters")
+  w.click(host, "mtg-seat", "count.1.1"); w.click(host, "mtg-seat", "counters")
   eq(w.panel("mtg-counters").doc.nodes.root.props.visibleTo, "Red")
   w.click(host, "mtg-counters", "forplayer.1")
   eq(w.panel("mtg-counters").doc, nil)
-  w.click(host, "mtg-left", "count.2.1"); w.click(host, "mtg-left", "count.2.1")
+  w.click(host, "mtg-seat", "count.2.1"); w.click(host, "mtg-seat", "count.2.1")
   eq(seat.counters, {{name = "Poison", n = 1}, {name = "Energy", n = 2}})
-  w.click(host, "mtg-left", "counters"); w.click(host, "mtg-counters", "ownplayer")
+  w.click(host, "mtg-seat", "counters"); w.click(host, "mtg-counters", "ownplayer")
   eq(host.heard, {"Type a name for your counter first."})
   w.click(host, "mtg-counters", "ownname.0", " Squirrels fed "); w.click(host, "mtg-counters", "ownplayer")
   eq(seat.counters[3].name, "Squirrels fed")
   for k = 1, 2 do
-    w.click(host, "mtg-left", "counters"); w.click(host, "mtg-counters", "forcard.1")
+    w.click(host, "mtg-seat", "counters"); w.click(host, "mtg-counters", "forcard.1")
     local made = getObjectsWithTag("counter-marker")
     eq({#made, made[k].name}, {k, "+1/+1"})
     made[k].at = {x = made[k].data.Transform.posX, y = 1, z = made[k].data.Transform.posZ}
   end
   local made = getObjectsWithTag("counter-marker")
   eq(made[1].at.z ~= made[2].at.z, true)
-  w.click(host, "mtg-left", "uncount.2"); eq(#seat.counters, 2)
+  w.click(host, "mtg-seat", "uncount.2"); eq(#seat.counters, 2)
 end)
 
 play("the host sets whose turn it is", function(w)

@@ -142,12 +142,6 @@ local function syncSeat(s, colour, pose)
   end
   Board.syncPanel("mtg-seat", colour, pose)
   Board.syncPanel("mtg-face", colour, side(Layout.FACE.x, Layout.FACE.z)) -- over the disc on the seat panel
-  Board.syncPanel("mtg-left", colour, side(-Layout.SIDE_X))
-  Board.syncPanel("mtg-right", colour, side(Layout.SIDE_X))
-  local tray = side(Layout.TRAY.x, Layout.TRAY.z)
-  syncModel("mtg-tray", colour, tray, Board.SURFACE_Y, function()
-    return model("mtg-tray", colour, "tray", Board.BASE .. "mesh/palette.png", tray, Board.SURFACE_Y, nil, WHITE, nil, "traybed")
-  end)
   local cannon = Layout.cannon(s, colour)
   syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
     return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
@@ -187,7 +181,7 @@ end
 
 function Board.handPose(pose)
   local x, z = Layout.toWorld(pose, 0, -HAND_BACK)
-  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {27, 9, 5}}
+  return {position = {x, Board.SURFACE_Y + 3.84, z}, rotation = {0, pose.yaw, 0}, scale = {36, 9, 5}}
 end
 
 function Board.hand(colour)
@@ -223,22 +217,23 @@ function Board.sync(s, loading)
   Board.syncHands(s)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "face", "left", "right", "ring", "base", "mat", "cannon", "tray"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"seat", "face", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
   syncChest(layout.chest)
   Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import", "counters"}) do
+  for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import", "counters", "cannonwin"}) do
     Board.syncPanel("mtg-" .. name, name, {x = layout.console.x, z = layout.console.z, yaw = 0}, loading and name ~= "console" and name ~= "scores")
   end
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
-function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- left or right
+function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 -- name: console, settings, scores, join (the seat window), picker (Board Settings),
--- import or counters
+-- import, counters or cannonwin (the cannon window)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
 return Board

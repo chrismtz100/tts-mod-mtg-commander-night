@@ -1,15 +1,17 @@
 -- Where seats, life totals and the table go. Pure maths, no TTS calls.
 -- x is right, z runs from the bottom row to the top row, yaw is clockwise from above.
 -- A seat with yaw 0 is at the bottom, facing +z. A pose is {x, z, yaw}.
--- A seat is a board of W x D with a side board on each side; HALF is half of all that.
+-- A seat is a board of W x D; HALF is half its width. The playmat (12:7) fills the end nearest the
+-- middle, and the strip below it holds the controls, the counters, the dice cannon and the tokens.
 local Layout = {}
 
-Layout.W, Layout.D, Layout.GAP, Layout.RIM = 36, 28, 2, 1.8
-Layout.HALF, Layout.SIDE_X = 24.5, 21.5 -- the side boards are 6 wide, half an inch from the board
-Layout.MAT_D = 24 -- the playmat is as wide as the board and reaches this far from the end nearest the middle
+Layout.W, Layout.D, Layout.GAP, Layout.RIM = 48, 34, 2, 1.8
+Layout.HALF = 24
+Layout.MAT_D = 28 -- the playmat is as wide as the board and reaches this far from the end nearest the middle
+Layout.MAT_BOTTOM = Layout.D / 2 - Layout.MAT_D -- its bottom edge; the 6 inch strip is below it
 Layout.RECT_HALF_GAP, Layout.MIN_R = 1, 16.5
 Layout.EXTRAS_W = 18 -- the strip added on the left for the console and loose pieces
-Layout.FACE = {size = 78, x = -16.82, z = -11.05} -- the player's picture: pixels across, and its middle on the board
+Layout.FACE = {size = 78, x = -22.82, z = Layout.MAT_BOTTOM - 1.02} -- the player's picture: pixels across, and its middle on the board
 local W, D, GAP, RIM, HALF = Layout.W, Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
 
 -- Columns of seats, in the order they are filled. The third to sixth seats go on the left, so that
@@ -216,35 +218,51 @@ function Layout.view(state, colour)
   local pose = Layout.compute(state).seats[colour]
   if not pose then return nil end
   local x, z = Layout.toWorld(pose, 0, -2)
-  return {position = {x, 1, z}, pitch = 65, yaw = pose.yaw % 360, distance = 51}
+  return {position = {x, 1, z}, pitch = 65, yaw = pose.yaw % 360, distance = 60}
 end
 
 function Layout.compute(state)
   return Layout.usesRound(state) and round(state) or rect(state)
 end
 
--- Each right side board has a walled tray at its end nearest the middle, with the cannon behind it.
-Layout.TRAY = {x = Layout.SIDE_X, z = 10.4}
+-- The cannon stands in the bottom right corner of the mat and fires at its middle. Clicking it opens
+-- its window. The token bag's place is the bottom left corner. Both take about 3.4 inches each way.
+Layout.CANNON = {x = 21.2, z = Layout.MAT_BOTTOM + 2.3}
+Layout.LANDING = {x = 0, z = Layout.D / 2 - Layout.MAT_D / 2}
+Layout.TOKENS = {x = -21.2, z = Layout.MAT_BOTTOM + 2.3}
+Layout.CORNER = 1.7 -- half the size of those two places
+Layout.LAST_ROLL = {x = 15.6, z = Layout.MAT_BOTTOM + 1.3, w = 6.8, d = 2.2} -- what the last shot showed, left of the cannon
 
--- Where a seat's dice land.
+-- Where a seat's dice land: the middle of its own mat.
 function Layout.target(state, colour)
-  return Layout.toWorld(Layout.compute(state).seats[colour], Layout.TRAY.x, Layout.TRAY.z - 0.6)
+  return Layout.toWorld(Layout.compute(state).seats[colour], Layout.LANDING.x, Layout.LANDING.z)
 end
+
+-- Which way the cannon faces on the board, clockwise from straight ahead: at the landing place.
+Layout.CANNON.yaw = math.deg(math.atan((Layout.LANDING.x - Layout.CANNON.x) / (Layout.LANDING.z - Layout.CANNON.z)))
 
 -- Where a seat's cannon stands, and which way it faces.
 function Layout.cannon(state, colour)
   local pose = Layout.compute(state).seats[colour]
-  local x, z = Layout.toWorld(pose, Layout.SIDE_X, 4)
-  return {x = x, z = z, yaw = pose.yaw % 360}
+  local x, z = Layout.toWorld(pose, Layout.CANNON.x, Layout.CANNON.z)
+  return {x = x, z = z, yaw = (pose.yaw + Layout.CANNON.yaw) % 360}
 end
 
--- The table as it was in older saves. board 1: seats of 30 x 24; board 2: with side boards, 43 wide.
--- Call it before the slots are changed to today's.
+-- The table as it was in older saves. board 1: seats of 30 x 24; board 2: with side boards, 43 wide;
+-- board 3: 36 x 28 with side boards, 49 wide. Call it before the slots are changed to today's.
+local OLD = {
+  {half = 15, deep = 12, step = 32, z = 16.2},
+  {half = 21.5, deep = 12, step = 45, z = 17},
+  {half = 24.5, deep = 14, step = 51, z = 15},
+}
 function Layout.before(state, board)
-  local deep, columns = 12, board == 1 and {[0] = -16, 16, -48, 48} or {[0] = -22.5, 22.5, -67.5, 67.5}
-  local out = {seats = {}, half = board == 1 and 15 or 21.5, deep = deep}
+  local old = OLD[board]
+  local deep, step = old.deep, old.step
+  local columns = {[0] = step / 2, -step / 2, -3 * step / 2, 3 * step / 2}
+  if board < 3 then columns[0], columns[1] = -step / 2, step / 2 end -- the first two columns swapped places
+  local out = {seats = {}, half = old.half, deep = deep}
   if not Layout.usesRound(state) then
-    local z = board == 1 and 16.2 or 17
+    local z = old.z
     for colour, slot in pairs(state.slots) do
       local top = slot % 2 == 1
       out.seats[colour] = {x = columns[math.floor(slot / 2)], z = top and z or -z, yaw = top and 180 or 0}
@@ -252,7 +270,7 @@ function Layout.before(state, board)
     return out
   end
   local n = #state.order
-  local r = math.max(16.5, (board == 1 and 32 or 45) / (2 * math.tan(math.pi / n)))
+  local r = math.max(16.5, step / (2 * math.tan(math.pi / n)))
   for i, colour in ipairs(state.order) do
     local yaw = 360 / n * (i - 1)
     local x, z = Layout.toWorld({x = 0, z = 0, yaw = yaw}, 0, -(r + deep))

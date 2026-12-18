@@ -14,6 +14,8 @@ The night after, the boards got side boards with counters, a dice cannon and a t
 
 On 2026-12-17 the boards were made larger: the console left the middle, the rows below the mat were halved, cards grew by 5% and dice now land in a tray on each side board. See the [design](superpowers/specs/2026-12-17-bigger-boards-design.md).
 
+Later that day the side boards were removed: the playmat became 12:7 (48 x 28, pictures 1920 x 1120; the board is 48 x 34), and the counters, the dice cannon and the token place moved into a strip below it. The cannon now stands in the mat's bottom right corner, opens a window when clicked and shoots onto the middle of the mat; the dice tray is gone. The token place is the bottom left corner. See the [design](superpowers/specs/2026-12-17-wide-mats-design.md).
+
 - [Design](superpowers/specs/2026-12-16-mtg-dynamic-table-design.md): what the table must do, approved by the owner.
 - [Findings](superpowers/findings.md): how TTS really behaves, the "Done when" results, and traps. Read it before changing code.
 - [README](../README.md): what the table does and how to run the tests.

@@ -202,3 +202,10 @@ Checked on one computer, alone:
 | Seven opponents, one with two commanders | The damage row fits and can be read |
 
 Not checked: another person's screen.
+
+## Sixth round: wide mats (2026-12-17)
+
+- On the mat, without a tray, dice stop about where they land: the cannon aims the whole way (it used to aim at 0.87 of it). 30 dice landed on average 0.2 inches from the middle, at most 4 away.
+- TTS's d10 (`Die_10`) shows faces 0 to 9, and `getValue` gives 10 for the 0. The dice cannon counts it as 10.
+- A see-through button on a board's panel, under a locked, non-interactable model, still gets the click: that is how clicking the cannon opens its window.
+- A new script file needs a slashed require here too: `require("mtg/panels/cannon")`. With dots, loading failed with "no such module has been registered", only in the system chat.

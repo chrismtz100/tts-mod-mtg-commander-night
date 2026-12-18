@@ -46,9 +46,9 @@ test("a card over the edge follows its centre", function()
   local s, old = seats(4, "round")
   State.addSeat(s)
   local new, c = Layout.compute(s), s.order[2]
-  local x, z = Layout.toWorld(old.seats[c], 24.4, 0)
+  local x, z = Layout.toWorld(old.seats[c], 23.9, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 1)
-  x, z = Layout.toWorld(old.seats[c], 24.6, 0)
+  x, z = Layout.toWorld(old.seats[c], 24.1, 0)
   eq(#Mover.plan({{x = x, z = z}}, old, new), 0)
 end)
 
@@ -166,7 +166,13 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   local tokens, p = require("mtg.room").TOKENS, go(2, 18.5, -8)
   near(p.lx, tokens.lx); near(p.lz, tokens.lz)
   p = go(2, 3, 1); near(p.lx, 3); near(p.lz, 3)
-  p = go(2, 3, -11); eq(p.lz > -8.5, true) -- it was on the buttons
+  p = go(2, 3, -11); eq(p.lz >= require("mtg.panels.seat").MAT_BOTTOM + 1.67, true) -- it was on the buttons
+  -- From board 3, 36 x 28 with side boards: the spots, the token bag, and the rest in proportion on the larger mat.
+  on("deck", go(3, 15.9, 11.5)); on("grave", go(3, 15.88, 6.26)); on("exile", go(3, 15.88, 0.96))
+  on("cmdr1", go(3, -16.3, 10.96, true)); on("cmdr2", go(3, -16.3, 11.86, true))
+  p = go(3, 21.5, -11); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(3, 9, 2); near(p.lx, 12); near(p.lz, 3)
+  p = go(3, -21.5, 6); eq(math.abs(p.lx) < Layout.HALF and p.lz > -8, true) -- from the left side board, onto the mat
 end)
 
 test("what lay between the rows of an older table isn't left on a board", function()
