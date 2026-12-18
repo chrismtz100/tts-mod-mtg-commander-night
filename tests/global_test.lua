@@ -112,9 +112,10 @@ local function world()
   end
 
   -- On a seat, people press their own buttons.
-  function w.click(p, tag, id, value)
-    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" or o.memo == p.color) end)[1]
-    onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
+  -- event: for buttons that can be held, "pointer-down", "pointer-up" or "pointer-exit". Without one it is a quick click.
+  function w.click(p, tag, id, value, event)
+    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" and tag ~= "mtg-importer" or o.memo == p.color) end)[1]
+    onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value, event = event})
   end
   function w.panel(tag) return having(function(o) return o.hasTag(tag) end)[1] end
 
@@ -463,6 +464,78 @@ play("a click on a commander's tax adds 2, a right click takes 2 away", function
   w.click(host, "mtg-seat", "tax.1", 1); w.click(host, "mtg-seat", "tax.2", 2); eq(tax, {2, 2}) -- 2: the middle button
 end)
 
+play("a click on commander damage adds 1, a right click takes 1 away, and the sum shows for two seconds", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  local red = MTG.state().seats.Red
+  local function recent() return MTG.Board.seatObject("Red").doc.nodes["dmg.Blue.1.recent"].props.label end
+  local function click(button, id) w.click(host, "mtg-seat", id or "dmg.Blue.1", button) end
+  click(1); eq({red.life, recent()}, {40, ""}) -- nothing to take away
+  click(0); click(0); click(0, "dmg.Blue.1.recent"); eq({red.dmg.Blue[1], red.life, recent()}, {3, 37, "+3"})
+  click(2); eq({red.dmg.Blue[1], recent()}, {3, "+3"}) -- the middle button
+  w.pass(1.5); click(1); eq({red.dmg.Blue[1], red.life, recent()}, {2, 38, "+2"})
+  w.pass(1.5); eq(recent(), "+2") -- each click starts the two seconds again
+  w.pass(0.7); eq(recent(), "")
+  click(1); eq({red.dmg.Blue[1], recent()}, {1, "−1"}) -- a new sum
+end)
+
+play("life is clicked up and down, and the sum shows for two seconds: losses on its left, gains on its right", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  local red = MTG.state().seats.Red
+  local function recent() -- lost, gained
+    local n = MTG.Board.seatObject("Red").doc.nodes
+    return {n["life.lost"].props.label, n["life.gained"].props.label}
+  end
+  w.click(host, "mtg-seat", "life", 0); w.click(host, "mtg-seat", "life.gained", 0); eq({red.life, recent()}, {42, {"", "+2"}})
+  w.click(host, "mtg-seat", "life", 2); eq({red.life, recent()}, {42, {"", "+2"}}) -- the middle button
+  w.click(host, "mtg-seat", "life", 1); eq({red.life, recent()}, {41, {"", "+1"}})
+  w.pass(2.2); eq(recent(), {"", ""})
+  w.click(host, "mtg-seat", "life", 1); w.click(host, "mtg-seat", "life.lost", 1); eq({red.life, recent()}, {39, {"−2", ""}})
+  w.pass(2.2)
+  w.click(host, "mtg-seat", "dmg.Blue.1", 0); eq({red.life, recent()}, {38, {"", ""}}) -- that sum is beside the damage
+end)
+
+play("holding a button on life goes on changing it until it is let go", function(w)
+  local host, guest = w.person("Host", "Red", true), w.person("Guest", "Blue")
+  start(w)
+  local red = MTG.state().seats.Red
+  local function press(id, button) w.click(host, "mtg-seat", id, button, "pointer-down") end
+  local function release(id, button) w.click(host, "mtg-seat", id, button, "pointer-up") end
+  press("life", 0); eq(red.life, 41); w.pass(0.3); eq(red.life, 41) -- a click is still one
+  release("life", 0); w.pass(1); eq(red.life, 41)
+  press("life", 0); w.pass(2); local up = red.life; eq(up > 50 and up < 60, true)
+  release("life", 0); w.pass(1); eq(red.life, up)
+  press("life", 1); w.pass(1); local down = red.life; eq(down < up - 2, true) -- the right button
+  w.click(host, "mtg-seat", "life", nil, "pointer-exit"); w.pass(1); eq(red.life, down) -- the pointer left the number
+  press("life", 2); w.pass(1); eq(red.life, down) -- the middle button
+  w.click(host, "mtg-seat", "life", nil, "pointer-exit")
+  red.life = 3; press("life", 1); w.pass(3); eq(red.life, 0) -- the skull takes the number's place: TTS won't say it was let go
+  press("life.skull", 0); w.pass(3); eq(red.life, 1)
+  red.life = 40; press("life", 0); w.pass(0.6); MTG.State.setPartner(MTG.state(), "Red", true); MTG.refresh() -- the board is drawn anew
+  local drawn = red.life; w.pass(2); eq(red.life, drawn)
+  press("life", 0); w.pass(60); eq(red.life < drawn + 200, true) -- never let go
+  local heard, blue = #guest.heard, MTG.state().seats.Blue.life
+  onPanelAction({object = MTG.Board.seatObject("Red"), actor = "Blue", steam = "Guest", host = false, id = "life", event = "pointer-exit"})
+  eq(#guest.heard, heard) -- passing over someone else's life says nothing
+end)
+
+play("the skull blinks until the player is healed, with the clocks stopped too", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  local function skull() return MTG.Board.seatObject("Red").doc.nodes["life.skull"] end
+  local function changes() -- in three seconds
+    local n, last = 0, skull().style.opacity
+    for _ = 1, 60 do w.pass(0.05); if skull().style.opacity ~= last then n, last = n + 1, skull().style.opacity end end
+    return n
+  end
+  MTG.state().seats.Red.life = 1
+  w.click(host, "mtg-seat", "life", 1); eq({skull().props.visible, skull().style.opacity}, {true, 1})
+  eq(changes() >= 4, true)
+  w.click(host, "mtg-seat", "life.skull", 0); eq({MTG.state().seats.Red.life, skull().props.visible}, {1, false})
+  eq(changes() <= 1, true)
+end)
+
 play("snap points follow the partner button", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
@@ -577,7 +650,7 @@ local function answer(w, response)
   return asked
 end
 local function press(w, p, link)
-  w.click(p, "mtg-seat", "import")
+  w.click(p, "mtg-importer", "import")
   w.click(p, "mtg-import", "importlink", link or "https://archidekt.com/decks/5/x")
   w.click(p, "mtg-import", "importgo"); w.pass(0.1)
 end
@@ -633,7 +706,7 @@ end)
 
 play("without tokens, only Archidekt is asked", function(w)
   local host = table2(w)
-  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importtokens", false)
+  w.click(host, "mtg-importer", "import"); w.click(host, "mtg-import", "importtokens", false)
   press(w, host); answer(w, deckOf(1, 3))
   eq({#w.asked, #piles()}, {0, 2})
 end)
@@ -731,7 +804,7 @@ end)
 play("the host can import for someone else, a guest can't", function(w)
   local host, bo = table2(w)
   local function open(p, seat)
-    onPanelAction({object = MTG.Board.seatObject(seat), actor = p.color, steam = p.steam_id, host = p.host, id = "import"})
+    onPanelAction({object = MTG.Board.sideObject("importer", seat), actor = p.color, steam = p.steam_id, host = p.host, id = "import"})
   end
   open(bo, "Red"); eq(w.panel("mtg-import").doc, nil); eq(#bo.heard, 1)
   open(host, "Blue")
@@ -743,29 +816,29 @@ end)
 
 play("a card back is kept with the seat and used, and a bad link changes nothing", function(w)
   local host = table2(w)
-  w.click(host, "mtg-seat", "import")
+  w.click(host, "mtg-importer", "import")
   eq(w.seen["Red.backpreview.image"], MTG.Cards.BACK)
   w.click(host, "mtg-import", "importback", " https://my/back.png "); w.click(host, "mtg-import", "importback", "nonsense")
   eq(MTG.state().seats.Red.back, "https://my/back.png"); eq(note(w):find("wasn't changed") ~= nil, true)
   press(w, host); answer(w, deckOf(1, 5)); answer(w, SILENT)
   eq(piles()[1].o.data.CustomDeck["1"].BackURL, "https://my/back.png")
   MTG.State.newGame(MTG.state()); eq(MTG.state().seats.Red.back, "https://my/back.png")
-  w.click(host, "mtg-seat", "import")
+  w.click(host, "mtg-importer", "import")
   local saved = onSave()
   w.jobs = {}; loadGlobal(); start(w, saved)
   eq(w.panel("mtg-import").doc, nil); eq(MTG.state().seats.Red.back, "https://my/back.png")
-  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "")
+  w.click(host, "mtg-importer", "import"); w.click(host, "mtg-import", "importback", "")
   eq(MTG.state().seats.Red.back, "")
 end)
 
 play("a card back link that TTS refuses to show doesn't break the window", function(w)
   local host = table2(w)
-  w.click(host, "mtg-seat", "import"); w.click(host, "mtg-import", "importback", "https://refused/x.png")
+  w.click(host, "mtg-importer", "import"); w.click(host, "mtg-import", "importback", "https://refused/x.png")
   eq(w.seen["Red.backpreview.image"], ""); eq(w.seen["Red.importgo.enabled"], true)
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 9 do
+  for board = 1, 12 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -777,7 +850,10 @@ play("saves with smaller boards are carried over once, with nothing on another b
     saved.seats.Green.partner, saved.turn = true, "Red"
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
-    local places = board == 9 and {{18.7, 4.88}, {-19.6, 8.7}, {3, 2}}
+    local places = board == 12 and {{18.7, 3.8}, {-18.7, 7.7}, {3, 2}}
+      or board == 11 and {{18.7, 4.88}, {-18.7, 7.7}, {3, 2}}
+      or board == 10 and {{18.7, 4.88}, {-18.7, 8.7}, {3, 2}}
+      or board == 9 and {{18.7, 4.88}, {-19.6, 8.7}, {3, 2}}
       or board == 8 and {{18.7, 5.18}, {-13.96, 8.76}, {3, 2}}
       or board == 7 and {{16, 5.18}, {-16.66, 8.76}, {3, 2}}
       or board == 6 and {{16, 4.02}, {-16.66, 8.76}, {3, 2}}
@@ -800,7 +876,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
         local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
         local mat = ({[3] = {x = 18, low = -10, high = 14}, [4] = {x = 24, low = -11, high = 17}, [5] = {x = 16, low = -6.34, high = 12.34}})[board]
         local bottom = MTG.SeatPanel.MAT_BOTTOM
-        if board >= 6 and card.lx == 3 then near(lx, board >= 8 and 3 or 5.7); near(lz, board == 9 and 2 or 1.7)
+        if board >= 6 and card.lx == 3 then near(lx, board >= 8 and 3 or 5.7); near(lz, board >= 9 and 2 or 1.7)
         elseif mat and (card.lx == 3 or card.lx == -14.5 or card.lx == -12) then
           near(lx, MTG.Layout.MAT_X + card.lx * MTG.Layout.MAT_W / 2 / mat.x)
           near(lz, bottom + (card.lz - mat.low) * (MTG.Layout.D / 2 - bottom) / (mat.high - mat.low))
@@ -810,7 +886,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 10)
+    saved = onSave(); eq(saved.board, 13)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end

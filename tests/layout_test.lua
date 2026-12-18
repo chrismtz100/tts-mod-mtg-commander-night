@@ -210,13 +210,14 @@ test("dice land in the middle of the seat's own mat, and the cannon faces there"
       eq(along > 12, true); near(across, 0)
     end
   end
-  -- Down the right column: deck, grave, exile, the cannon, then what it rolled at the bottom, each
+  -- Down the right column: deck, grave, exile, Import, the cannon, then what it rolled at the bottom, each
   -- inside the column, on the board and clear of the others.
   local SeatPanel = require("mtg.panels.seat")
   local SPOTS, t, c, roll = SeatPanel.SPOTS, Layout.TOKENS, Layout.CANNON, Layout.ROLLED
   local column = {
     {SPOTS.deck.lx, SPOTS.deck.lz, t.hx, t.hz}, {SPOTS.grave.lx, SPOTS.grave.lz, t.hx, t.hz}, {SPOTS.exile.lx, SPOTS.exile.lz, t.hx, t.hz},
-    {c.x, c.z, Layout.CORNER, Layout.CORNER}, {roll.x, roll.z, roll.w / 2, roll.d / 2},
+    {Layout.IMPORT.x, Layout.IMPORT.z, Layout.IMPORT.size / 100, Layout.IMPORT.size / 100},
+    {c.x, c.z, Layout.CORNER.w, Layout.CORNER.d}, {roll.x, roll.z, roll.w / 2, roll.d / 2},
   }
   for i, b in ipairs(column) do
     eq(b[1] - b[3] >= Layout.MAT_RIGHT and b[1] + b[3] <= Layout.HALF and b[2] + b[4] <= Layout.D / 2 and b[2] - b[4] >= -Layout.D / 2, true)

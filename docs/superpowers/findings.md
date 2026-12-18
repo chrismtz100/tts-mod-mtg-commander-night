@@ -215,9 +215,12 @@ Not checked: another person's screen.
 ## Seventh round: turn counters and mana (2026-12-18)
 
 - `pointer-down` on a control of a board's panel gives the mouse button as its value: 0 left, 1 right, 2 middle. A right click on a button there doesn't open TTS's own menu; beside the button it does.
+- `pointer-up` (with the button) and `pointer-exit` come too, and edits to the document meanwhile don't lose them, so a button can be held. If the control is hidden while it is held, the `pointer-up` goes to whatever is then under the pointer. Checked in TTS with the life total, both buttons.
 - Built-in icons draw anywhere on a board's panel, unlike pictures. The mana symbols are icons for that reason.
 
 Checked in TTS, alone: left and right click on a mana symbol, seven counters beside three-digit mana, and the board turn on the console. Not checked: another person's screen.
+
+- Setting a text box's value to what TTS already has for it does nothing, even if someone has typed over it. To empty a box after an entry, give it a new id.
 
 ## Eighth round: a column on each side (2026-12-18)
 

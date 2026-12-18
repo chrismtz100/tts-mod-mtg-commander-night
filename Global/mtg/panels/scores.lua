@@ -1,7 +1,8 @@
 -- On-screen scoreboard. Display only; each colour can collapse it for themselves.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
-local HEX = require("mtg.panels.seat").HEX
+local SeatPanel = require("mtg.panels.seat")
+local HEX = SeatPanel.HEX
 local State = require("mtg.state")
 local Scores = {}
 
@@ -28,7 +29,10 @@ function Scores.document(s, ctx)
     local poison = State.poison(s.seats[c])
     Kit.text(d, "poison." .. i, 124, y, 50, ROW, poison > 0 and "P " .. poison or "", 16, {textAlign = "right", color = "#a5d16a"})
     Kit.text(d, "name." .. i, 34, y, poison > 0 and 92 or 130, ROW, ctx.names[c] or c, 17, {overflow = "hidden", textOverflow = "ellipsis"})
-    Kit.text(d, "life." .. i, 160, y, 64, ROW, tostring(s.seats[c].life), 20, {textAlign = "right", fontStyle = "bold"})
+    local low = SeatPanel.HEALTH[State.danger(s, c)]
+    local number = Kit.text(d, "life." .. i, 160, y, 64, ROW, tostring(s.seats[c].life), 20,
+      {textAlign = "right", fontStyle = "bold", color = low and low.text or SeatPanel.PLAIN})
+    SeatPanel.skull(d, "skull." .. i, 200, y, 26, ROW, 24, number, State.isDead(s, c), ctx.blink)
   end
   d.parent = nil
   return d

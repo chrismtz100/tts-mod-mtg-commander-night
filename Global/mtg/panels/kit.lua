@@ -45,6 +45,14 @@ function Kit.button(doc, id, x, y, w, h, label, size, style, help)
   return node
 end
 
+-- A built-in icon. TTS has no control for one alone, so it is a button that does nothing.
+function Kit.icon(doc, id, x, y, w, h, name, size, colour, label, help)
+  local node = Kit.button(doc, id, x, y, w, h, label, size, {background = "#00000000", borderWidth = 0}, help)
+  node.props.icon, node.props.iconOnly, node.events = name, true, nil
+  node.parts = {icon = {style = {width = size, height = size, fontSize = size, color = colour}}}
+  return node
+end
+
 -- Shows a control to these colours only. An empty list hides it from everyone.
 function Kit.only(node, colours)
   node.props.visible = #colours > 0
@@ -82,6 +90,8 @@ function Kit.diff(old, new)
 end
 
 local shown, scales = {}, {} -- owner key -> the document last sent, and at what size
+local times = {} -- owner key -> how often a whole document was sent
+function Kit.timesDrawn(key) return times[key] or 0 end
 
 function Kit.show(ui, key, doc, placement)
   local size = table.concat({placement.units_per_pixel or 0, placement.y or 0, placement.height or 0}, ",") -- what can change without a new layout
@@ -89,6 +99,7 @@ function Kit.show(ui, key, doc, placement)
   local edits = same and Kit.diff(shown[key], doc)
   if not edits then
     ui.setDocument(doc, placement)
+    times[key] = Kit.timesDrawn(key) + 1
   else
     for first = 1, #edits, 100 do
       local batch = {}
@@ -101,12 +112,6 @@ end
 
 function Kit.hide(ui, key)
   if shown[key] then ui.setDocument(""); shown[key] = nil end
-end
-
--- Makes the next Kit.show send this control's property again, after a player typed over it.
-function Kit.resend(key, id, name)
-  local node = shown[key] and shown[key].nodes[id]
-  if node then node.props[name] = {} end
 end
 
 function Kit.flat(width, height, scale)

@@ -146,10 +146,13 @@ local function syncSeat(s, colour, pose)
   end
   Board.syncPanel("mtg-seat", colour, pose)
   Board.syncPanel("mtg-face", colour, side(Layout.FACE.x, Layout.FACE.z)) -- over the disc on the seat panel
+  Board.syncPanel("mtg-importer", colour, side(Layout.IMPORT.x, Layout.IMPORT.z)) -- the Import button
   local cannon = Layout.cannon(s, colour)
-  syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
+  local size = Layout.CANNON_SIZE
+  local o = syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
     return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
   end)
+  o.setScale({size, size, size}) -- it may be from an older save
 end
 
 function Board.tableReady()
@@ -221,7 +224,7 @@ function Board.sync(s, loading)
   Board.syncHands(s)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "face", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"seat", "face", "importer", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
   for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
   syncChest(layout.chest)
   Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
@@ -233,7 +236,7 @@ function Board.sync(s, loading)
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
-function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face or cannon
+function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 -- name: console, settings, scores, join (the seat window), picker (Board Settings),

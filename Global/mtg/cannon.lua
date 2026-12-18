@@ -1,12 +1,16 @@
 -- Shoots dice from a seat's cannon onto the middle of its mat and reads them when they stop.
 local Board = require("mtg.board")
 local Dice = require("mtg.dice")
+local Layout = require("mtg.layout")
 local Cannon = {}
 
 Cannon.SHOT = "cannon-shot" -- on dice that came out of a cannon and that nobody has picked up since
 local GRAVITY = 25          -- TTS's, in inches
 local SLOPE = math.sqrt(0.5) -- the barrel points up by 45 degrees
-local OUT, UP = 1.75, 4.17  -- where a shot starts: this far in front of the cannon, and this high
+local SIZE = Layout.CANNON_SIZE
+local CLEAR = 0.42          -- how far beyond the mouth a shot starts, forward and up, so that it doesn't touch the barrel
+-- Where a shot starts: this far in front of the cannon, and this high. The mouth is at 1.33, 2.73 in the model.
+local OUT, UP = 1.33 * SIZE + CLEAR, Board.SURFACE_Y + 0.02 + 2.73 * SIZE + CLEAR
 local DROP = UP - Board.SURFACE_Y - 0.4
 local ROLL = 1              -- dice stop about where they land on the mat, so aim the whole way
 local SLOW = 2              -- inches and radians a second: below both, a die has too little left to tip over
@@ -41,7 +45,8 @@ function Cannon.recoil(colour, cannon)
   local o = Board.sideObject("cannon", colour)
   if not o then return end
   local a, y = math.rad(cannon.yaw), o.getPosition().y
-  for i, back in ipairs({0.45, 0.3, 0.15, 0}) do
+  for i, step in ipairs({0.45, 0.3, 0.15, 0}) do
+    local back = step * SIZE
     Wait.time(function()
       if not o.isDestroyed() then o.setPosition({cannon.x - back * math.sin(a), y, cannon.z - back * math.cos(a)}) end
     end, 0.01 + (i - 1) * 0.09)

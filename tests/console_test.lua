@@ -74,6 +74,10 @@ test("the life panel shows that seat's life and name", function()
   State.setLife(s, "Red", -5)
   local n = LifePanel.document(s, "Red", ctx).nodes
   eq(n.life.props.text, "-5"); eq(n.name.props.text, "Sam")
+  eq({n.life.props.visible, n.skull.props.visible}, {false, true}) -- out of the game
+  State.setLife(s, "Red", 5)
+  n = LifePanel.document(s, "Red", ctx).nodes
+  eq({n.life.props.visible, n.skull.props.visible}, {true, false})
 end)
 
 test("choosing a seat to remove lists empty seats first", function()

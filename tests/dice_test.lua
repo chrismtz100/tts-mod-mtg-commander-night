@@ -6,7 +6,7 @@ local Avatars = require("mtg.avatars")
 
 test("a shot comes down where it should", function()
   for _, d in ipairs({4, 8, 15, 25}) do
-    local v, y, x = Cannon.speed(d) * math.sqrt(0.5), 4.17, 0
+    local v, y, x = Cannon.speed(d) * math.sqrt(0.5), select(2, Cannon.mouth({x = 0, z = 0, yaw = 0})), 0
     local up = v
     while y > 1.4 do x, y, up = x + v / 1000, y + up / 1000, up - 25 / 1000 end
     near(x, d, 0.3)
@@ -28,6 +28,28 @@ test("every cannon faces the middle of its own mat", function()
         if far < 13 or far > 25 then error(shape .. n .. " " .. c .. " shoots " .. far) end
       end
     end
+  end
+end)
+
+test("the cannon fits inside its place, in the middle", function()
+  local s = State.new()
+  State.addSeat(s)
+  local colour = s.order[1]
+  local pose, cannon = Layout.compute(s).seats[colour], Layout.cannon(s, colour)
+  local a, size = math.rad(cannon.yaw), Layout.CANNON_SIZE
+  local x1, x2, z1, z2 = math.huge, -math.huge, math.huge, -math.huge
+  for line in io.lines("assets/mesh/cannon.obj") do
+    local x, z = line:match("^v (%S+) %S+ (%S+)")
+    if x then
+      x, z = x * size, z * size
+      local lx, lz = Layout.toLocal(pose, cannon.x + x * math.cos(a) + z * math.sin(a), cannon.z - x * math.sin(a) + z * math.cos(a))
+      lx, lz = lx - Layout.CANNON.x, lz - Layout.CANNON.z
+      x1, x2, z1, z2 = math.min(x1, lx), math.max(x2, lx), math.min(z1, lz), math.max(z2, lz)
+    end
+  end
+  near((x1 + x2) / 2, 0, 0.05); near((z1 + z2) / 2, 0, 0.05)
+  for _, room in ipairs({Layout.CORNER.w + x1, Layout.CORNER.w - x2, Layout.CORNER.d + z1, Layout.CORNER.d - z2}) do
+    eq(room > 0.05 and room < 0.2, true) -- its place fits closely around it
   end
 end)
 

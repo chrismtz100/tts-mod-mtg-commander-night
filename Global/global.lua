@@ -30,6 +30,7 @@ local View = require("mtg.view")
 
 local s = State.new()
 local flash = false -- flips each second while someone is late
+local blink = false -- flips each half second while someone has no life left
 local settingsOpen = false
 local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
 local collapsed = {} -- colours that folded their scoreboard away
@@ -38,6 +39,7 @@ local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
 local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
+local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
 local aiming = {}    -- colour -> {seat} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
@@ -70,6 +72,11 @@ local function context()
   for _, colour in ipairs(s.order) do places[colour] = State.place(s, colour, here) end
   local rolled = {}
   for colour, shot in pairs(shots) do rolled[colour] = shot.text end
+  local sums = {}
+  for colour, list in pairs(recent) do
+    sums[colour] = {}
+    for from, sum in pairs(list) do sums[colour][from] = sum.n end
+  end
   local choosingSeat, hasCards, watchers = {}, {}, false
   for _, p in ipairs(Player.getPlayers()) do
     if choosers[p.steam_id] then choosingSeat[p.color] = true end
@@ -78,9 +85,9 @@ local function context()
   if next(choosingSeat) then -- only then: it looks at every object
     for colour in pairs(s.seats) do hasCards[colour] = not names[colour] and #Mover.cardsAt(colour) > 0 end
   end
-  return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
+  return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
-    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled}
+    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, recent = sums}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -232,6 +239,47 @@ local function clearBoard(a, colour)
   shots[colour] = nil
 end
 
+-- What a click on a number does: left adds 1, right takes 1 away, the middle button nothing.
+local function clicked(a)
+  local button = tonumber(a.value)
+  return button == 0 and 1 or button == 1 and -1 or 0
+end
+
+-- The sum of the changes to a number shows beside it until there are none for RECENT seconds.
+local RECENT = 2
+local function changed(colour, from, change)
+  if change == 0 then return end
+  local list = recent[colour] or {}
+  recent[colour] = list
+  local sum = list[from] or {n = 0, id = 0}
+  list[from] = sum
+  sum.n, sum.id = sum.n + change, sum.id + 1
+  local id = sum.id
+  Wait.time(function()
+    if list[from] ~= sum or sum.id ~= id then return end -- clicked again since
+    list[from] = nil
+    if recent[colour] == list and s.seats[colour] then refreshSeat(colour) end
+  end, RECENT)
+end
+
+-- While someone holds a mouse button on a number, step() is done again and again, until they let go or move
+-- off it, or step says false. TTS doesn't say a button was let go if the control was hidden or the board drawn
+-- anew meanwhile, so that ends it too, and so does HOLD_MOST.
+local HOLD_AFTER, HOLD_EVERY, HOLD_MOST = 0.4, 0.12, 120
+local holds = {} -- steam id -> their hold
+local function hold(a, step)
+  if a.event ~= "pointer-down" then return end
+  local held, drawn = {}, Kit.timesDrawn(a.object.guid)
+  holds[a.steam] = held
+  local function again(left)
+    if holds[a.steam] ~= held then return end
+    if left == 0 or Kit.timesDrawn(a.object.guid) ~= drawn or not step() then holds[a.steam] = nil; return end
+    refresh()
+    Wait.time(function() again(left - 1) end, HOLD_EVERY)
+  end
+  Wait.time(function() again(HOLD_MOST) end, HOLD_AFTER)
+end
+
 local seatActions = {
   count = function(a, c, i, by) State.count(s, c, tonumber(i), tonumber(by)) end,
   mana = function(a, c, kind) -- left click adds one, right click takes one away
@@ -245,16 +293,23 @@ local seatActions = {
   dice = function(a, c, by) s.seats[c].dice = math.max(1, math.min(Dice.MOST, s.seats[c].dice + tonumber(by))) end,
   fire = fire,
   cleardice = clearBoard,
-  addlife = function(a, c, by) State.setLife(s, c, s.seats[c].life + tonumber(by)) end,
   life = function(a, c)
-    State.setLife(s, c, a.value)
-    Kit.resend(a.object.guid, "life", "value")
+    local by, dead = clicked(a), State.isDead(s, c)
+    if by == 0 then return end
+    local function step()
+      if not s.seats[c] or not State.canEdit(a.actor, a.host, c) or Player[a.actor].steam_id ~= a.steam then return false end
+      changed(c, "life", State.setLife(s, c, s.seats[c].life + by))
+      return true
+    end
+    step()
+    -- It stops where the skull and the number change places.
+    if State.isDead(s, c) == dead then hold(a, function() return State.isDead(s, c) == dead and step() end) end
   end,
   tax = function(a, c, i) -- left click adds 2, right click takes 2 away
     local button = tonumber(a.value)
     State.addTax(s, c, tonumber(i), button == 0 and 1 or button == 1 and -1 or 0)
   end,
-  dmg = function(a, c, source, i, by) State.addDamage(s, c, source, tonumber(i), tonumber(by)) end,
+  dmg = function(a, c, source, i) changed(c, source .. "." .. i, State.addDamage(s, c, source, tonumber(i), clicked(a))) end,
   partner = function(a, c) State.setPartner(s, c, not s.seats[c].partner) end,
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
   untap = function(a, c) Tools.untap(s, c) end,
@@ -283,6 +338,18 @@ local function tick()
   local ctx = context()
   if s.turn then SeatPanel.update(s, s.turn, ctx) end
   Console.update(s, ctx)
+end
+
+-- The skulls in place of life totals. It doesn't wait for the clocks to run.
+local function blinkSkulls()
+  local dead = {}
+  for colour in pairs(s.seats) do if State.isDead(s, colour) then dead[#dead + 1] = colour end end
+  blink = #dead > 0 and not blink
+  if #dead == 0 then return end
+  local ctx = context()
+  for _, colour in ipairs(dead) do SeatPanel.update(s, colour, ctx) end
+  LifePanel.update(s, ctx)
+  Scores.update(s, ctx)
 end
 
 -- Table settings
@@ -647,21 +714,21 @@ local hostActions = {
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function()
     confirmed(true, "Start a new game? Life, tax, damage, commanders and clocks reset. Cards stay where they are.",
-      function() catchUp(); State.newGame(s); shots = {}; syncTurns(); refresh() end)
+      function() catchUp(); State.newGame(s); shots, recent = {}, {}; syncTurns(); refresh() end)
   end,
 }
 
 function onPanelAction(a)
+  if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)
   local colour = a.object.memo
-  local onSeat = a.object.hasTag("mtg-seat")
+  local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-importer")
   if onSeat and seatActions[name] and s.seats[colour] then
     if State.canEdit(a.actor, a.host, colour) then
       seatActions[name](a, colour, parts[1], parts[2], parts[3])
     else
-      if name == "life" then Kit.resend(a.object.guid, "life", "value") end
       tell(a.actor, "Only " .. colour .. " or the host can change that.")
     end
     refresh()
@@ -795,6 +862,7 @@ function onLoad(saved)
   View.background()
   View.light()
   Wait.time(tick, 1, -1)
+  Wait.time(blinkSkulls, 0.5, -1)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.

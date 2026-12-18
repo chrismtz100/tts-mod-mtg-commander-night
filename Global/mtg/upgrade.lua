@@ -5,7 +5,10 @@
 -- board 7: board 6 with the places in that column the size of a card and closer together.
 -- board 8: board 7 with an empty column down the left as well, so the mat is in the middle.
 -- board 9: the command zone and the tokens are in the left column, and the strip is less deep.
--- Today's is board 10: the command zone is in the middle of that column.
+-- board 10: the command zone is in the middle of that column.
+-- board 11: the command zone is lower, with the player's time above it.
+-- board 12: deck, grave and exile are lower, with Import above them.
+-- Today's is board 13: those three are back where they were in board 11, with Import below them.
 local Layout = require("mtg.layout")
 local SeatPanel = require("mtg.panels.seat")
 local Room = require("mtg.room")
@@ -20,8 +23,9 @@ local PILES = {
   [7] = {deck = {16, 9.9}, grave = {16, 5.18}, exile = {16, 0.46}},
   [8] = {deck = {18.7, 9.9}, grave = {18.7, 5.18}, exile = {18.7, 0.46}},
   [9] = {deck = {18.7, 9.6}, grave = {18.7, 4.88}, exile = {18.7, 0.16}},
+  [12] = {deck = {18.7, 8.52}, grave = {18.7, 3.8}, exile = {18.7, -0.92}},
 }
-PILES[2] = PILES[1]
+PILES[2], PILES[10], PILES[11] = PILES[1], PILES[9], PILES[9]
 local ZONES = { -- the command zone moved a few times
   first = {cmdr1 = {-12.95, 9.65}, cmdr2 = {-12.95, 3.25}},
   [1] = {cmdr1 = {-12.95, 7.49}, cmdr2 = {-12.95, 8.39}},
@@ -33,18 +37,21 @@ local ZONES = { -- the command zone moved a few times
   [7] = {cmdr1 = {-16.66, 8.76}, cmdr2 = {-16.66, 9.66}},
   [8] = {cmdr1 = {-13.96, 8.76}, cmdr2 = {-13.96, 9.66}},
   [9] = {cmdr1 = {-19.6, 8.7}, cmdr2 = {-19.6, 9.6}},
+  [10] = {cmdr1 = {-18.7, 8.7}, cmdr2 = {-18.7, 9.6}},
+  [11] = {cmdr1 = {-18.7, 7.7}, cmdr2 = {-18.7, 8.6}},
+  [12] = {cmdr1 = {-18.7, 7.7}, cmdr2 = {-18.7, 8.6}},
 }
 -- The old mat: half its width, and its bottom and top edges, in seat inches.
 local MATS = {{x = 15, low = -8, high = 12}, {x = 15, low = -8, high = 12}, {x = 18, low = -10, high = 14}, {x = 24, low = -11, high = 17},
   {x = 16, low = -6.34, high = 12.34}}
-local DEEP = {12, 12, 14, 17, 12.34, 12.34, 12.34, 12.34, 12.04} -- half the old board's depth
-local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}, [6] = {16, -6.24}, [7] = {16, -4.26}, [8] = {18.7, -4.26}, [9] = {-18.7, -8.76}} -- where the token bag went since board 4
+local DEEP = {12, 12, 14, 17, 12.34, 12.34, 12.34, 12.34, 12.04, 12.04, 12.04, 12.04} -- half the old board's depth
+local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}, [6] = {16, -6.24}, [7] = {16, -4.26}, [8] = {18.7, -4.26}, [9] = {-18.7, -8.76}, [10] = {-18.7, -8.76}, [11] = {-18.7, -8.76}, [12] = {-18.7, -8.76}} -- where the token bag went since board 4
 local MAT_HALF = Layout.MAT_W / 2
-local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0} -- how far left of the board's middle the mat's was
+local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0, [10] = 0, [11] = 0, [12] = 0} -- how far left of the board's middle the mat's was
 local LOWEST = SeatPanel.MAT_BOTTOM + 1.8 -- for the middle of a card on the mat
 local MAT_TOP = Layout.D / 2
 
--- board: 1 to 9; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+-- board: 1 to 12; first: is it one of the very first saves? partner(colour): has that seat two commanders?
 function Upgrade.new(board, first, partner)
   local zone, piles, mat = ZONES[board == 1 and first and "first" or board], PILES[board], MATS[board]
   local up = {hand = Layout.D / 2 - DEEP[board]} -- the hand and the mat's top edge are this much further from the board's middle

@@ -36,7 +36,7 @@ end
 
 function State.new()
   return {
-    board = 10, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 13, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)
@@ -162,10 +162,21 @@ function State.cut(text, most)
   return table.concat(out)
 end
 
+-- Returns how much it changed by.
 function State.setLife(s, colour, value)
   local seat, n = s.seats[colour], tonumber(value)
-  if not seat or not n or n ~= n then return end
+  if not seat or not n or n ~= n then return 0 end
+  local before = seat.life
   seat.life = math.floor(math.max(-LIFE_LIMIT, math.min(LIFE_LIMIT, n)))
+  return seat.life - before
+end
+
+function State.isDead(s, colour) return s.seats[colour].life <= 0 end
+
+-- How low someone's life is, against what they started with: 0 fine, 1 at a half, 2 at a quarter, 3 at an eighth.
+function State.danger(s, colour)
+  local part = s.seats[colour].life / s.startLife
+  return part <= 1 / 8 and 3 or part <= 1 / 4 and 2 or part <= 1 / 2 and 1 or 0
 end
 
 function State.addTax(s, colour, i, steps)
@@ -173,14 +184,17 @@ function State.addTax(s, colour, i, steps)
   if seat then seat.tax[i] = math.max(0, seat.tax[i] + 2 * steps) end
 end
 
+-- Returns how much it changed by: it never goes below 0.
 function State.addDamage(s, victim, source, i, delta)
   local seat = s.seats[victim]
-  if not seat or not s.seats[source] then return end
+  if not seat or not s.seats[source] then return 0 end
   local dmg = seat.dmg[source] or {0, 0}
   seat.dmg[source] = dmg
   local after = math.max(0, dmg[i] + delta)
-  State.setLife(s, victim, seat.life - (after - dmg[i]))
+  local change = after - dmg[i]
+  State.setLife(s, victim, seat.life - change)
   dmg[i] = after
+  return change
 end
 
 function State.setPartner(s, colour, on)

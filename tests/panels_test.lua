@@ -24,7 +24,7 @@ test("a life change edits only the life number", function()
   local s = game(4)
   local before = panel(s, "Red")
   State.setLife(s, "Red", 33)
-  eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "life", name = "value", value = "33"}})
+  eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "life", name = "label", value = "33"}})
 end)
 
 test("a different set of controls needs a whole new document", function()
@@ -39,16 +39,16 @@ test("one damage chip per other seat, in turn order", function()
     local s = game(n)
     local nodes = panel(s, "Red").nodes
     local count = 0
-    for c in pairs(s.seats) do if nodes["dmgn." .. c .. ".1"] then count = count + 1 end end
-    eq(count, n - 1); eq(nodes["dmgn.Red.1"], nil)
+    for c in pairs(s.seats) do if nodes["dmg." .. c .. ".1"] then count = count + 1 end end
+    eq(count, n - 1); eq(nodes["dmg.Red.1"], nil)
   end
 end)
 
 test("a second damage number only when that player has a partner", function()
   local s = game(3)
-  eq(panel(s, "Red").nodes["dmgn.Blue.2"], nil)
+  eq(panel(s, "Red").nodes["dmg.Blue.2"], nil)
   State.setPartner(s, "Blue", true)
-  eq(panel(s, "Red").nodes["dmgn.Blue.2"].props.text, "0")
+  eq(panel(s, "Red").nodes["dmg.Blue.2"].props.label, "0")
 end)
 
 test("damage is red at 21 from one commander only", function()
@@ -56,10 +56,10 @@ test("damage is red at 21 from one commander only", function()
   State.setPartner(s, "Blue", true)
   State.addDamage(s, "Red", "Blue", 1, 14); State.addDamage(s, "Red", "Blue", 2, 14)
   local n = panel(s, "Red").nodes
-  eq(n["dmgn.Blue.1"].style.color, SeatPanel.PLAIN); eq(n["dmgn.Blue.2"].style.color, SeatPanel.PLAIN)
+  eq(n["dmg.Blue.1"].style.color, SeatPanel.PLAIN); eq(n["dmg.Blue.2"].style.color, SeatPanel.PLAIN)
   State.addDamage(s, "Red", "Blue", 1, 7)
   n = panel(s, "Red").nodes
-  eq(n["dmgn.Blue.1"].style.color, SeatPanel.LETHAL); eq(n["dmgn.Blue.2"].style.color, SeatPanel.PLAIN)
+  eq(n["dmg.Blue.1"].style.color, SeatPanel.LETHAL); eq(n["dmg.Blue.2"].style.color, SeatPanel.PLAIN)
 end)
 
 test("the second command spot needs a partner", function()
@@ -191,7 +191,7 @@ test("each commander's tax is on the left of its own place, and the places are i
     State.setPartner(s, "Red", partner)
     local n = panel(s, "Red").nodes
     local front, deck = n["spot.cmdr1"].style, n["spot.deck"].style
-    eq({front.left, front.top}, {53, 55}); eq({front.width, front.height}, {deck.width, deck.height})
+    eq({front.left, front.top}, {53, 105}); eq({front.width, front.height}, {deck.width, deck.height})
     local label, foot = n["label.cmdr1"].style, front.top + front.height -- the name is at the foot of the place, inside it
     eq(label.top + label.height < foot and label.top > foot - 50, true)
     eq(2 * front.left + front.width, 50 * Layout.SIDE); near(SeatPanel.SPOTS.cmdr1.lx, Layout.TOKENS.x)
@@ -253,7 +253,72 @@ test("commander damage has the player's name, or the seat's colour", function()
   local s = game(3)
   local n = panel(s, "Red", {names = {Blue = "Sam"}}).nodes
   eq({n["dmgname.Blue"].props.text, n["dmgname.White"].props.text}, {"Sam", "White"})
-  eq(n["dmgname.Blue"].style.top + n["dmgname.Blue"].style.height <= n["dmgn.Blue.1"].style.top + 10, true)
+  eq(n["dmgname.Blue"].style.top + n["dmgname.Blue"].style.height <= n["dmg.Blue.1"].style.top + 10, true)
+end)
+
+test("a recent change in commander damage shows beside the number, and takes clicks too", function()
+  local s = game(8)
+  State.setPartner(s, "Blue", true)
+  local before = panel(s, "Red")
+  eq({before.nodes["dmg.Blue.1.recent"].props.label, before.nodes["dmg.Blue.2.recent"].props.label}, {"", ""})
+  local after = panel(s, "Red", {recent = {Red = {["Blue.1"] = 12, ["Blue.2"] = -3, ["White.1"] = 0}}})
+  local n = after.nodes
+  eq({n["dmg.Blue.1.recent"].props.label, n["dmg.Blue.2.recent"].props.label, n["dmg.White.1.recent"].props.label}, {"+12", "−3", ""})
+  eq(Kit.diff(before, after) ~= nil, true) -- edits, not a whole new document
+  for _, id in ipairs({"dmg.Blue.1", "dmg.Blue.1.recent"}) do eq(n[id].events, {["pointer-down"] = {callback = "act"}}) end
+  local number, recent = n["dmg.Blue.1"].style, n["dmg.Blue.1.recent"].style
+  eq(number.left + number.width, recent.left)
+  eq(number.width - number.paddingLeft >= 80, true) -- room for two digits, even with seven opponents
+  eq(panel(s, "White", {recent = {Red = {["Blue.1"] = 12}}}).nodes["dmg.Blue.1.recent"].props.label, "") -- on that board only
+end)
+
+test("life is in the middle of the board, with what was lost on its left and what was gained on its right", function()
+  local s = game(2)
+  local function sums(by)
+    local n = panel(s, "Red", {recent = {Red = {life = by}}}).nodes
+    return {n["life.lost"].props.label, n["life.gained"].props.label}
+  end
+  eq({sums(-15), sums(15), sums(0), sums(nil)}, {{"−15", ""}, {"", "+15"}, {"", ""}, {"", ""}})
+  local n = panel(s, "Red").nodes
+  for _, id in ipairs({"life", "life.lost", "life.gained", "life.skull"}) do -- can be held
+    for _, event in ipairs({"pointer-down", "pointer-up", "pointer-exit"}) do eq(n[id].events[event], {callback = "act"}) end
+  end
+  for _, id in ipairs({"life", "lifebox", "life.skull"}) do near(n[id].style.left + n[id].style.width / 2, 25 * Layout.W) end
+  eq(n["life.lost"].style.left + n["life.lost"].style.width, n.life.style.left)
+  eq(n.life.style.left + n.life.style.width, n["life.gained"].style.left)
+  for id in pairs(n) do eq(id:find("^setlife"), nil) end
+  State.setLife(s, "Red", -99999)
+  eq(panel(s, "Red").nodes.life.style.fontSize < n.life.style.fontSize, true) -- long numbers are smaller
+end)
+
+test("life changes colour at a half, a quarter and an eighth of where it started", function()
+  local s = game(2)
+  for start, levels in pairs({[40] = {[41] = 0, [21] = 0, [20] = 1, [11] = 1, [10] = 2, [6] = 2, [5] = 3, [0] = 3, [-4] = 3},
+    [20] = {[20] = 0, [11] = 0, [10] = 1, [6] = 1, [5] = 2, [3] = 2, [2] = 3}}) do
+    s.startLife = start
+    for life, level in pairs(levels) do
+      State.setLife(s, "Red", life)
+      local want = SeatPanel.HEALTH[level] or {text = SeatPanel.PLAIN, back = "#2f2620"}
+      local n = panel(s, "Red").nodes
+      eq({life, n.life.style.color, n.lifebox.style.background}, {life, want.text, want.back})
+    end
+  end
+end)
+
+test("a skull takes the place of life at 0 or less, and a blink changes only how clear it is", function()
+  local s = game(2)
+  local function shown(life) -- number, skull
+    State.setLife(s, "Red", life)
+    local n = panel(s, "Red").nodes
+    return {n.life.props.visible, n["life.skull"].props.visible}
+  end
+  eq({shown(1), shown(0), shown(-3)}, {{true, false}, {false, true}, {false, true}})
+  local n = panel(s, "Red").nodes
+  eq(n["life.skull"].props.icon, "skull")
+  eq({n["life.skull"].style.left, n["life.skull"].style.width}, {n.life.style.left, n.life.style.width})
+  local edits = Kit.diff(panel(s, "Red"), panel(s, "Red", {blink = true}))
+  eq({#edits, edits[1].id, edits[1].name}, {1, "life.skull", "opacity"})
+  eq(shown(5), {true, false}) -- healed
 end)
 
 test("the last button ends your turn, or says your place in line", function()
@@ -311,7 +376,7 @@ test("the cannon opens its window, what it rolled is just below it, and Add hide
   end
   for _, id in ipairs({"rolled", "rolleddice"}) do -- below the cannon, in the right column and in line with it
     local b, gap = n[id].style, n[id].style.top - n.cannon.style.top - n.cannon.style.height
-    eq(gap >= 0 and gap < 80 and b.left >= 50 * (Layout.SIDE + Layout.MAT_W) and b.left + b.width <= 50 * Layout.W, true)
+    eq(gap >= 0 and gap < 100 and b.left >= 50 * (Layout.SIDE + Layout.MAT_W) and b.left + b.width <= 50 * Layout.W, true)
     near(b.left + b.width / 2, n.cannon.style.left + n.cannon.style.width / 2)
   end
   near((n.cannon.style.left + n.cannon.style.width / 2 - 50 * Layout.HALF) / 50, Layout.CANNON.x)
@@ -351,11 +416,11 @@ test("eight seats dealt at random never share a mat", function()
   end
 end)
 
-test("down the left column: commander, counters, mana, tokens, then Import", function()
+test("down the left column: time, commander, counters, mana, then tokens", function()
   local s = game(2)
   for i = 2, State.MOST_COUNTERS do State.addCounter(s, "Red", "c" .. i) end
   local n, bottom = panel(s, "Red").nodes, 0
-  for _, ids in ipairs({{"spot.cmdr1", "spot.cmdr1"}, {"row.1", "row.7"}, {"mana.W", "mana.C.n"}, {"tokenspot", "tokenspot"}, {"import", "import"}}) do
+  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"row.1", "row.7"}, {"mana.W.n", "mana.C"}, {"tokenspot", "tokenspot"}}) do
     local first, last = n[ids[1]].style, n[ids[2]].style
     if first.top < bottom then error(ids[1] .. " is too high") end
     bottom = last.top + last.height
@@ -363,14 +428,22 @@ test("down the left column: commander, counters, mana, tokens, then Import", fun
   end
 end)
 
+test("Import is a square with a picture that fills it, and the button on top", function()
+  local d, size = SeatPanel.importer(), Layout.IMPORT.size
+  for _, id in ipairs({"root", "picture"}) do eq({d.nodes[id].style.width, d.nodes[id].style.height}, {size, size}) end
+  eq(d.nodes.root.children, {"import.plain", "picture", "import"})
+  eq(panel(game(2), "Red").nodes.import, nil)
+  local f = io.open("assets/import.png", "rb"); eq(f ~= nil, true); if f then f:close() end
+end)
+
 local function right(node) return node.style.left + node.style.width end
 
-test("the top row: name and gear on the left, time and life in the middle, buttons on the right", function()
+test("the top row: gear, picture and name on the left, life in the middle, buttons on the right", function()
   local n = panel(game(2), "Red").nodes
   eq(n.average.props.text, "Turn – · avg –")
-  eq(n.board.style.left >= right(n.name) and n.board.style.left - right(n.name) <= 12, true)
-  eq((n.timer.style.left + right(n["addlife.1"])) / 2, 25 * Layout.W) -- the middle of the mat
-  eq(right(n.board) < n.timer.style.left, true); eq(right(n["addlife.1"]) < n.draw.style.left, true)
+  eq(n.board.style.left > 50 * Layout.SIDE and right(n.board) < n.dot.style.left, true)
+  eq(right(n.dot) < n.name.style.left and right(n.name) < n.lifebox.style.left, true)
+  eq(right(n.lifebox) < n.draw.style.left, true)
   eq(right(n.draw) < n.untap.style.left, true); eq(right(n.untap) < n.endturn.style.left, true)
   eq(right(n.endturn), 1858)
   eq({n.dmglabel, n.countlabel}, {})
@@ -382,12 +455,16 @@ test("six kinds of mana, below the counters however many there are", function()
   State.addMana(s, "Red", "G", 12)
   local n = panel(s, "Red").nodes
   eq(n["mana.G.n"].props.label, "12"); eq(n["mana.W.n"].props.label, "0");
-  eq(n["row.7"].style.top + n["row.7"].style.height < n["mana.W"].style.top, true); eq(n["cn.7"].style.width >= 40, true)
-  for _, kind in ipairs(State.MANA) do eq(n["mana." .. kind].props.iconOnly, true) end
+  eq(n["row.7"].style.top + n["row.7"].style.height < n["mana.W.n"].style.top, true); eq(n["cn.7"].style.width >= 40, true)
+  for _, kind in ipairs(State.MANA) do
+    local symbol, number = n["mana." .. kind], n["mana." .. kind .. ".n"]
+    eq(symbol.props.iconOnly, true)
+    eq(number.style.top + number.style.height, symbol.style.top) -- the number is above its symbol
+  end
   eq(right(n["dmgname.Pink"]) <= 1858, true)
   s.seats.Red.counters[7] = nil
   n = panel(s, "Red").nodes
-  eq(n.counters.props.visible, true); eq(n.counters.style.top + n.counters.style.height < n["mana.W"].style.top, true)
+  eq(n.counters.props.visible, true); eq(n.counters.style.top + n.counters.style.height < n["mana.W.n"].style.top, true)
 end)
 
 test("a mana click edits only its number", function()
