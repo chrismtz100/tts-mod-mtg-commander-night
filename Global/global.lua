@@ -119,7 +119,7 @@ local function refresh()
   Scores.update(s, ctx)
   Seats.update(s, ctx)
   Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end,
-    function(c) return s.seats[c] and s.seats[c].mat end)
+    function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
   ImportPanel.update(importing, importView)
 end
 
@@ -790,6 +790,11 @@ local screenActions = {
   ringreset = function(a) setRing(a, "") end,
   ringcustom = customRing,
   scores = function(a, what) collapsed[a.actor] = what == "hide" or nil end,
+  overlay = function(a, way)
+    if not choosing[a.actor] then return end
+    State.setOverlay(s, choosing[a.actor].seat, way == "on")
+    Cardplay.redraw()
+  end,
   close = function(a) choosing[a.actor] = nil end,
   tab = function(a, key) if choosing[a.actor] and Picker.isTab(key) then choosing[a.actor].tab = key end end,
   mat = setMat,

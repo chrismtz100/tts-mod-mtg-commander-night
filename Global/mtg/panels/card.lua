@@ -49,26 +49,34 @@ local function tokensLabel(parts) return #parts == 1 and parts[1].one and CardPa
 function CardPanel.document(facts, x, viewers, listing)
   local d, view = Kit.new("card", WIDTH, HEIGHT), Extras.view(facts, x)
   if view.corner then
-    -- Over the printed numbers and hardly larger: those are 41 by 22 pixels, 12 from the right and 13 from the bottom
-    local size = math.min(17, math.floor(110 / (0.52 * #view.corner:gsub("[\128-\191]", ""))))
-    local w = math.max(46, wide(view.corner, size) + 10)
-    local right = RIGHT - 9
-    plate(d, "corner", right - w, BOTTOM - 37, w, 26, view.corner, size, view.dead and DEAD or TONES[view.tone],
-      {radius = 6, borderWidth = 1, borderColor = "#d8cdbd"})
-    -- What takes the clicks is see-through, and a little larger
-    local function stat(id, x, across, name)
-      local node = Kit.button(d, "stat." .. id, x, BOTTOM - 41, across, 34, " ", 14, {background = "#00000000", borderWidth = 0},
+    local right, y = RIGHT - 9, BOTTOM - 37
+    -- What takes the clicks is see-through, and a little larger than what it lies on
+    local function stat(id, x, top, across, name)
+      local node = Kit.button(d, "stat." .. id, x, top, across, 34, " ", 14, {background = "#00000000", borderWidth = 0},
         name .. ": left-click adds 1, right-click takes 1 away")
       node.events = {["pointer-down"] = {callback = "act"}}
     end
+    -- Over the printed numbers and hardly larger: those are 41 by 22 pixels, 12 from the right and 13 from the bottom
+    local function number(id, text, background)
+      local size = math.min(17, math.floor(110 / (0.52 * #text:gsub("[\128-\191]", ""))))
+      local w = math.max(46, wide(text, size) + 10)
+      plate(d, id, right - w, y, w, 26, text, size, background, {radius = 6, borderWidth = 1, borderColor = "#d8cdbd"})
+      return right - w - 4, w + 8
+    end
+    if view.count then
+      local x, w = number("corner", view.count, TONES.plain)
+      stat("l", x, y - 4, w, (facts.kind == "battle" or facts.defense) and "Defense" or "Loyalty")
+      if view.second then y = y - 36 end
+    end
     if view.power then
+      local x, w = number(view.second and "second" or "corner", view.power .. "/" .. view.toughness, view.dead and DEAD or TONES[view.tone])
       local function long(text) return #text:gsub("[\128-\191]", "") + 0.5 end -- each has half of the slash
-      local p = math.floor((w + 8) * long(view.power) / (long(view.power) + long(view.toughness)))
-      stat("p", right - w - 4, p, "Power"); stat("t", right - w - 4 + p, w + 8 - p, "Toughness")
-    else stat("l", right - w - 4, w + 8, facts.kind == "battle" and "Defense" or "Loyalty") end
+      local p = math.floor(w * long(view.power) / (long(view.power) + long(view.toughness)))
+      stat("p", x, y - 4, p, "Power"); stat("t", x + p, y - 4, w - p, "Toughness")
+    end
     if view.pill then
       local h, across = view.turn and 34 or 20, math.max(58, wide(view.pill, 14) + 10)
-      local x, y = right - across, BOTTOM - 43 - h
+      local x, y = right - across, y - 6 - h
       Kit.box(d, "pill", x, y, across, h, GOLD, {radius = 6})
       Kit.text(d, "pill.t", x, y, across, 20, view.pill, 14, {color = INK, textAlign = "center", fontStyle = "bold"})
       if view.turn then Kit.text(d, "pill.turn", x, y + 18, across, 14, "this turn", 11, {color = INK, textAlign = "center"}) end
@@ -103,11 +111,11 @@ function CardPanel.document(facts, x, viewers, listing)
   local y = 0
   Kit.only(Kit.box(d, "side", RIGHT + GAP, TOP, SIDE, CARD_H, "#00000000"), see)
   d.parent = "side"
-  if facts.kind == "creature" then
-    button(d, "boost.down", 0, y, 48, "−"); button(d, "boost.up", SIDE - 48, y, 48, "+")
-    plate(d, "boost", 51, y, SIDE - 102, TALL, "+1/+1", 23, DARK)
-    y = y + NEXT
-  elseif facts.kind == "walker" then
+  -- Any card can have counters, and become a creature
+  button(d, "boost.down", 0, y, 48, "−"); button(d, "boost.up", SIDE - 48, y, 48, "+")
+  plate(d, "boost", 51, y, SIDE - 102, TALL, "+1/+1", 23, DARK)
+  y = y + NEXT
+  if facts.kind == "walker" then
     local costs = Facts.costs(facts.text)
     for i, cost in ipairs(costs) do
       local across = #costs == 4 and 2 or 3

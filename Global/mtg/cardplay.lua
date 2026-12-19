@@ -34,10 +34,22 @@ local function inHand(card)
   return false
 end
 
+-- Whether the card lies on a board whose player turned the controls off. Boards are looked up once for each moment.
+local boards, boardsAt = nil, nil
+local function turnedOff(card)
+  local s, some = getState(), false
+  for _, seat in pairs(s.seats) do some = some or seat.overlay == false end
+  if not some then return false end
+  if boardsAt ~= Time.time then boards, boardsAt = Layout.compute(s).seats, Time.time end
+  local p = card.getPosition()
+  local seat = Layout.seatAt(boards, p.x, p.z)
+  return seat ~= nil and s.seats[seat] ~= nil and s.seats[seat].overlay == false
+end
+
 -- A panel stays while its card is carried over the table. It doesn't appear on one that is on its way
 -- somewhere: that may be a hand.
 local function mayShow(it)
-  if it.card.is_face_down or inHand(it.card) then return false end
+  if it.card.is_face_down or inHand(it.card) or turnedOff(it.card) then return false end
   return it.shown or (it.card.resting and not it.card.held_by_color)
 end
 
@@ -298,6 +310,9 @@ local function sweep()
   end
 end
 
+-- Someone turned the controls of their board on or off.
+function Cardplay.redraw() boardsAt = nil; sweep() end
+
 function Cardplay.start()
   Wait.time(watchPointers, LOOK_EVERY, -1)
   Wait.time(sweep, 0.5, -1)
@@ -361,13 +376,13 @@ function Cardplay.copy(a, card)
   end)
 end
 
--- Boosts every face-up creature on this board that isn't in a marked place such as the commander's. Returns how many.
+-- Boosts every face-up creature (see Extras.creature) on this board that isn't in a marked place such as the commander's. Returns how many.
 local function boostAll(colour, dp, dt, turnOnly)
   local s, n = getState(), 0
   local pose = Layout.compute(s).seats[colour]
   for _, it in pairs(live) do
     local card = it.card
-    if it.facts.kind == "creature" and not card.isDestroyed() and not card.is_face_down and not inHand(card) and Cardplay.seatOf(card) == colour then
+    if Extras.creature(it.facts, it.x) and not card.isDestroyed() and not card.is_face_down and not inHand(card) and Cardplay.seatOf(card) == colour then
       local p = card.getPosition()
       local lx, lz = Layout.toLocal(pose, p.x, p.z)
       if not SeatPanel.spotAt(lx, lz, s.seats[colour].partner) then

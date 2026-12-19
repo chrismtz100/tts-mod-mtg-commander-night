@@ -9,7 +9,7 @@ local MOST = 9999
 local function limit(n, least) return math.max(least or -MOST, math.min(MOST, n)) end
 
 function Extras.new(facts)
-  local counts = facts.kind == "walker" or facts.kind == "battle" -- the printed number may be "X"
+  local counts = facts.kind == "walker" or facts.kind == "battle" or facts.loyalty or facts.defense -- the printed number may be "X"
   return {p = 0, t = 0, tp = 0, tt = 0, damage = 0, words = {}, counters = {}, loyalty = tonumber(facts.loyalty or facts.defense) or counts and 0 or nil}
 end
 
@@ -78,25 +78,32 @@ local function signed(n) return n < 0 and number(n) or "+" .. n end
 local function total(printed, instead, added)
   local base = instead or tonumber(printed)
   if base then return number(base + added), base + added end
-  return (printed or "0") .. (added ~= 0 and signed(added) or "")
+  return printed .. (added ~= 0 and signed(added) or "")
 end
 
 -- How far a typed number is from the printed one. Nothing can be said of a printed "*".
 local function apart(printed, instead) return instead and tonumber(printed) and instead - tonumber(printed) or 0 end
 
--- What the card shows. power and toughness by themselves are for the window. tone: "up", "down" or "plain". turn: part of it ends with the turn. dead: damaged as much as it can take.
+-- Does it count as a creature for "Boost all"? Also a land or such that someone typed a power or toughness for.
+function Extras.creature(facts, x) return facts.kind == "creature" or x ~= nil and (x.setP or x.setT) ~= nil end
+
+-- What the card shows, whatever its type: power and toughness if they are printed or someone gave it some, and the
+-- count (loyalty or defense) if it has one. corner is what goes over the printed number; second goes above that, on a
+-- card with both. tone and dead are about power and toughness. tone: "up", "down" or "plain". turn: part of it ends with the turn. dead: damaged as much as it can take.
 function Extras.view(facts, x)
   local out = {tone = "plain", turn = x.tp ~= 0 or x.tt ~= 0, dead = false, damage = x.damage > 0 and x.damage or nil}
-  if facts.kind == "creature" then
-    local p, t = x.p + x.tp, x.t + x.tt
-    local power = total(facts.power, x.setP, p)
-    local toughness, n = total(facts.toughness, x.setT, t)
+  local p, t = x.p + x.tp, x.t + x.tt
+  local count = x.loyalty and number(x.loyalty)
+  if facts.kind == "creature" or facts.power or facts.toughness or x.setP or x.setT or p ~= 0 or t ~= 0 then
+    local power = total(facts.power or "0", x.setP, p)
+    local toughness, n = total(facts.toughness or "0", x.setT, t)
     out.power, out.toughness, out.corner = power, toughness, power .. "/" .. toughness
     if p ~= 0 or t ~= 0 then out.pill = signed(p) .. " / " .. signed(t) end
     local change = p + t + apart(facts.power, x.setP) + apart(facts.toughness, x.setT)
     out.tone = change > 0 and "up" or change < 0 and "down" or "plain"
     out.dead = x.damage > 0 and n ~= nil and x.damage >= n
-  elseif x.loyalty then out.corner = number(x.loyalty) end
+  end
+  if count then out.count, out.second, out.corner = count, out.corner, count end
   return out
 end
 

@@ -2617,7 +2617,7 @@ play("other counters: a kind, one of your own, and at most eight; clicks on the 
   local red = two(w)
   local o = lay(w, "Red", HERO)
   open_(w, red, o, "counter"); eq(page(w, "Red")["win.kind.1"].props.label, "Burden")
-  for _, node in pairs(page(w, "Red")) do eq(node.props.label == "+1/+1" or node.props.label == "Loyalty", false) end
+  for _, node in pairs(page(w, "Red")) do eq(node.props.label == "+1/+1", false) end
   tap(w, red, "win.kind.1"); tap(w, red, "win.kind.1"); eq(shows(o, "counter.1"), "Burden 2")
   press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 3")
   press(red, o, "counter.1", "1"); tap(w, red, "win.count.1.down"); eq(shows(o, "counter.1"), "Burden 1")
@@ -2795,4 +2795,30 @@ play("View More shows the rest of the keywords, and View less hides them", funct
   tap(w, red, "win.words.all"); tap(w, red, "win.word.15"); eq(shows(o, "word.1"), "Decayed")
   eq(page(w, "Red")["win.word.15"] ~= nil, true)
   tap(w, red, "win.words.few"); eq({page(w, "Red")["win.word.15"], page(w, "Red")["win.words.all"] ~= nil}, {nil, true})
+end)
+
+play("a land takes +1/+1 counters, and boost all reaches it once it was given a power", function(w)
+  local red = two(w)
+  local land = lay(w, "Red", {id = "l", name = "Forest", kind = "other", parts = {}})
+  eq(shows(land, "corner"), nil)
+  onObjectHover("Red", land); press(red, land, "boost.up"); eq(shows(land, "corner"), "1/1")
+  open_(w, red, land, "boost"); tap(w, red, "win.all"); eq(shows(land, "corner"), "1/1")
+  tap(w, red, "win.back"); tap(w, red, "win.setp.Red", "4"); eq(shows(land, "corner"), "4/1")
+  tap(w, red, "win.page.boost"); tap(w, red, "win.all"); eq(shows(land, "corner"), "5/2")
+end)
+
+play("Board Settings can turn the overlay off for one board, and nothing is lost", function(w)
+  local red, blue = two(w)
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  press(red, hers, "boost.up")
+  local function button(id) return w.panel("mtg-picker").doc.nodes[id].props.visible end
+  w.click(red, "mtg-seat", "board"); w.click(red, "mtg-picker", "tab.cards"); eq({button("overlay.off"), button("overlay.on")}, {true, false})
+  w.click(red, "mtg-picker", "overlay.off")
+  eq({hers.doc, shows(his, "corner"), button("overlay.off"), button("overlay.on")}, {nil, "3/4", false, true})
+  onObjectHover("Red", hers); onObjectDrop("Red", hers); w.pass(1); eq(hers.doc, nil)
+  MTG.State.newGame(MTG.state()); eq(MTG.state().seats.Red.overlay, false) -- like the playmat
+  local home = hers.getPosition()
+  hers.setPosition({0, 1, 0}); w.pass(1); eq(shows(hers, "corner"), "4/5") -- off her board
+  hers.setPosition({home.x, 1, home.z}); w.pass(1); eq(hers.doc, nil)
+  w.click(red, "mtg-picker", "overlay.on"); eq({shows(hers, "corner"), hers.saved.x.p}, {"4/5", 1})
 end)

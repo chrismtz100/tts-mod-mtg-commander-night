@@ -10,7 +10,7 @@ local WIDTH = 900 + 2 * BORDER -- positions count from inside the border
 local PAGE_TOP, FOOT = 158, 24 -- where a tab's page starts, and the room left below it
 
 Picker.COLOURS = {"#ff3b3b", "#ff8a3d", "#ffd24a", "#6be04b", "#2fe0c8", "#3da5ff", "#a66bff", "#ff5fc4"}
-Picker.TABS = {{key = "mat", label = "Playmat"}, {key = "ring", label = "Highlight"}, {key = "seat", label = "Seat"}}
+Picker.TABS = {{key = "mat", label = "Playmat"}, {key = "ring", label = "Highlight"}, {key = "cards", label = "Cards"}, {key = "seat", label = "Seat"}}
 local TAB_ON = "#6a4a34"
 
 function Picker.isTab(key)
@@ -85,6 +85,15 @@ function pages.ring(d)
   return 94
 end
 
+-- on, off: those whose board shows the controls on its cards, and those whose board doesn't.
+function pages.cards(d, _, _, _, _, on, off)
+  Kit.only(Kit.button(d, "overlay.off", 0, 0, 230, 46, "Overlay: on", 20, {background = "#4f6f3a"}), on)
+  Kit.only(Kit.button(d, "overlay.on", 0, 0, 230, 46, "Overlay: off", 20), off)
+  Kit.text(d, "overlayhint", 250, 0, 590, 46, "The numbers, counters and buttons on the cards on this board.", 18, {color = "#b9ab98"})
+  Kit.text(d, "overlayhint2", 0, 58, 840, 34, "Off hides them for everyone. Nothing is lost: turn it on and they are back.", 16, {color = "#b9ab98"})
+  return 92
+end
+
 function pages.seat(d)
   Kit.button(d, "changeseat", 0, 0, 230, 46, "Change seat", 20)
   Kit.text(d, "seathint", 250, 0, 590, 46, "Swap places before the game starts, watch, or be Game Master.", 18, {color = "#b9ab98"})
@@ -96,8 +105,10 @@ end
 -- link = checked link or nil}}
 -- tries: how many links have been entered. A box keeps its text while focused, so each try gets a new one.
 -- matOf(seat) gives a seat's mat setting, to mark the one it uses; without it nothing is marked.
+-- overlayOf(seat) tells whether its cards show their controls; without it they do.
 -- Everyone choosing shares one window: each sees the tab they are on, and it is as tall as the tallest tab in use.
-function Picker.document(choosing, tries, matOf)
+function Picker.document(choosing, tries, matOf, overlayOf)
+  local with, without = {}, {}
   local all, linked, on, tabOf, viewers, picked = {}, {}, {}, {}, {}, {}
   for _, t in ipairs(Picker.TABS) do on[t.key] = {} end
   for _, c in ipairs(Kit.VIEWERS) do
@@ -111,6 +122,8 @@ function Picker.document(choosing, tries, matOf)
       local page = math.max(1, math.min(Picker.pageCount(), tonumber(choice.page) or 1))
       viewers[page] = viewers[page] or {}
       table.insert(viewers[page], c)
+      local whose = overlayOf and not overlayOf(choice.seat) and without or with
+      whose[#whose + 1] = c
       local m = matOf and Mats.entry(matOf(choice.seat) or "", choice.seat)
       if m then picked[m.key] = picked[m.key] or {}; table.insert(picked[m.key], c) end
     end
@@ -131,7 +144,7 @@ function Picker.document(choosing, tries, matOf)
   for _, t in ipairs(Picker.TABS) do
     local page = Kit.only(Kit.box(d, "page." .. t.key, 30, PAGE_TOP, 840, 0), on[t.key])
     d.parent = "page." .. t.key
-    page.style.height = pages[t.key](d, tries, linked, viewers, picked)
+    page.style.height = pages[t.key](d, tries, linked, viewers, picked, with, without)
     d.parent = nil
     if on[t.key][1] then tallest = math.max(tallest, page.style.height) end
   end
@@ -139,12 +152,12 @@ function Picker.document(choosing, tries, matOf)
   return d
 end
 
--- ringOf(colour) gives the highlight colour of a seat, or nil if it is gone; matOf is as for document.
-function Picker.update(choosing, tries, ringOf, matOf)
+-- ringOf(colour) gives the highlight colour of a seat, or nil if it is gone; matOf and overlayOf are as for document.
+function Picker.update(choosing, tries, ringOf, matOf, overlayOf)
   local o = Board.panelObject("picker")
   if not o then return end
   if not next(choosing) then return Kit.hide(o.VisualUI, o.guid) end
-  local d = Picker.document(choosing, tries, matOf)
+  local d = Picker.document(choosing, tries, matOf, overlayOf)
   Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = d.nodes.root.style.height})
   for colour, choice in pairs(choosing) do
     if choice.link then o.VisualUI.setProperty("preview", "image", choice.link, {player_color = colour}) end

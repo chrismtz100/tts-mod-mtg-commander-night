@@ -149,9 +149,37 @@ end)
 
 test("a card that is neither has no number", function() eq(Extras.view({kind = "other"}, Extras.new({kind = "other"})).corner, nil) end)
 
+test("a stat that is printed shows, whatever the card's type", function()
+  local function corner(facts) return Extras.view(facts, Extras.new(facts)).corner end
+  eq(corner({kind = "other", power = "3", toughness = "3"}), "3/3") -- a Vehicle
+  eq(corner({kind = "other", loyalty = "5"}), "5"); eq(corner({kind = "other", defense = "4"}), "4")
+end)
+test("a land shows power and toughness once it is given some, and not before", function()
+  local land = {kind = "other"}
+  local x = Extras.new(land)
+  eq(Extras.view(land, x).corner, nil); eq(Extras.creature(land, x), false)
+  Extras.boost(x, 1, 1); eq({Extras.view(land, x).corner, Extras.view(land, x).pill, Extras.creature(land, x)}, {"1/1", "+1 / +1", false})
+  Extras.boost(x, -1, -1); eq(Extras.view(land, x).corner, nil)
+  Extras.make(x, "p", 4); Extras.make(x, "t", 5); eq({Extras.view(land, x).corner, Extras.creature(land, x)}, {"4/5", true})
+  Extras.make(x, "p", nil); Extras.make(x, "t", nil); eq(Extras.view(land, x).corner, nil)
+end)
+test("a planeswalker that is a creature too shows both", function()
+  local x = Extras.new(ELSPETH)
+  Extras.make(x, "p", 4); Extras.make(x, "t", 4); Extras.loyalty(x, 1)
+  local v = Extras.view(ELSPETH, x)
+  eq({v.corner, v.count, v.second}, {"5", "5", "4/4"})
+end)
+
 -- The panel on a card
 
 local CardPanel = require("mtg/panels/card")
+local CardWindow = require("mtg/panels/cardwindow")
+local Marker = require("mtg.marker")
+local function window(facts, x, more)
+  local view = {colour = "Red", facts = facts, x = x or Extras.new(facts)}
+  for k, v in pairs(more or {}) do view[k] = v end
+  return CardWindow.document(view)
+end
 local function panel(facts, x, viewers, listing) return CardPanel.document(facts, x or Extras.new(facts), viewers or {"Red"}, listing or {}).nodes end
 local function says(nodes, id) local n = nodes[id .. ".t"] or nodes[id]; return n and (n.props.text or n.props.label) end
 
@@ -181,9 +209,34 @@ test("power and toughness can each be clicked, and loyalty as a whole", function
   eq(panel({kind = "other"})["stat.p"], nil)
 end)
 
+test("loyalty stays in the corner, with power and toughness above it, each with its own clicks", function()
+  local x = Extras.new(ELSPETH); Extras.boost(x, 1, 1)
+  local n = panel(ELSPETH, x)
+  eq({says(n, "corner"), says(n, "second"), says(n, "pill")}, {"4", "1/1", "+1 / +1"})
+  eq(n["stat.p"].style.top + n["stat.p"].style.height <= n["stat.l"].style.top, true)
+  eq(n.pill.style.top + n.pill.style.height <= n["stat.p"].style.top, true)
+end)
+test("the buttons beside a card end where the card does, whatever it has", function()
+  local facts = {kind = "walker", loyalty = "4", text = "+1: a\n0: b\n−2: c\n−3: d\n−9: e", parts = {{id = "s", name = "Soldier"}}}
+  local more = panel(facts).more.style
+  eq(more.top + more.height <= 306, true)
+end)
+test("every card can have every kind of counter", function()
+  local function kinds(facts)
+    local out = {}
+    for id, node in pairs(window(facts, nil, {page = "counter"}).nodes) do if id:find("^win%.kind") then out[node.props.label] = true end end
+    return out
+  end
+  local land = kinds({kind = "other", name = "Forest", parts = {}})
+  eq({land.Loyalty, land.Defense, land.Burden}, {true, true, true})
+  local walker = kinds({kind = "walker", name = "Jace", loyalty = "3", parts = {}})
+  eq({walker.Loyalty, walker.Defense}, {nil, true}) -- its loyalty is on the first page
+  eq(window({kind = "other", name = "Forest", parts = {}}).nodes["win.both.up"] ~= nil, true)
+end)
+
 test("a planeswalker has a button for each cost, grey if it can't be paid", function()
   local n = panel(ELSPETH)
-  eq({says(n, "cost.1"), says(n, "cost.2"), says(n, "cost.3"), n["boost.up"]}, {"+1", "−3", "−7"})
+  eq({says(n, "cost.1"), says(n, "cost.2"), says(n, "cost.3"), n["boost.up"] ~= nil}, {"+1", "−3", "−7", true})
   eq({n["cost.1"].props.enabled, n["cost.2"].props.enabled, n["cost.3"].props.enabled}, {true, true, false})
   eq(panel({kind = "walker", loyalty = "3", text = "−X: A."})["cost.1"].props.enabled, true) -- opens the window
 end)
@@ -217,13 +270,6 @@ test("the pointer is on a card or its buttons, also when the card is tapped", fu
 end)
 
 -- The window
-local CardWindow = require("mtg/panels/cardwindow")
-local Marker = require("mtg.marker")
-local function window(facts, x, more)
-  local view = {colour = "Red", facts = facts, x = x or Extras.new(facts)}
-  for k, v in pairs(more or {}) do view[k] = v end
-  return CardWindow.document(view)
-end
 local BEAR = {kind = "creature", name = "Bear", power = "2", toughness = "2", parts = {{id = "t", name = "Cub"}, {id = "m", name = "The Monarch", one = true}}}
 
 test("the first page goes from the numbers to tokens, keywords, printings and the rest", function()
@@ -247,8 +293,8 @@ end)
 test("only who opened it sees a window", function() eq(window(BEAR).nodes.root.props.visibleTo, "Red") end)
 test("a planeswalker's window has its loyalty and costs, and a two-sided card can be flipped", function()
   local n = window({kind = "walker", name = "Jace", loyalty = "3", text = "+2: a\n−12: b\n−X: c", parts = {}}, nil, {flips = true}).nodes
-  eq({n["win.loyal.up"] ~= nil, n["win.cost.1"].props.label, n["win.cost.2"].props.enabled, n["win.cost.3"], n["win.flip"] ~= nil, n["win.p.up"]},
-    {true, "+2", false, nil, true})
+  eq({n["win.loyal.up"] ~= nil, n["win.cost.1"].props.label, n["win.cost.2"].props.enabled, n["win.cost.3"], n["win.flip"] ~= nil, n["win.p.up"] ~= nil},
+    {true, "+2", false, nil, true, true})
 end)
 test("keywords on the card are marked, and so is the switch", function()
   local x = Extras.new(BEAR); Extras.word(x, "Haste")

@@ -20,6 +20,7 @@ local function newSeat(life)
   return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
     counters = {{name = State.POISON, n = 0}}, mana = {W = 0, U = 0, B = 0, R = 0, G = 0, C = 0}, die = "d20", dice = 1,
     low = "dmg", -- what the row below their life shows: commander damage, or "count" for their counters
+    overlay = true, -- whether the cards on this board show their controls: see cardplay.lua
     last = 0, total = 0, turns = 0}
 end
 
@@ -232,6 +233,10 @@ function State.setPartner(s, colour, on)
   if s.seats[colour] then s.seats[colour].partner = on and true or false end
 end
 
+function State.setOverlay(s, colour, on)
+  if s.seats[colour] then s.seats[colour].overlay = on and true or false end
+end
+
 -- The colour around a board on its player's turn. "" means the seat's own colour.
 function State.setRing(s, colour, hex)
   if s.seats[colour] and type(hex) == "string" and (hex == "" or hex:find("^#%x%x%x%x%x%x$")) then
@@ -255,7 +260,7 @@ function State.isRewind(stamp, time, clock)
   return paused > -5 and paused < 300 and time - stamp.time <= REWIND_MAX
 end
 
-local KEPT = {mat = true, ring = true, back = true, die = true, dice = true} -- a player's own settings
+local KEPT = {overlay = true, mat = true, ring = true, back = true, die = true, dice = true} -- a player's own settings
 function State.newGame(s)
   for _, seat in pairs(s.seats) do
     for k, v in pairs(newSeat(s.startLife)) do if not KEPT[k] then seat[k] = v end end

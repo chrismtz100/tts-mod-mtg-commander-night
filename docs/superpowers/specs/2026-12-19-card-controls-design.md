@@ -56,7 +56,8 @@ The [mockup](https://claude.ai/artifact/6SfSCy7rWrSVpACLPWq3U1) shows it; the fi
          +-----------+
 ```
 
-- Creatures show power / toughness. Planeswalkers show loyalty. **[call]** Battles show defense the same way.
+- Every card shows the numbers Scryfall or Archidekt gives for it, whatever its type: power / toughness, loyalty, defense. Any other card shows power / toughness once someone gives it some. With both, loyalty is in the corner and power / toughness above it.
+- The player can turn all of it off for the cards on their board, in Board Settings under **Cards**. Nothing is lost.
 - The numbers are about the size of the printed ones and lie over them. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away.
 - Keywords that were added are small labels at the top left. Click one to remove it.
 - Other counters are small labels under those, such as "Burden 3". **[call]** Click adds 1, right-click takes 1 away, as elsewhere on the table. At 0 it goes away.
@@ -65,9 +66,8 @@ The [mockup](https://claude.ai/artifact/6SfSCy7rWrSVpACLPWq3U1) shows it; the fi
 
 ### Beside the card, when you point at it
 
-- Creature: **− +1/+1 +**, **Tokens**, **More**.
-- Planeswalker: a button for each ability's cost, such as **+1 −3 −7**, then **Tokens** and **More**. A cost that is higher than the loyalty is greyed out. **[call]** −X opens the window, to set the loyalty there.
-- Anything else: **Tokens** and **More**.
+- Every card: **− +1/+1 +**, **Tokens**, **More**.
+- Planeswalker: a button for each ability's cost, such as **+1 −3 −7**, with the same. A cost that is higher than the loyalty is greyed out. **[call]** −X opens the window, to set the loyalty there.
 - **Tokens** is there only if the card has something to bring out. If that is one thing that isn't a token, the button has its name: **The Monarch**.
 - Only the person pointing sees the buttons. They stay while the pointer is on the card or on a button, and for about a third of a second between the two.
 - They turn with a tapped card and still work.
@@ -107,7 +107,7 @@ Each one in 6 opens its own page in the same window, with **Back**, except Flip 
 ### The extras
 
 - **This turn only.** A boost made with it ends when the turn passes to the next player, whoever's turn it was. The pill says "this turn". Boosts from **Boost all my creatures** can be either.
-- **Boost all my creatures.** Choose the amount and how long. It goes to every face-up creature on that board, tokens too, not in the commander places.
+- **Boost all my creatures.** Choose the amount and how long. It goes to every face-up creature on that board, tokens too, not in the commander places. A card whose power or toughness was typed counts as one.
 - **Other counter.** The kinds on the community board plus Burden, and any name you type.
 - **Damage this turn.** A red pill on the card. When it reaches the toughness the plate turns red; the card isn't moved. It ends with the turn.
 - **Copy.** A second one beside it: same printing and side, without counters.

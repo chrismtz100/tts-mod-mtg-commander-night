@@ -40,36 +40,40 @@ function CardWindow.switch(d, view, y)
   CardWindow.row(d, y, 36, {{"win.turn.off", "Until removed", not view.turnOnly and ON or nil}, {"win.turn.on", "This turn only", view.turnOnly and ON or nil}}, 16)
 end
 
-local function stepper(d, view, key, box, label, value, x, w)
-  Kit.text(d, "label." .. key, x, 0, w, 24, label, 16, {color = DIM})
-  Kit.button(d, "win." .. key .. ".down", x, 26, 44, 42, "−", 24)
-  CardWindow.field(d, view, box, x + 50, 26, w - 100, value, "", 20)
-  Kit.button(d, "win." .. key .. ".up", x + w - 44, 26, 44, 42, "+", 24)
+local function stepper(d, view, key, box, label, value, x, y, w)
+  Kit.text(d, "label." .. key, x, y, w, 24, label, 16, {color = DIM})
+  Kit.button(d, "win." .. key .. ".down", x, y + 26, 44, 42, "−", 24)
+  CardWindow.field(d, view, box, x + 50, y + 26, w - 100, value, "", 20)
+  Kit.button(d, "win." .. key .. ".up", x + w - 44, y + 26, 44, 42, "+", 24)
 end
 
+-- Loyalty or defense if it has that, then power and toughness: any card can be given some.
 local function numbers(d, view, y)
   local facts, x, shown = view.facts, view.x, Extras.view(view.facts, view.x)
   local box = Kit.box(d, "numbers", 0, y, W, 0, "#00000000")
   d.parent = "numbers"
   local h = 0
-  if facts.kind == "creature" then
-    stepper(d, view, "p", "win.setp", "Power", shown.power, 0, 204)
-    stepper(d, view, "t", "win.sett", "Toughness", shown.toughness, 216, 204)
-    CardWindow.row(d, 76, 42, {{"win.both.down", "−1/−1"}, {"win.both.up", "+1/+1"}}, 20)
-    CardWindow.switch(d, view, 126)
-    h = 162
-  elseif x.loyalty then
-    stepper(d, view, "loyal", "win.setl", facts.kind == "battle" and "Defense" or "Loyalty", tostring(x.loyalty), 0, 204)
-    h = 68
+  if x.loyalty then
+    stepper(d, view, "loyal", "win.setl", (facts.kind == "battle" or facts.defense) and "Defense" or "Loyalty", tostring(x.loyalty), 0, 0, 204)
+    h = 76
     local list = {}
     for i, cost in ipairs(Facts.costs(facts.text)) do
       if Extras.amount(cost) then list[#list + 1] = {"win.cost." .. i, cost, nil, Extras.can(x, cost)} end
     end
-    if #list > 0 then CardWindow.row(d, 76, 42, list, 20); h = 118 end
+    if #list > 0 then CardWindow.row(d, h, 42, list, 20); h = h + 50 end
   end
+  stepper(d, view, "p", "win.setp", "Power", shown.power or "", 0, h, 204)
+  stepper(d, view, "t", "win.sett", "Toughness", shown.toughness or "", 216, h, 204)
+  h = h + 76
+  if not x.loyalty then -- those have no room for it; it is beside the card too
+    CardWindow.row(d, h, 42, {{"win.both.down", "−1/−1"}, {"win.both.up", "+1/+1"}}, 20)
+    h = h + 50
+  end
+  CardWindow.switch(d, view, h)
+  h = h + 36
   d.parent = "page"
   box.style.height = h
-  return h > 0 and y + h + 16 or y
+  return y + h + 16
 end
 
 local ROW = 48
@@ -82,7 +86,7 @@ local function partRow(d, part, i, y)
 end
 
 local WORDS = 8 -- keywords, until someone asks for the rest
-local MOST = 4 -- things a card makes, on the first page
+local MOST, FEW = 4, 2 -- things a card makes, on the first page; fewer under a loyalty
 CardWindow.PAGES = {} -- name -> function(doc, view) that draws the page and gives its height
 CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings", counter = "Other counter", damage = "Damage this turn",
   boost = "Boost all my creatures", oracle = "Oracle text", rulings = "Rulings", note = "Note"}
@@ -93,12 +97,12 @@ local MORE = {{"win.page.counter", "Other counter"}, {"win.page.damage", "Damage
 local function first(d, view)
   local facts, x = view.facts, view.x
   local y = numbers(d, view, 0)
-  local parts = facts.parts or {}
+  local parts, most = facts.parts or {}, x.loyalty and FEW or MOST
   if #parts > 0 then
     Kit.text(d, "partslabel", 0, y, 300, 24, "Tokens and markers", 16, {color = DIM})
-    if #parts > MOST then Kit.button(d, "win.page.parts", W - 80, y - 2, 80, 28, "All " .. #parts, 15) end
-    for i = 1, math.min(MOST, #parts) do partRow(d, parts[i], i, y + 30 + (i - 1) * ROW) end
-    y = y + 30 + math.min(MOST, #parts) * ROW + 10
+    if #parts > most then Kit.button(d, "win.page.parts", W - 80, y - 2, 80, 28, "All " .. #parts, 15) end
+    for i = 1, math.min(most, #parts) do partRow(d, parts[i], i, y + 30 + (i - 1) * ROW) end
+    y = y + 30 + math.min(most, #parts) * ROW + 10
   end
   Kit.text(d, "wordslabel", 0, y, W, 24, "Keywords", 16, {color = DIM})
   local has = {}
@@ -178,8 +182,9 @@ end
 
 -- Burden, and the counters of the community board that the rest of the window doesn't already have
 CardWindow.KINDS = {"Burden"}
-local ELSEWHERE = {["+1/+1"] = true, ["−1/−1"] = true, ["X/X"] = true, Loyalty = true}
+local ELSEWHERE = {["+1/+1"] = true, ["−1/−1"] = true, ["X/X"] = true, Loyalty = true} -- Loyalty comes last
 for _, kind in ipairs(Marker.KINDS) do if not ELSEWHERE[kind[1]] then CardWindow.KINDS[#CardWindow.KINDS + 1] = kind[1] end end
+CardWindow.KINDS[#CardWindow.KINDS + 1] = "Loyalty"
 
 -- A name, − and +, and the number between them.
 local function line(d, id, control, label, n, y)
@@ -194,10 +199,15 @@ function CardWindow.PAGES.counter(d, view)
   for i, c in ipairs(view.x.counters) do line(d, "count." .. i, "win.count." .. i, c.name, tostring(c.n), y); y = y + 48 end
   if y > 0 then y = y + 8 end
   local w = (W - 2 * 6) / 3
+  local own = view.x.loyalty and ((view.facts.kind == "battle" or view.facts.defense) and "Defense" or "Loyalty") -- on the first page
+  local n = 0
   for i, name in ipairs(CardWindow.KINDS) do
-    Kit.button(d, "win.kind." .. i, (i - 1) % 3 * (w + 6), y + math.floor((i - 1) / 3) * 40, w, 34, name, 16)
+    if name ~= own then
+      Kit.button(d, "win.kind." .. i, n % 3 * (w + 6), y + math.floor(n / 3) * 40, w, 34, name, 16)
+      n = n + 1
+    end
   end
-  y = y + math.ceil(#CardWindow.KINDS / 3) * 40 + 8
+  y = y + math.ceil(n / 3) * 40 + 8
   Kit.text(d, "ownlabel", 0, y, W, 24, "Or one of your own: type its name and press Enter", 16, {color = DIM})
   CardWindow.field(d, view, "win.own", 0, y + 28, W, "", "For example: Ingenuity")
   return y + 70

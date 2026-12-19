@@ -25,7 +25,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Counters for cards.** On the community board: +1/+1, X/X, loyalty and others, and all fifteen keyword counters, such as lifelink and deathtouch. Drag one to a card, and another takes its place.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**. That is for corrections and counts no turn; giving it back to whoever just passed it undoes the pass.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
-- **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
+- **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, the overlay on your cards, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
 
 ## Seats
@@ -60,26 +60,28 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 Every Magic card the table brings in has them: from a deck, from **Find a card**, tokens and the shared piles. They show to everyone, but only you see the buttons when you point at a card. You can use them on your own board, and off the boards; the host and the Game Master on every board.
 
-**On the card.** Power and toughness, loyalty, or a battle's defense: green when higher than printed, red when lower. What you added shows above it. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away; this lasts until removed. Click a keyword to remove it. Left-click a counter to add 1, right-click to take 1 away.
+**On the card.** Power and toughness, loyalty or defense, on every card that has them printed, Vehicles too. Any other card, such as a land, shows power and toughness once you give it some. A card with both, such as a planeswalker that became a creature, shows both. Power and toughness are green when higher than printed, red when lower. What you added shows above it. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away; this lasts until removed. Click a keyword to remove it. Left-click a counter to add 1, right-click to take 1 away.
 
 **Beside the card,** while you point at it:
 
-- A creature has **−** and **+** for +1/+1 counters.
-- A planeswalker has a button for each ability, such as +1 and −3. −X opens the window, to set the loyalty there.
+- Every card has **−** and **+** for +1/+1 counters.
+- A planeswalker also has a button for each ability, such as +1 and −3. −X opens the window, to set the loyalty there.
 - **Tokens** brings out what the card makes, near it. If there are several kinds, choose one. If it is one thing that isn't a token, the button has its name, such as **The Monarch**. There is only one Monarch, Initiative and Day and Night, so the button moves it to your mat from wherever it is.
 - **More** opens the window.
 
 **In the window:**
 
-- Set power, toughness or loyalty with − and +, or type a number. A `*` becomes a number this way too.
+- Set power, toughness or loyalty with − and +, or type a number. A `*` becomes a number this way too, and a land becomes a creature: type its power and toughness. Empty the box to undo it.
 - Boosts last **until removed** or **this turn only**, which ends when the turn passes.
 - Bring out one, two or three of a token.
 - Add any of the fifteen keywords. Eight show at first; **View More** shows the rest.
 - **View Printings** looks up every paper printing, newest first, nine to a page. Click one and the card changes to it. A two-sided card's other side follows when you flip it.
-- **Other counter** has Burden, for The One Ring, the kinds on the community board, and any name you type.
+- **Other counter** has Burden, for The One Ring, the kinds on the community board, loyalty, and any name you type. Any card can have any of them.
 - **Damage this turn** goes away when the turn passes.
-- **Boost all my creatures** boosts every face-up creature on that board, except on the marked spots.
+- **Boost all my creatures** boosts every face-up creature on that board, except on the marked spots. That includes a land or other card whose power or toughness you typed. Vehicles count only then.
 - **Oracle text**, **Rulings**, **Flip**, **Copy** and **Note**, which everyone can read.
+
+**Turning it off.** The gear on your seat, then **Cards**, then **Overlay: on** hides all of this on your board, for everyone, buttons included. What you added is kept and comes back when you turn it on.
 
 Nothing shows while a card is face down or in a hand. Going to a hand, a deck, the graveyard or exile takes away everything you added; only the printing stays. Flipping, changing the table, saving and Rewind keep it all.
 
