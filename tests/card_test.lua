@@ -55,3 +55,75 @@ test("tokens, emblems and statuses are parts; the card itself and other cards ar
     {component = "combo_piece", name = "The Ring // The Ring Tempts You", type_line = "Emblem // Card", id = "r"}}}),
     {{id = "u", name = "Undercity // The Initiative", one = true}, {id = "r", name = "The Ring // The Ring Tempts You"}})
 end)
+
+-- What is added to a card
+
+local Extras = require("mtg/extras")
+local HERO = {name = "Hero of Bladehold", kind = "creature", power = "3", toughness = "4"}
+local ADELINE = {name = "Adeline", kind = "creature", power = "*", toughness = "4"}
+local ELSPETH = {name = "Elspeth", kind = "walker", loyalty = "4", text = "+1: A.\n−3: B.\n−7: C."}
+
+test("boosts add up, and those for the turn end with it", function()
+  local x = Extras.new(HERO)
+  eq(Extras.view(HERO, x), {corner = "3 / 4", tone = "plain", turn = false, dead = false})
+  Extras.boost(x, 1, 1); Extras.boost(x, 2, 0, true)
+  eq(Extras.view(HERO, x), {corner = "6 / 5", tone = "up", pill = "+3 / +1", turn = true, dead = false})
+  eq(Extras.endTurn(x), true); eq(Extras.view(HERO, x).corner, "4 / 5"); eq(Extras.endTurn(x), false)
+end)
+
+test("the colour follows the sum of both changes", function()
+  local x = Extras.new(HERO)
+  Extras.boost(x, 2, -1); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).pill}, {"up", "+2 / −1"})
+  Extras.boost(x, -1, 0); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).pill}, {"plain", "+1 / −1"})
+  Extras.boost(x, -4, 0); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).corner}, {"down", "0 / 3"})
+  Extras.boost(x, -1, 0); eq(Extras.view(HERO, x).corner, "−1 / 3")
+end)
+
+test("a power of * stays * until someone gives it a number", function()
+  local x = Extras.new(ADELINE)
+  eq(Extras.view(ADELINE, x).corner, "* / 4")
+  Extras.boost(x, 1, 1); eq(Extras.view(ADELINE, x).corner, "*+1 / 5")
+  Extras.boost(x, -2, 0); eq(Extras.view(ADELINE, x).corner, "*−1 / 5")
+  Extras.boost(x, 2, 0); Extras.set(x, "p", 6); eq(Extras.view(ADELINE, x).corner, "7 / 5")
+  Extras.set(x, "p", nil); eq(Extras.view(ADELINE, x).corner, "*+1 / 5")
+end)
+
+test("loyalty starts at the printed number and never goes below 0", function()
+  local x = Extras.new(ELSPETH)
+  eq(Extras.view(ELSPETH, x).corner, "4")
+  eq({Extras.can(x, "+1"), Extras.can(x, "0"), Extras.can(x, "−3"), Extras.can(x, "−7"), Extras.can(x, "−X")}, {true, true, true, false, false})
+  Extras.loyalty(x, -9); eq(Extras.view(ELSPETH, x).corner, "0")
+  eq(Extras.view({kind = "battle", defense = "5"}, Extras.new({kind = "battle", defense = "5"})).corner, "5")
+  eq({Extras.amount("+1"), Extras.amount("−3"), Extras.amount("0")}, {1, -3, 0})
+end)
+
+test("damage up to the toughness marks the card and nothing else", function()
+  local x = Extras.new(HERO)
+  Extras.damage(x, 3); eq(Extras.view(HERO, x).dead, false)
+  Extras.damage(x, 1); eq({Extras.view(HERO, x).dead, Extras.view(HERO, x).corner, Extras.view(HERO, x).damage}, {true, "3 / 4", 4})
+  Extras.damage(x, -9); eq(Extras.view(HERO, x).damage, nil)
+  local star = Extras.new(ADELINE); Extras.damage(star, 1); Extras.endTurn(star); eq(star.damage, 0)
+end)
+
+test("a counter goes away at 0, and there are at most eight kinds", function()
+  local x = Extras.new(HERO)
+  Extras.counter(x, "Burden", 1); Extras.counter(x, "Burden", 1); eq(x.counters, {{name = "Burden", n = 2}})
+  Extras.counter(x, "Burden", -2); eq(x.counters, {}); Extras.counter(x, "Burden", -1); eq(x.counters, {})
+  for i = 1, 9 do Extras.counter(x, "Kind " .. i, 1) end
+  eq(#x.counters, 8)
+  x = Extras.new(HERO); Extras.counter(x, ("n"):rep(40), 1); eq(#x.counters[1].name, 24)
+end)
+
+test("a keyword is added, and taken away again", function()
+  local x = Extras.new(HERO)
+  Extras.word(x, "Flying"); Extras.word(x, "Reach"); eq(x.words, {"Flying", "Reach"})
+  Extras.word(x, "Flying"); eq(x.words, {"Reach"})
+end)
+
+test("a note is cut at 60 letters, not in the middle of one", function()
+  local x = Extras.new(HERO)
+  Extras.note(x, ("é"):rep(70)); eq(x.note, ("é"):rep(60))
+  Extras.note(x, ""); eq(x.note, nil)
+end)
+
+test("a card that is neither has no number", function() eq(Extras.view({kind = "other"}, Extras.new({kind = "other"})).corner, nil) end)
