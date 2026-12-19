@@ -437,15 +437,19 @@ test("eight seats dealt at random never share a mat", function()
   end
 end)
 
-test("down the left column: time, commander, mana, then tokens", function()
+test("down the left column: time, commander, tokens, then mana", function()
   local s = game(2)
   local n, bottom = panel(s, "Red").nodes, 0
-  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"mana.W.n", "mana.C"}, {"tokenspot", "tokenspot"}}) do
+  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"tokenspot", "tokenspot"}}) do
     local first, last = n[ids[1]].style, n[ids[2]].style
     if first.top < bottom then error(ids[1] .. " is too high") end
     bottom = last.top + last.height
     eq(first.left + first.width <= 50 * Layout.SIDE and last.left + last.width <= 50 * Layout.SIDE, true)
   end
+  local m = Layout.MANA
+  local top, middle = 50 * (Layout.D / 2 - m.z) - m.h / 2, 50 * (m.x + Layout.HALF)
+  near(top - bottom, Layout.PILE.step - Layout.PILE.h) -- as far below the tokens as the zones are apart
+  eq({top >= bottom, top + m.h <= 50 * Layout.D, middle - m.w / 2 >= 0, middle + m.w / 2 <= 50 * Layout.SIDE}, {true, true, true, true})
 end)
 
 test("Import is a square with a picture that fills it, and the button on top", function()
@@ -469,25 +473,52 @@ test("the top row: gear, picture and name on the left, life in the middle, butto
   eq({n.dmglabel, n.countlabel}, {})
 end)
 
-test("six kinds of mana", function()
+test("six kinds of mana, each with its number above it, none on top of another", function()
   local s = game(8)
   State.addMana(s, "Red", "G", 12)
-  local n = panel(s, "Red").nodes
+  local n, list = SeatPanel.mana(s.seats.Red).nodes, {}
   eq(n["mana.G.n"].props.label, "12"); eq(n["mana.W.n"].props.label, "0");
   for _, kind in ipairs(State.MANA) do
     local symbol, number = n["mana." .. kind], n["mana." .. kind .. ".n"]
-    eq(symbol.props.iconOnly, true)
-    eq(number.style.top + number.style.height, symbol.style.top) -- the number is above its symbol
+    near(number.style.top + number.style.height, symbol.style.top); near(number.style.left + number.style.width / 2, symbol.style.left + symbol.style.width / 2)
+    list[#list + 1] = symbol.style; list[#list + 1] = number.style
   end
-  eq(right(n["dmgname.Pink"]) <= 1858, true)
+  for i, p in ipairs(list) do
+    eq(p.left >= 0 and p.top >= 0 and p.left + p.width <= Layout.MANA.w and p.top + p.height <= Layout.MANA.h, true)
+    for j, q in ipairs(list) do
+      if i < j and p.left < q.left + q.width and q.left < p.left + p.width and p.top < q.top + q.height - 0.01 and q.top < p.top + p.height - 0.01 then error(i .. " overlaps " .. j) end
+    end
+  end
+  eq(right(panel(s, "Red").nodes["dmgname.Pink"]) <= 1858, true)
+end)
+
+test("mana is the pentagon on a card's back: white at the top, then clockwise, with colorless in the middle", function()
+  local n = SeatPanel.mana(game(2).seats.Red).nodes
+  local function middle(kind) local b = n["mana." .. kind].style; return b.left + b.width / 2, b.top + b.height / 2 end
+  local cx, cy = middle("C")
+  for i, kind in ipairs({"W", "U", "B", "R", "G"}) do
+    local x, y = middle(kind)
+    near(math.deg(math.atan(x - cx, cy - y)) % 360, 72 * (i - 1)); near(math.sqrt((x - cx) ^ 2 + (y - cy) ^ 2), Layout.MANA.radius)
+  end
+end)
+
+test("one picture of all the symbols fills the mana panel, with the buttons on top, and its script has the same numbers", function()
+  local d, m = SeatPanel.mana(game(2).seats.Red), Layout.MANA
+  local b, order = d.nodes.picture.style, {}
+  eq({b.left, b.top, b.width, b.height}, {0, 0, m.w, m.h})
+  for i, id in ipairs(d.nodes.root.children) do order[id] = i end
+  eq(order["plain.W"] < order.picture and order.picture < order["mana.W"], true)
+  local f = io.open("assets/mana.png", "rb"); eq(f ~= nil, true); if f then f:close() end
+  f = assert(io.open("assets/make_mana.py")); local script = f:read("*a"); f:close()
+  eq(script:find(("W, H, PIP, RADIUS, MIDDLE = %d, %d, %d, %d, %d\n"):format(m.w, m.h, m.pip, m.radius, m.middle), 1, true) ~= nil, true)
 end)
 
 test("a mana click edits only its number", function()
   local s = game(2)
   State.addMana(s, "Red", "U", 1)
-  local before = panel(s, "Red")
+  local before = SeatPanel.mana(s.seats.Red)
   State.addMana(s, "Red", "U", 1)
-  eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "mana.U.n", name = "label", value = "2"}})
+  eq(Kit.diff(before, SeatPanel.mana(s.seats.Red)), {{op = "property", id = "mana.U.n", name = "label", value = "2"}})
 end)
 
 test("the cannon window's tabs show each person their own part", function()

@@ -162,6 +162,7 @@ local function syncSeat(s, colour, pose)
   Board.syncPanel("mtg-seat", colour, pose)
   Board.syncPanel("mtg-face", colour, side(Layout.FACE.x, Layout.FACE.z)) -- over the disc on the seat panel
   Board.syncPanel("mtg-importer", colour, side(Layout.IMPORT.x, Layout.IMPORT.z)) -- the Import button
+  Board.syncPanel("mtg-mana", colour, side(Layout.MANA.x, Layout.MANA.z)) -- the mana symbols
   local cannon = Layout.cannon(s, colour)
   local size = Layout.CANNON_SIZE
   local o = syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
@@ -239,7 +240,7 @@ function Board.sync(s, loading)
   Board.syncHands(s)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "face", "importer", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"seat", "face", "importer", "mana", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
   for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
   syncHub(layout.hub)
   if Board.stock then Board.stock(layout.hub) end
@@ -256,7 +257,7 @@ function Board.sync(s, loading)
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
-function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer or cannon
+function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer, mana or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 function Board.cardWindow(colour) return tagged("mtg-cardwindow", colour) end

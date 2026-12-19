@@ -418,3 +418,11 @@ Tried with stats on every card and the overlay switch, alone:
 | A link to another site | Its message fits the window |
 
 Not checked in TTS: a private deck, and a player who isn't the host.
+
+## The mana pentagon (2026-12-19)
+
+- Several pictures can be shown on a board if they are one picture that fills a small panel of its own, with clear buttons and the numbers on top. The mana symbols are drawn that way (`assets/make_mana.py`), so they no longer have to be built-in icons.
+- A picture that isn't on GitHub's `main` yet shows everyone "WWW Image Error: 404". To see one before a push, serve it from `127.0.0.1` and set it with `setProperty`: TTS loads that.
+- `project.save-and-play` dropped the commander, deck and token pile again (`savedToDisk: false`). Loading the save made just before it brought them back and ran the new scripts.
+
+Checked in TTS, alone: a board 16 table with a commander, a deck and a token pile (only the tokens moved), and left and right clicks on symbols and numbers. Not checked: another person's screen.

@@ -252,6 +252,7 @@ test("on an empty board everything gets its own spot", function()
     local beside = Room.plan({{lx = SPOTS[name].lx, lz = SPOTS[name].lz, hx = 1.54, hz = 2.142}}, ALL)
     eq({beside.deck.lz, beside.tokens.lz}, {SPOTS.deck.lz, Layout.TOKENS.z})
   end
+  eq(Room.plan({{lx = Layout.TOKENS.x, lz = Layout.TOKENS.z, hx = 1.54, hz = 2.142}}, ALL).zone, true) -- nor do tokens the commander above them
   local p = Room.plan({}, ALL)
   eq({p.deck.lx, p.deck.lz}, {SPOTS.deck.lx, SPOTS.deck.lz}); eq(p.zone, true)
   eq({p.commanders[1].lz, p.commanders[2].lz}, {SPOTS.cmdr1.lz, SPOTS.cmdr2.lz})

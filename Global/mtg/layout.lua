@@ -3,8 +3,8 @@
 -- A seat with yaw 0 is at the bottom, facing +z. A pose is {x, z, yaw}.
 -- A seat is a board of W x D; HALF is half its width. The playmat (12:7) is at the end
 -- nearest the middle, between two columns, and the strip below it, as deep as they are wide, holds the controls
--- and commander damage or counters. Down the left column, from the top: the command zone, mana and the token
--- pile's place. Down the right one: the deck, the grave, exile, Import, the dice cannon and what it rolled.
+-- and commander damage or counters. Down the left column, from the top: the command zone, the token pile's
+-- place and mana. Down the right one: the deck, the grave, exile, Import, the dice cannon and what it rolled.
 local Layout = {}
 
 -- The mat is a real 24 x 14 inch playmat in proportion to the cards (see Cards.SCALE): about ten
@@ -292,10 +292,13 @@ end
 -- Down the right column are deck, grave, exile and the square Import button, and each starts 12 below the last.
 -- The space above the deck is the same as between it and the playmat.
 Layout.PILE = {w = 164, h = 224, top = 53, step = 236}
--- The token pile's place (hx, hz: half its size) is at the foot of the left column. At the
+-- The token pile's place (hx, hz: half its size) is in the left column, 12 below the commander's. At the
 -- foot of the right column is the cannon, with its result below it, which fires at the middle of the mat. Clicking the cannon opens its window.
 local PILE = Layout.PILE
-Layout.TOKENS = {x = -Layout.SIDE_X, z = Layout.D / 2 - (928 + PILE.h / 2) / 50, hx = PILE.w / 100, hz = PILE.h / 100}
+Layout.TOKENS = {x = -Layout.SIDE_X, z = Layout.D / 2 - (341 + PILE.h / 2) / 50, hx = PILE.w / 100, hz = PILE.h / 100}
+-- The mana symbols, 12 below the tokens' place. In pixels: the panel's size, how wide a symbol is, and
+-- the circle they are on, with its middle this far below the panel's top. assets/make_mana.py has the same numbers.
+Layout.MANA = {w = 256, h = 280, pip = 64, radius = 100, middle = 166, x = -Layout.SIDE_X, z = Layout.D / 2 - (577 + 280 / 2) / 50}
 Layout.IMPORT = {size = PILE.w, x = Layout.SIDE_X, z = Layout.D / 2 - (PILE.top + 3 * PILE.step + PILE.w / 2) / 50} -- size in pixels
 Layout.CANNON = {x = Layout.SIDE_X, z = 3.96 - Layout.D / 2}
 Layout.LANDING = {x = Layout.MAT_X, z = Layout.D / 2 - Layout.MAT_D / 2}
@@ -326,7 +329,7 @@ end
 -- all mat and strip; board 6: the same with a column on the right for the piles; board 7: the piles closer together; board 8: an empty column on the left;
 -- board 9: as today, with the command zone at the left edge of its column; board 10: at the top of it;
 -- board 11: lower; board 12: with the piles on the right lower too;
--- board 13: at the top of their column; board 14: as today, with a small console and a chest in place of the community board; board 15: as today, with a narrower community board. Call it before the slots are changed to today's.
+-- board 13: at the top of their column; board 14: as today, with a small console and a chest in place of the community board; board 15: as today, with a narrower community board; board 16: with mana above the tokens. Call it before the slots are changed to today's.
 local OLD = {
   {half = 15, deep = 12, step = 32, z = 16.2},
   {half = 21.5, deep = 12, step = 45, z = 17},
@@ -336,6 +339,7 @@ local OLD = {
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},

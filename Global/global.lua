@@ -886,7 +886,7 @@ function onPanelAction(a)
   local colour = a.object.memo
   local onShared = false
   for _, tag in ipairs(SHARED) do onShared = onShared or a.object.hasTag(tag) end
-  local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-importer")
+  local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-importer") or a.object.hasTag("mtg-mana")
   if onSeat and seatActions[name] and s.seats[colour] then
     local may = CANNON[name] and Roles.cannon or Roles.board
     if may(a.actor, a.host, colour) then

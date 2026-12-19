@@ -1,7 +1,7 @@
 -- The panel on each board: card spots and controls. 50 pixels are one inch. The playmat and the
 -- highlight under it are solid objects, made in board.lua. Below the mat, in two rows: life and turns, then
--- commander damage or the player's counters. Down the column left of the mat: the player's time, the command zone, mana and the place for the
--- token pile. Down the column right of it: deck, grave, exile, Import, the cannon and what it rolled.
+-- commander damage or the player's counters. Down the column left of the mat: the player's time, the command zone, the place for the
+-- token pile and mana. Down the column right of it: deck, grave, exile, Import, the cannon and what it rolled.
 local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
 local Mats = require("mtg.mats")
@@ -29,7 +29,6 @@ SeatPanel.SPOT_W, SeatPanel.SPOT_H = SPOT_W, SPOT_H
 
 -- The left column, in pixels from the top left of the seat: what is in it starts at LEFT and ends at LEFT_R.
 local LEFT, LEFT_R = 8, MAT_L - 8
-local MANA_Y = 734
 
 -- Where cards go. The command zone is in the middle of the left column, in line with the token pile's place.
 -- The partner's card lies behind the commander's, with its top edge showing. Deck, grave
@@ -270,30 +269,7 @@ local function drawLife(d, s, colour, ctx, y, h)
   end
 end
 
--- In the left column, above the tokens: one symbol for each kind of mana, with how much there is above it.
--- Left click adds one, right click takes one away, on the symbol or its number.
-local PIP, PIP_STEP, PIP_DOWN = 82, 86, 92
-local PIPS = {
-  W = {"white", "white-balance-sunny", "#f8f3cf", "#2a2112"}, U = {"blue", "water", "#a9dcf5", "#0f3a5c"},
-  B = {"black", "skull", "#bdb3ae", "#17120f"}, R = {"red", "fire", "#f5a384", "#5c1508"},
-  G = {"green", "pine-tree", "#9ad0ac", "#0d3b1f"}, C = {"colorless", "rhombus-outline", "#cbc5c1", "#2b2624"},
-}
-local function drawMana(d, seat)
-  for i, kind in ipairs(State.MANA) do
-    local x, y = LEFT + (i - 1) % 3 * PIP_STEP, MANA_Y + math.floor((i - 1) / 3) * PIP_DOWN
-    local n, pip = seat.mana[kind], PIPS[kind]
-    local help = pip[1]:sub(1, 1):upper() .. pip[1]:sub(2) .. " mana: left-click to add one, right-click to take one away"
-    local symbol = Kit.button(d, "mana." .. kind, x + (PIP - 54) / 2, y + 38, 54, 54, pip[1], 20, {radius = 27, background = pip[3]}, help)
-    symbol.props.icon, symbol.props.iconOnly = pip[2], true
-    symbol.parts = {icon = {style = {width = 40, height = 40, fontSize = 40, color = pip[4]}}}
-    local number = Kit.button(d, "mana." .. kind .. ".n", x, y, PIP, 38, tostring(n), 32,
-      {background = "#00000000", color = n > 0 and "#ffffff" or "#978a7a", fontStyle = "bold"}, help)
-    symbol.events = {["pointer-down"] = {callback = "act"}} -- it says which button was pressed
-    number.events = {["pointer-down"] = {callback = "act"}}
-  end
-end
-
--- At the foot of the left column: the place for the token pile.
+-- In the left column, below the command zone: the place for the token pile.
 local function drawTokens(d)
   local top = HEIGHT / 2 - 50 * Layout.TOKENS.z - SPOT_H / 2
   drawSpot(d, "tokenspot", "tokenlabel", {WIDTH / 2 + 50 * Layout.TOKENS.x - SPOT_W / 2, top, "Tokens"})
@@ -371,7 +347,6 @@ function SeatPanel.document(s, colour, ctx)
   d.nodes.board.parts = {icon = {style = {width = 64, height = 64, fontSize = 64, color = "#ffffff"}}}
   drawSwitch(d, seat)
   if seat.low == "count" then drawCounters(d, seat, (ctx.recent or {})[colour] or {}) else drawDamage(d, s, colour, ctx) end
-  drawMana(d, seat)
   drawTokens(d)
   drawDice(d, (ctx.rolled or {})[colour])
   return d
@@ -397,6 +372,42 @@ function SeatPanel.importer()
   return d
 end
 
+-- The mana symbols, below the tokens: the pentagon on the back of a Magic card, clockwise from white at the top, with
+-- colorless in its middle. Each has how much there is above it. Left click adds one, right click takes one away, on
+-- the symbol or its number. Like Import they have a panel of their own, with one picture of all six, drawn by
+-- assets/make_mana.py. Until the picture is there, the built-in icons under it show. The clear buttons on top take the clicks.
+local NUMBER_W, NUMBER_H = 52, 34
+local RING = {"W", "U", "B", "R", "G"}
+local PIPS = { -- name, built-in icon, the disc's colour (as in make_mana.py), the icon's colour
+  W = {"white", "white-balance-sunny", "#ecd36f", "#2a2112"}, U = {"blue", "water", "#3f9bdc", "#0f3a5c"},
+  B = {"black", "skull", "#947fa3", "#17120f"}, R = {"red", "fire", "#e2552f", "#5c1508"},
+  G = {"green", "pine-tree", "#3f9f58", "#0d3b1f"}, C = {"colorless", "rhombus-outline", "#a8a09a", "#2b2624"},
+}
+function SeatPanel.mana(seat)
+  local at, places = Layout.MANA, {C = {Layout.MANA.w / 2, Layout.MANA.middle}}
+  for i, kind in ipairs(RING) do
+    local a = math.rad(72 * (i - 1))
+    places[kind] = {at.w / 2 + at.radius * math.sin(a), at.middle - at.radius * math.cos(a)}
+  end
+  local d, clear = Kit.new("mana", at.w, at.h), {background = "#00000000", borderWidth = 0, radius = at.pip / 2}
+  for _, kind in ipairs(State.MANA) do
+    local pip, size = PIPS[kind], at.pip - 4 -- a little smaller, so nothing shows around the picture
+    local plain = Kit.icon(d, "plain." .. kind, places[kind][1] - size / 2, places[kind][2] - size / 2, size, size, pip[2], 44, pip[4], pip[1])
+    plain.style.background, plain.style.radius = pip[3], size / 2
+  end
+  Kit.add(d, "picture", "tts.image", 0, 0, at.w, at.h, {image = Board.BASE .. "mana.png", scale = "crop"})
+  for _, kind in ipairs(State.MANA) do
+    local x, y, n, name = places[kind][1], places[kind][2] - at.pip / 2, seat.mana[kind], PIPS[kind][1]
+    local help = name:sub(1, 1):upper() .. name:sub(2) .. " mana: left-click to add one, right-click to take one away"
+    local symbol = Kit.button(d, "mana." .. kind, x - at.pip / 2, y, at.pip, at.pip, "", 20, clear, help)
+    local number = Kit.button(d, "mana." .. kind .. ".n", x - NUMBER_W / 2, y - NUMBER_H, NUMBER_W, NUMBER_H, tostring(n), 28,
+      {background = "#00000000", borderWidth = 0, color = n > 0 and "#ffffff" or "#978a7a", fontStyle = "bold"}, help)
+    symbol.events = {["pointer-down"] = {callback = "act"}} -- it says which button was pressed
+    number.events = {["pointer-down"] = {callback = "act"}}
+  end
+  return d
+end
+
 local faced = {} -- panel -> true once it has been set; a save may still show who sat there last
 local function showFace(colour, picture)
   local o = Board.sideObject("face", colour)
@@ -416,6 +427,8 @@ function SeatPanel.update(s, colour, ctx)
   Kit.show(o.VisualUI, o.guid, SeatPanel.document(s, colour, ctx), PLACEMENT)
   local importer = Board.sideObject("importer", colour)
   if importer then Kit.show(importer.VisualUI, importer.guid, SeatPanel.importer(), Kit.flat(Layout.IMPORT.size, Layout.IMPORT.size)) end
+  local mana = Board.sideObject("mana", colour)
+  if mana then Kit.show(mana.VisualUI, mana.guid, SeatPanel.mana(s.seats[colour]), Kit.flat(Layout.MANA.w, Layout.MANA.h)) end
   showFace(colour, (ctx.pictures or {})[colour])
   Board.syncMat(colour, Mats.url(s.seats[colour].mat, colour))
   Board.setRing(colour, s.turn == colour and SeatPanel.ringColour(s, colour) or nil)

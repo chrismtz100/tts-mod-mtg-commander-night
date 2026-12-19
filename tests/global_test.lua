@@ -161,7 +161,7 @@ local function world()
   -- On a seat, people press their own buttons.
   -- event: for buttons that can be held, "pointer-down", "pointer-up" or "pointer-exit". Without one it is a quick click.
   function w.click(p, tag, id, value, event)
-    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" and tag ~= "mtg-importer" or o.memo == p.color) end)[1]
+    local found = having(function(o) return o.hasTag(tag) and (tag ~= "mtg-seat" and tag ~= "mtg-importer" and tag ~= "mtg-mana" or o.memo == p.color) end)[1]
     onPanelAction({object = found, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value, event = event})
   end
   function w.panel(tag) return having(function(o) return o.hasTag(tag) end)[1] end
@@ -1222,7 +1222,7 @@ play("a deck that lands while its player looks for a card leaves the window open
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 15 do
+  for board = 1, 16 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -1271,7 +1271,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 16)
+    saved = onSave(); eq(saved.board, 17)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -1689,10 +1689,10 @@ end)
 play("left click adds mana, right click takes it away, on your own board only", function(w)
   local host, bo = table2(w)
   local mana = MTG.state().seats.Red.mana
-  w.click(host, "mtg-seat", "mana.G", 0); w.click(host, "mtg-seat", "mana.G.n", 0); eq(mana.G, 2)
-  w.click(host, "mtg-seat", "mana.G", 1); eq(mana.G, 1)
-  w.click(host, "mtg-seat", "mana.G", 2); eq(mana.G, 1) -- the middle button
-  onPanelAction({object = MTG.Board.seatObject("Red"), actor = "Blue", steam = bo.steam_id, host = false, id = "mana.G", value = 0})
+  w.click(host, "mtg-mana", "mana.G", 0); w.click(host, "mtg-mana", "mana.G.n", 0); eq(mana.G, 2)
+  w.click(host, "mtg-mana", "mana.G", 1); eq(mana.G, 1)
+  w.click(host, "mtg-mana", "mana.G", 2); eq(mana.G, 1) -- the middle button
+  onPanelAction({object = MTG.Board.sideObject("mana", "Red"), actor = "Blue", steam = bo.steam_id, host = false, id = "mana.G", value = 0})
   eq(mana.G, 1); eq(#bo.heard, 1)
 end)
 

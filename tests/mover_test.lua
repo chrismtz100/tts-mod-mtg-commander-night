@@ -226,6 +226,12 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("cmdr1", go(13, -18.7, 7.7, true)); on("cmdr2", go(13, -18.7, 8.6, true))
   p = go(13, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
   p = go(13, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  -- From boards 15 and 16, with the tokens at the foot of the left column: only they move.
+  for board = 15, 16 do
+    p = go(board, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+    on("deck", go(board, SPOTS.deck.lx, SPOTS.deck.lz)); on("cmdr1", go(board, SPOTS.cmdr1.lx, SPOTS.cmdr1.lz))
+    p = go(board, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  end
 end)
 
 test("what lay between the rows of an older table isn't left on a board", function()

@@ -49,8 +49,8 @@ function Room.plan(things, want)
   end
   local function at(spot) return {lx = spot.lx, lz = spot.lz} end
 
-  local plan = {commanders = {}, zone = want.zone and want.commanders > 0 and clear(things, spots.cmdr1.lx, spots.cmdr1.lz)
-    and (want.commanders < 2 or clear(things, spots.cmdr2.lx, spots.cmdr2.lz))}
+  local plan = {commanders = {}, zone = want.zone and want.commanders > 0 and clear(things, spots.cmdr1.lx, spots.cmdr1.lz, SNUG)
+    and (want.commanders < 2 or clear(things, spots.cmdr2.lx, spots.cmdr2.lz, SNUG))}
   local centre = want.near or spots.deck
   if want.deck then
     plan.deck = take(clear(taken, centre.lx, centre.lz, SNUG) and at(centre) or nearest(taken, centre.lx, centre.lz))

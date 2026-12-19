@@ -11,7 +11,8 @@
 -- board 13: those three are back where they were in board 11, with Import below them.
 -- board 14: all four are a little lower, with space above the deck.
 -- board 15: the boards are the same, but the community board takes the place of the console and the chest.
--- Today's is board 16: the community board is wider, with piles of cards on its right.
+-- board 16: the community board is wider, with piles of cards on its right.
+-- Today's is board 17: the tokens are just below the command zone, with mana below them.
 local Layout = require("mtg.layout")
 local SeatPanel = require("mtg.panels.seat")
 local Room = require("mtg.room")
@@ -51,15 +52,25 @@ local ZONES = { -- the command zone moved a few times
 local MATS = {{x = 15, low = -8, high = 12}, {x = 15, low = -8, high = 12}, {x = 18, low = -10, high = 14}, {x = 24, low = -11, high = 17},
   {x = 16, low = -6.34, high = 12.34}}
 local DEEP = {12, 12, 14, 17, 12.34, 12.34, 12.34, 12.34, 12.04, 12.04, 12.04, 12.04, 12.04, 12.04} -- half the old board's depth
-local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}, [6] = {16, -6.24}, [7] = {16, -4.26}, [8] = {18.7, -4.26}, [9] = {-18.7, -8.76}, [10] = {-18.7, -8.76}, [11] = {-18.7, -8.76}, [12] = {-18.7, -8.76}, [13] = {-18.7, -8.76}, [14] = {-18.7, -8.76}} -- where the token bag went since board 4
+local OLD_TOKENS = {[4] = {-21.2, -8.7}, [5] = {-13.2, -4.04}, [6] = {16, -6.24}, [7] = {16, -4.26}, [8] = {18.7, -4.26}, [9] = {-18.7, -8.76}, [10] = {-18.7, -8.76}, [11] = {-18.7, -8.76}, [12] = {-18.7, -8.76}, [13] = {-18.7, -8.76}, [14] = {-18.7, -8.76}, [15] = {-18.7, -8.76}, [16] = {-18.7, -8.76}} -- where the token bag went since board 4
 local MAT_HALF = Layout.MAT_W / 2
 local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0, [10] = 0, [11] = 0, [12] = 0, [13] = 0, [14] = 0} -- how far left of the board's middle the mat's was
 local LOWEST = SeatPanel.MAT_BOTTOM + 1.8 -- for the middle of a card on the mat
 local MAT_TOP = Layout.D / 2
 
--- board: 1 to 15; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+-- board: 1 to 16; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+local function onTokens(board, lx, lz)
+  local at = OLD_TOKENS[board]
+  return at and math.abs(lx - at[1]) <= 1.7 and math.abs(lz - at[2]) <= 1.7
+end
+
 function Upgrade.new(board, first, partner)
-  if board == 15 then return {hand = 0, place = function(_, lx, lz) return lx, lz, 0 end} end -- nothing on the seats has moved since
+  if board >= 15 then -- only the tokens have moved since
+    return {hand = 0, place = function(_, lx, lz)
+      if onTokens(board, lx, lz) then return Room.TOKENS.lx, Room.TOKENS.lz, 0 end
+      return lx, lz, 0
+    end}
+  end
   local zone, piles, mat = ZONES[board == 1 and first and "first" or board], PILES[board], MATS[board]
   local up = {hand = Layout.D / 2 - DEEP[board]} -- the hand and the mat's top edge are this much further from the board's middle
   function up.place(colour, lx, lz)
@@ -75,10 +86,7 @@ function Upgrade.new(board, first, partner)
       local spot = SeatPanel.SPOTS[name]
       return spot.lx, spot.lz, name == "cmdr1" and 0.1 or 0
     end
-    local tokens = OLD_TOKENS[board]
-    if tokens and math.abs(lx - tokens[1]) <= 1.7 and math.abs(lz - tokens[2]) <= 1.7 then
-      return Room.TOKENS.lx, Room.TOKENS.lz, 0
-    end
+    if onTokens(board, lx, lz) then return Room.TOKENS.lx, Room.TOKENS.lz, 0 end
     if SHIFT[board] then return lx + SHIFT[board], lz + up.hand, 0 end -- the same mat: the rest keeps its place on it
     if math.abs(lx) > mat.x + 0.5 then -- on a side board: the token bag, a marker or a die
       if lx > 0 and lz < (board == 3 and -5 or 0) then return Room.TOKENS.lx, Room.TOKENS.lz, 0 end
