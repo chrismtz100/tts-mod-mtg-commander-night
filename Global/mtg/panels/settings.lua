@@ -1,12 +1,13 @@
 -- Table settings: a window on the host's screen. Nobody else sees it.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
+local View = require("mtg.view")
 local HEX = require("mtg.panels.seat").HEX
 local Settings = {}
 
 Settings.ON, Settings.OFF = "#4f6f3a", "#4a3d33"
 local BORDER, ROW = 12, 96
-local WIDTH, HEIGHT = 900 + 2 * BORDER, 812 + 2 * BORDER -- positions count from inside the border
+local WIDTH, HEIGHT = 900 + 2 * BORDER, 1012 + 2 * BORDER -- positions count from inside the border
 local SCALE = 0.7 -- drawn large, shown at this size on screen
 
 local function choice(d, id, x, y, w, label, on)
@@ -17,6 +18,17 @@ local function stepper(d, id, value, y, text)
   Kit.button(d, id .. ".-1", 450, y + 12, 90, 72, "−", 48)
   Kit.text(d, value, 545, y + 12, 230, 72, text, 42, {textAlign = "center", fontStyle = "bold"})
   Kit.button(d, id .. ".1", 780, y + 12, 90, 72, "+", 48)
+end
+
+-- A picture of each background with its name below. Both can be pressed.
+local function backgrounds(d, y, shown)
+  local w, gap = 160, 10
+  for i, b in ipairs(View.BACKGROUNDS) do
+    local x = 30 + (i - 1) * (w + gap)
+    Kit.add(d, "backgroundthumb." .. b.key, "tts.image", x, y, w, 90, {image = b.thumb, scale = "crop"}, {radius = 8})
+    Kit.button(d, "background." .. b.key .. ".picture", x, y, w, 90, "", 20, {background = "#00000000", borderWidth = 0})
+    Kit.button(d, "background." .. b.key, x, y + 94, w, 46, b.name, 28, {background = shown == b.key and Settings.ON or Settings.OFF})
+  end
 end
 
 -- Whose turn should it be? In turn order.
@@ -48,7 +60,7 @@ local function chooseSeat(d, s, ctx)
   return d
 end
 
--- ctx.hosts: the colours of the host and the Game Master
+-- ctx.hosts: the colours of the host and the Game Master. ctx.background: the key of the one that shows
 function Settings.document(s, ctx)
   local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#241d18", radius = 26, borderWidth = BORDER, borderColor = "#6a4a34"})
   d.nodes.root.props.visibleTo = ctx.hosts or ctx.host
@@ -79,6 +91,10 @@ function Settings.document(s, ctx)
   stepper(d, "minutes", "minutes", row("minutes", "Remind after"), s.alarm.min .. " min")
   at = row("clocks", "Clocks")
   choice(d, "clocks", 450, at, 420, s.clocks.running and "Pause" or s.turn and "Resume" or ctx.rolling and "Rolling" or "Start", false)
+  Kit.box(d, "line.background", 30, y, 840, 2, "#4a3d33")
+  Kit.text(d, "label.background", 30, y + 4, 400, 48, "Background", 40)
+  backgrounds(d, y + 54, ctx.background)
+  y = y + 204
   at = row("newgame", "New game")
   Kit.button(d, "newgame", 450, at + 12, 420, 72, "Reset for a new game", 38, {background = "#8c1f17"})
   return d

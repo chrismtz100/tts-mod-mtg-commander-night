@@ -57,9 +57,11 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 ## Playing
 
-The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The dice then clear themselves. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host and the Game Master see it.
+The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The dice then clear themselves. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks, background and New game. Only the host and the Game Master see it.
 
 **Reset for a new game** takes every card, counter, die and bag off the table, also from hands, and puts life, tax, damage and the clocks back to the start. Seats, playmats and what belongs to the table stay. A rewind point is saved first.
+
+**Background** in Settings changes the room around the table for everyone: Tavern, Library, Forest, Castle or Dragon. It is saved with the table. A picture of your own, chosen in TTS under Objects > Backgrounds, is left alone until you press one of these.
 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 
@@ -84,6 +86,7 @@ lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
 lua assets/make_things.lua # rebuild the cannon, chest, markers and boards (and the tray, no longer used)
 python3 assets/make_art_mats.py # rebuild the art playmats and thumbnails from Wizards' wallpapers (needs pillow)
+python3 assets/make_backgrounds.py tavern=picture.png # make a background and its thumbnail from a 360° panorama (needs pillow and numpy)
 python3 assets/make_mats.py # rebuild the old plain playmats, no longer in the gallery (needs pillow and numpy)
 python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 ```
@@ -203,6 +206,6 @@ Each gives the reason and what it costs if wrong.
 
 ## Credits
 
-The models here are original. The gallery playmats are official Magic: The Gathering wallpapers from Wizards of the Coast ([magic.wizards.com](https://magic.wizards.com/en/news#wallpapers)), cut to the mat's shape; each artist is named in `Global/mtg/mats.lua` and on the playmat's button. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The background, a tavern by firelight, was made with AI for this table. The one before it, which older saves may still load, is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
+The models here are original. The gallery playmats are official Magic: The Gathering wallpapers from Wizards of the Coast ([magic.wizards.com](https://magic.wizards.com/en/news#wallpapers)), cut to the mat's shape; each artist is named in `Global/mtg/mats.lua` and on the playmat's button. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The five backgrounds were made with AI for this table. The background before them, which older copies may still load, is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
 
 Magic: The Gathering belongs to Wizards of the Coast. This is an unofficial fan project.

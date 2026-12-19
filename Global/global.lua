@@ -83,7 +83,7 @@ local function context()
   local hostColour = h and h.color or "Black"
   local ctx = {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = hostColour,
     hosts = hostColour == Roles.MASTER and hostColour or hostColour .. ", " .. Roles.MASTER, settingsOpen = settingsOpen, removing = removing,
-    people = #Player.getPlayers(), collapsed = collapsed, rolled = rolled, recent = sums, rolling = rollOff ~= nil}
+    people = #Player.getPlayers(), collapsed = collapsed, rolled = rolled, recent = sums, rolling = rollOff ~= nil, background = View.shown()}
   Seating.context(ctx)
   return ctx
 end
@@ -840,6 +840,7 @@ local hostActions = {
   players = changePlayers,
   startlife = function(a, life) s.startLife = tonumber(life) end,
   alarm = function(a, on) Clocks.setAlarm(s, on == "on", s.alarm.min) end,
+  background = function(a, key) View.setBackground(key) end,
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function(a)
     confirmed(a, true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, damage and clocks reset. Seats and playmats stay. Rewind can bring it back.",
@@ -1038,7 +1039,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
+  View = View, Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

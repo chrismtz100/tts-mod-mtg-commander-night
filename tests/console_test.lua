@@ -75,6 +75,21 @@ test("settings show the current choices", function()
   eq(n["startlife.20"].style.background, Settings.OFF)
 end)
 
+test("every background has its pictures in the repository, and the settings offer them all", function()
+  local View = require("mtg.view")
+  local n = settings(game(2))
+  eq(#View.BACKGROUNDS, 5)
+  for _, b in ipairs(View.BACKGROUNDS) do
+    eq(n["background." .. b.key].props.label, b.name)
+    eq(n["backgroundthumb." .. b.key].props.image, b.thumb)
+    for _, url in ipairs({b.url, b.thumb}) do
+      local file = io.open("assets/" .. url:match("/main/assets/(.+)$"), "rb")
+      if not file then error("no file for " .. url) end
+      file:close()
+    end
+  end
+end)
+
 test("panel names are ones TTS accepts", function()
   for _, nodes in ipairs({console(game(8)), settings(game(8)), LifePanel.document(game(8), "Red", ctx).nodes}) do
     for id in pairs(nodes) do if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end end

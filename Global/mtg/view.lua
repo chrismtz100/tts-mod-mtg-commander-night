@@ -3,8 +3,19 @@ local Layout = require("mtg.layout")
 local Board = require("mtg.board")
 local View = {}
 
-View.TAVERN = Board.BASE .. "tavern.jpg"
-local FIREPLACE = Board.BASE .. "fireplace.jpg" -- the background before it, still in older saves
+-- What the host can choose from in the settings. The first is what a new table has.
+View.BACKGROUNDS = {
+  {key = "tavern", name = "Tavern"},
+  {key = "library", name = "Library"},
+  {key = "forest", name = "Forest"},
+  {key = "castle", name = "Castle"},
+  {key = "hoard", name = "Dragon"},
+}
+for _, b in ipairs(View.BACKGROUNDS) do
+  b.url, b.thumb = Board.BASE .. "backgrounds/" .. b.key .. ".jpg", Board.BASE .. "backgrounds/thumbs/" .. b.key .. ".jpg"
+end
+-- Backgrounds this table came with before, still in older saves.
+local FORMER = {[Board.BASE .. "fireplace.jpg"] = true, [Board.BASE .. "tavern.jpg"] = true}
 
 -- Points a player's camera at their own seat. Spectators are left where they are.
 function View.center(s, player)
@@ -26,9 +37,22 @@ end
 function View.background()
   local custom = Backgrounds.getCustomURL()
   local none = custom == nil or custom == ""
-  if custom == FIREPLACE or (none and Backgrounds.getBackground() == "Sky_Sunset") then
-    Backgrounds.setCustomURL(View.TAVERN)
+  if (custom and FORMER[custom]) or (none and Backgrounds.getBackground() == "Sky_Sunset") then
+    Backgrounds.setCustomURL(View.BACKGROUNDS[1].url)
   end
+end
+
+-- TTS saves the background with the table, so it isn't kept in the state.
+function View.setBackground(key)
+  for _, b in ipairs(View.BACKGROUNDS) do
+    if b.key == key then Backgrounds.setCustomURL(b.url) end
+  end
+end
+
+-- The key of the background that shows now, or nil if it is one of the host's own.
+function View.shown()
+  local custom = Backgrounds.getCustomURL()
+  for _, b in ipairs(View.BACKGROUNDS) do if b.url == custom then return b.key end end
 end
 
 -- The light this table used to come with took its colour from the background picture, which made
