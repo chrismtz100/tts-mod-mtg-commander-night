@@ -86,6 +86,13 @@ local function world()
       other.gone = true
       data.ContainedObjects[#data.ContainedObjects + 1] = {Nickname = other.name, Memo = other.memo}
     end
+    function o.takeObject(want)
+      local d = table.remove(data.ContainedObjects, want.index + 1)
+      local out = w.object({type = "Card", name = d.Nickname, Memo = d.Memo, LuaScriptState = d.LuaScriptState, Transform = {posX = want.position[1], posY = want.position[2], posZ = want.position[3],
+        rotX = 0, rotY = want.rotation[2], rotZ = 0, scaleX = 1, scaleZ = 1}})
+      onObjectLeaveContainer(o, out)
+      return out
+    end
     function o.setSnapPoints(p) o.snaps = p end
     function o.getComponentsInChildren() return {} end
     function o.getName() return o.name or "" end
@@ -2279,4 +2286,120 @@ play("an added keyword goes with a click; a counter goes up and down", function(
   press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 2")
   press(red, o, "counter.1", "1"); press(red, o, "counter.1", "1"); eq(shows(o, "counter.1"), nil)
   press(red, o, "word.1"); eq(shows(o, "word.1"), nil)
+end)
+
+-- What cards bring out
+
+local function soldier(id, name)
+  return {id = id, oracle_id = "o-" .. id, name = name, layout = "token", type_line = "Token Creature — Soldier", power = "1", toughness = "1",
+    all_parts = {{id = id, component = "token", name = name, type_line = "Token Creature"}, {id = "hero", component = "combo_piece", name = "Hero", type_line = "Creature"}}}
+end
+local function data(...) return {response_code = 200, text = {data = {...}}} end
+local function named2(name) -- the cards with this name, in the open
+  local out = {}
+  for _, o in ipairs(getObjects()) do if o.type == "Card" and (o.name or ""):match("^[^\n]+") == name then out[#out + 1] = o end end
+  return out
+end
+local function making(...) local f = copy(HERO); f.parts = {...}; return f end
+local SOLDIER, ANGEL = {id = "s", name = "Soldier"}, {id = "a", name = "Angel"}
+local MONARCH = {id = "another printing", name = "The Monarch", one = true}
+local function seatWith(o) return MTG.Cardplay.seatOf(o) end
+
+play("one kind of token: a click puts it on your mat, with its own numbers", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER))
+  press(red, o, "tokens")
+  eq(w.asked[1].body, {identifiers = {{id = "s"}}}); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  local made = named2("Soldier")
+  eq({#made, seatWith(made[1]), shows(made[1], "corner")}, {1, "Red", "1 / 1"})
+  local p, q = o.getPosition(), made[1].getPosition()
+  eq(math.abs(p.x - q.x) + math.abs(p.z - q.z) < 6.5, true) -- beside the card that made it
+  press(red, o, "tokens"); w.pass(1) -- known by now: nothing is asked
+  eq({#w.asked, #named2("Soldier")}, {0, 2})
+end)
+
+play("several kinds: a click lists them, and clicking one puts it down", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER, ANGEL))
+  onObjectHover("Red", o); press(red, o, "tokens")
+  eq({o.doc.nodes.list.props.visibleTo, side(o), #w.asked}, {"Red", "", 0})
+  press(red, o, "part.2"); eq(w.asked[1].body.identifiers[1].id, "a"); answer(w, data(soldier("a", "Angel"))); w.pass(1)
+  eq(#named2("Angel"), 1)
+  press(red, o, "back"); eq(side(o), "Red")
+end)
+
+play("a token from a card on Blue's board lands on Blue's mat, also when the host presses", function(w)
+  local red = two(w)
+  local o = lay(w, "Blue", making(SOLDIER))
+  press(red, o, "tokens"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq(seatWith(named2("Soldier")[1]), "Blue")
+end)
+
+play("the Monarch comes from its pile, and from another mat, and there is never a second", function(w)
+  local red, blue = two(w); fillPiles(w)
+  local hers, his = lay(w, "Red", making(MONARCH)), lay(w, "Blue", making(MONARCH))
+  eq(shows(hers, "tokens"), "The Monarch")
+  press(red, hers, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), seatWith(named2("The Monarch")[1]), count(pileOf("status"), "status:one:TheMonarch")}, {1, "Red", 0})
+  press(blue, his, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), seatWith(named2("The Monarch")[1]), #w.asked}, {1, "Blue", 0})
+  named2("The Monarch")[1].destruct() -- someone deleted it
+  press(red, hers, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), named2("The Monarch")[1].memo}, {1, "status:one:TheMonarch"})
+end)
+
+play("the Monarch in a hand stays there, and the player is told", function(w)
+  local red = two(w); fillPiles(w)
+  local o = lay(w, "Red", making(MONARCH))
+  press(red, o, "tokens"); w.pass(1)
+  local monarch = named2("The Monarch")[1]
+  monarch.zones = {{type = "Hand"}}; monarch.setPosition({0, 5, -60})
+  press(red, o, "tokens"); w.pass(1)
+  eq({monarch.at.z, red.heard[#red.heard]}, {-60, "Someone has The Monarch in their hand."})
+end)
+
+play("without the pile the player is told, and nothing is made", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(MONARCH))
+  press(red, o, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), #w.asked, red.heard[#red.heard]}, {0, 0, "The Game status pile isn't on the table yet."})
+end)
+
+play("a deck imported without tokens looks up a card's parts once, when it is first pointed at", function(w)
+  local red = two(w)
+  local facts = copy(HERO); facts.parts = nil
+  local o, same = lay(w, "Red", facts), lay(w, "Red", facts, 8)
+  eq({#w.asked, shows(o, "tokens")}, {0})
+  onObjectHover("Red", o); eq(#w.asked, 1)
+  onObjectHover("Red", same); eq(#w.asked, 1)
+  answer(w, data({id = "hero", name = "Hero", all_parts = {{id = "s", component = "token", name = "Soldier", type_line = "Token"}}}))
+  eq({shows(o, "tokens"), shows(same, "tokens"), o.saved.facts.parts[1].name}, {"Tokens", "Tokens", "Soldier"})
+  eq(shows(lay(w, "Red", facts, -8), "tokens"), nil)
+  onObjectHover("Red", nil); w.pass(1); onObjectHover("Red", o); eq(#w.asked, 0)
+end)
+
+play("tokens that can't be had say why, and a full mat says so", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER))
+  press(red, o, "tokens"); answer(w, SILENT); w.pass(1)
+  eq(red.heard[#red.heard], "Scryfall couldn't be reached. The host may need to allow it.")
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  w.object({type = "Deck", x = pose.x, z = pose.z, ContainedObjects = {}}).size = {x = 40, y = 1, z = 40}
+  press(red, o, "tokens"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq({#named2("Soldier"), red.heard[#red.heard]}, {0, "There's no room on your mat. Clear some space, then try again."})
+end)
+
+play("an import with tokens tells each card what it brings out", function(w)
+  local red = two(w)
+  w.click(red, "mtg-importer", "open")
+  local job = {seat = "Red", link = "https://archidekt.com/decks/1/x", tokens = true, allowed = function() return true end, say = function() end, done = function() end}
+  MTG.Importer.run(job)
+  local deck = deckOf(1, 1); answer(w, deck)
+  local ids = w.asked[1].body.identifiers
+  local found = {}
+  for i, one in ipairs(ids) do found[i] = {id = one.id, name = "x", all_parts = {{id = "t", component = "token", name = "Clue", type_line = "Token"}}} end
+  answer(w, data((table.unpack or unpack)(found))); answer(w, SILENT); w.pass(2)
+  local some = 0
+  for _, o in ipairs(getObjects()) do if o.saved and o.saved.facts and o.saved.facts.parts and o.saved.facts.parts[1].name == "Clue" then some = some + 1 end end
+  eq(some, 2)
 end)

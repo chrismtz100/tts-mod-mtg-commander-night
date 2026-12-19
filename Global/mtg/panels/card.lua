@@ -110,7 +110,9 @@ function CardPanel.document(facts, x, viewers, listing)
     Kit.only(Kit.box(d, "list", RIGHT + GAP, TOP, SIDE, 6 * NEXT, "#00000000"), lists)
     d.parent = "list"
     button(d, "back", 0, 0, SIDE, "Back")
-    for i = 1, math.min(5, #parts) do button(d, "part." .. i, 0, i * NEXT, SIDE, CardPanel.partName(parts[i]), GOLD, INK) end
+    local many = #parts > 5
+    for i = 1, many and 4 or #parts do button(d, "part." .. i, 0, i * NEXT, SIDE, CardPanel.partName(parts[i]), GOLD, INK) end
+    if many then button(d, "more.list", 0, 5 * NEXT, SIDE, "All " .. #parts) end -- in the window
     d.parent = nil
   end
   return d, place(#viewers > 0)

@@ -3,7 +3,8 @@
 local Archidekt = require("mtg.archidekt")
 local Board = require("mtg.board")
 local Cards = require("mtg.cards")
-local Finder = require("mtg/finder") -- new files need slashes in this save: see findings
+local Facts = require("mtg/facts") -- new files need slashes in this save: see findings
+local Finder = require("mtg/finder")
 local Layout = require("mtg.layout")
 local Mover = require("mtg.mover")
 local Room = require("mtg.room")
@@ -16,6 +17,10 @@ local PAUSE = 0.15  -- between questions, as Scryfall asks
 local HEADERS = {["User-Agent"] = "MTG-commander-night/1.0", Accept = "application/json", ["Content-Type"] = "application/json"}
 
 local NO_ROOM = "There's no room on your mat. Clear some space, then try again."
+
+local TOKEN_PROBLEMS = {silent = "Scryfall couldn't be reached. The host may need to allow it.", busy = "Scryfall is busy.",
+  broken = "Scryfall isn't working right now.", refused = "Scryfall wouldn't answer."}
+TOKEN_PROBLEMS.missing = TOKEN_PROBLEMS.refused
 
 local running = {} -- seat colour -> the import on its way there
 local getState = nil
@@ -85,6 +90,43 @@ local function askAll(job, batches, reply)
   nextOne()
 end
 
+-- What Scryfall has said, kept for as long as the table is open.
+local partsOf, waiting = {}, {} -- card id -> what it brings out; and who is waiting for that
+local tokens = {}               -- token id -> the card
+
+local function learn(replies)
+  for _, answer in ipairs(replies) do
+    for _, card in ipairs(type(answer.data) == "table" and answer.data or {}) do if card.id then partsOf[card.id] = Facts.parts(card) end end
+  end
+end
+
+local function always() return true end
+
+-- What the card with this id brings out. reply(parts), or reply(nil, why not, in words).
+function Importer.parts(id, reply)
+  if partsOf[id] then return reply(partsOf[id]) end
+  if waiting[id] then waiting[id][#waiting[id] + 1] = reply return end
+  waiting[id] = {reply}
+  ask({wanted = always}, "POST", Tokens.URL, Tokens.body({id}), function(data, problem)
+    if data then
+      partsOf[id] = {} -- in case Scryfall doesn't know the card
+      learn({data})
+    end
+    local list = waiting[id]
+    waiting[id] = nil
+    for _, each in ipairs(list) do each(partsOf[id], TOKEN_PROBLEMS[problem]) end
+  end)
+end
+
+-- The token, emblem or other card with this id. reply(card), or reply(nil, why not, in words).
+function Importer.token(id, reply)
+  if tokens[id] then return reply(tokens[id]) end
+  ask({wanted = always}, "POST", Tokens.URL, Tokens.body({id}), function(data, problem)
+    tokens[id] = data and Tokens.unique({data})[1]
+    reply(tokens[id], TOKEN_PROBLEMS[problem or "refused"])
+  end)
+end
+
 local function findTokens(job, deck, reply)
   local cards = {}
   for _, list in ipairs({deck.commanders, deck.cards}) do
@@ -92,6 +134,10 @@ local function findTokens(job, deck, reply)
   end
   askAll(job, Tokens.batches(cards), function(replies, problem)
     if not replies then return reply({}, problem) end
+    learn(replies)
+    for _, card in ipairs(cards) do
+      for _, facts in pairs({card.facts, card.backFacts}) do facts.parts = partsOf[card.id] end
+    end
     local made = {}
     for i, id in ipairs(Tokens.made(replies)) do made[i] = {id = id} end
     askAll(job, Tokens.batches(made), function(found, why)
@@ -138,10 +184,6 @@ local function zoneIsFree(seat)
 end
 
 local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") end
-
-local TOKEN_PROBLEMS = {silent = "Scryfall couldn't be reached. The host may need to allow it.", busy = "Scryfall is busy.",
-  broken = "Scryfall isn't working right now.", refused = "Scryfall wouldn't answer."}
-TOKEN_PROBLEMS.missing = TOKEN_PROBLEMS.refused
 
 local function summary(deck, tokens, plan, problem)
   local out = {"Imported " .. count(#deck.cards + #deck.commanders, "card")
@@ -245,17 +287,34 @@ function Importer.list(url, reply)
   page(url)
 end
 
--- Puts one card face up on a clear part of the mat. job: seat, card, allowed(), done(ok, message).
+-- Clear places on this seat's mat: {{x, y, z, yaw}}, for cards that face it. Nil if there aren't as many.
+-- near: a card they should be close to, if any.
+function Importer.spots(colour, count, near)
+  local pose, at = Layout.compute(getState()).seats[colour], nil
+  if near then
+    local p = near.getPosition()
+    local lx, lz = Layout.toLocal(pose, p.x, p.z)
+    at = {lx = lx, lz = lz}
+  end
+  local plan = Room.plan(thingsOn(pose), {commanders = count, zone = false, near = at})
+  if not plan then return nil, NO_ROOM end
+  local out = {}
+  for i, spot in ipairs(plan.commanders) do
+    local x, z = Layout.toWorld(pose, spot.lx, spot.lz)
+    out[i] = {x = x, y = Board.SURFACE_Y + 0.15, z = z, yaw = (pose.yaw + 180) % 360}
+  end
+  return out
+end
+
+-- Puts a card face up on a clear part of the mat. job: seat, card, count (1 if not given), near (a card),
+-- allowed(), done(ok, message).
 function Importer.place(job)
   Mover.whenIdle(function()
-    local s = getState()
-    local seat, pose = s.seats[job.seat], Layout.compute(s).seats[job.seat]
+    local seat = getState().seats[job.seat]
     if not seat or not job.allowed() then return job.done(false) end
-    local plan = Room.plan(thingsOn(pose), {commanders = 1, zone = false})
-    if not plan then return job.done(false, NO_ROOM) end
-    local x, z = Layout.toWorld(pose, plan.commanders[1].lx, plan.commanders[1].lz)
-    spawnObjectData({data = Cards.pile({job.card}, seat.back,
-      {x = x, y = Board.SURFACE_Y + 0.15, z = z, yaw = (pose.yaw + 180) % 360})})
+    local spots, problem = Importer.spots(job.seat, job.count or 1, job.near)
+    if not spots then return job.done(false, problem) end
+    for _, at in ipairs(spots) do spawnObjectData({data = Cards.pile({job.card}, seat.back, at)}) end
     job.done(true, job.card.name .. " is on your mat.")
   end)
 end

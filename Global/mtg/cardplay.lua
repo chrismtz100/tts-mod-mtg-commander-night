@@ -4,8 +4,11 @@ local Cards = require("mtg.cards")
 local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
 local Extras = require("mtg/extras")
 local Facts = require("mtg/facts")
+local Importer = require("mtg.importer")
 local Kit = require("mtg.panels.kit")
 local Layout = require("mtg.layout")
+local Mover = require("mtg.mover")
+local Piles = require("mtg/piles")
 local Roles = require("mtg/roles")
 local SeatPanel = require("mtg.panels.seat")
 local Cardplay = {}
@@ -169,6 +172,13 @@ local function openFor(colour, it)
   close(colour)
   open[colour] = {guid = it.card.guid}
   draw(it)
+  if it.facts.parts or not it.facts.id then return end
+  Importer.parts(it.facts.id, function(parts) -- its deck was imported without tokens
+    if not parts or not of(it.card) then return end
+    it.facts.parts = parts
+    save(it)
+    draw(it)
+  end)
 end
 
 local function near(colour, it)
@@ -221,6 +231,33 @@ end
 
 function Cardplay.left(colour) close(colour); over[colour] = nil end
 
+-- Bringing out what a card makes
+
+-- Puts count of these on the mat of the board the card lies on; off the boards, on the presser's own.
+function Cardplay.bring(a, card, part, count)
+  local colour = Cardplay.seatOf(card) or a.actor
+  if not getState().seats[colour] then return tell(a.actor, "Put the card on a board first.") end
+  local function still() return Player[a.actor].steam_id == a.steam and not card.isDestroyed() and Cardplay.may(a.actor, Player[a.actor].host, card) end
+  local function done(ok, message) if not ok and message then tell(a.actor, message) end end
+  if not part.one then
+    return Importer.token(part.id, function(token, problem)
+      if not token then return done(false, problem) end
+      Importer.place({seat = colour, card = token, count = count, near = card, allowed = still, done = done})
+    end)
+  end
+  Mover.whenIdle(function()
+    if not still() or not getState().seats[colour] then return end
+    local name = CardPanel.partName(part)
+    local where, move, object = Piles.one(part.name)
+    if where == "missing" then return done(false, "The Game status pile isn't on the table yet.") end
+    if where == "hand" then return done(false, "Someone has " .. name .. " in their hand.") end
+    if where == "table" and Cardplay.seatOf(object) == colour then return done(false, name .. " is already on this mat.") end
+    local spots, problem = Importer.spots(colour, 1, card)
+    if not spots then return done(false, problem) end
+    move(spots[1])
+  end)
+end
+
 -- Pressing
 
 -- Each gets what was added and what was pressed, and may change the first. Returns true if nothing is to be kept.
@@ -234,6 +271,16 @@ local actions = {
   cost = function(_, it, x, i)
     local cost = Facts.costs(it.facts.text)[tonumber(i)]
     if cost and Extras.can(x, cost) then Extras.loyalty(x, Extras.amount(cost)) end
+  end,
+  tokens = function(a, it)
+    local parts, mine = it.facts.parts or {}, open[a.actor]
+    if #parts == 1 then Cardplay.bring(a, it.card, parts[1], 1) elseif mine then mine.list = true end
+    return true
+  end,
+  part = function(a, it, _, i)
+    local part = (it.facts.parts or {})[tonumber(i)]
+    if part then Cardplay.bring(a, it.card, part, 1) end
+    return true
   end,
   back = function(a) if open[a.actor] then open[a.actor].list = nil end; return true end,
 }
