@@ -11,11 +11,13 @@ View.BACKGROUNDS = {
   {key = "castle", name = "Castle"},
   {key = "hoard", name = "Dragon"},
 }
+local FORMER = {} -- pictures this table came with before, still in older saves -> the one to show instead
 for _, b in ipairs(View.BACKGROUNDS) do
-  b.url, b.thumb = Board.BASE .. "backgrounds/" .. b.key .. ".jpg", Board.BASE .. "backgrounds/thumbs/" .. b.key .. ".jpg"
+  local path = Board.BASE .. "backgrounds/"
+  b.url, b.thumb = path .. b.key .. "-8k.jpg", path .. "thumbs/" .. b.key .. ".jpg"
+  FORMER[path .. b.key .. ".jpg"] = b.url
 end
--- Backgrounds this table came with before, still in older saves.
-local FORMER = {[Board.BASE .. "fireplace.jpg"] = true, [Board.BASE .. "tavern.jpg"] = true}
+FORMER[Board.BASE .. "fireplace.jpg"], FORMER[Board.BASE .. "tavern.jpg"] = View.BACKGROUNDS[1].url, View.BACKGROUNDS[1].url
 
 -- Points a player's camera at their own seat. Spectators are left where they are.
 function View.center(s, player)
@@ -36,9 +38,10 @@ end
 -- Only replaces the backgrounds this table used to come with, never one the host has picked.
 function View.background()
   local custom = Backgrounds.getCustomURL()
-  local none = custom == nil or custom == ""
-  if (custom and FORMER[custom]) or (none and Backgrounds.getBackground() == "Sky_Sunset") then
-    Backgrounds.setCustomURL(View.BACKGROUNDS[1].url)
+  if custom == nil or custom == "" then
+    if Backgrounds.getBackground() == "Sky_Sunset" then Backgrounds.setCustomURL(View.BACKGROUNDS[1].url) end
+  elseif FORMER[custom] then
+    Backgrounds.setCustomURL(FORMER[custom])
   end
 end
 

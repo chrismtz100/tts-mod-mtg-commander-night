@@ -1,17 +1,25 @@
-"""Makes the table's backgrounds (4096 x 2048) and their thumbnails from 360 degree panoramas.
+"""Makes the table's backgrounds (8192 x 4096) and their thumbnails from 360 degree panoramas.
 
-python3 assets/make_backgrounds.py tavern=picture.png library=other.png ...   (needs pillow and numpy)
+python3 assets/make_backgrounds.py path/to/realesrgan-ncnn-vulkan tavern=picture.png library=other.png ...
+
+Needs pillow, numpy and Real-ESRGAN (github.com/xinntao/Real-ESRGAN/releases, with its models folder beside
+the program). It draws clean edges but smooths wood and stone away, so some of the plain picture is mixed in.
 
 A panorama is twice as wide as it is high, in equirectangular projection. TTS remembers files by
-address, so give a changed picture a new name here and in Global/mtg/view.lua."""
+address, so give a changed picture a new name here and in Global/mtg/view.lua. A thumbnail that is already
+there is kept."""
 import os
+import subprocess
 import sys
+import tempfile
 
 import numpy as np
 from PIL import Image, ImageFilter
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backgrounds")
-W, H = 4096, 2048
+W, H = 8192, 4096
+PAD = 32  # columns from the other side, so that the edges still meet after enlarging
+PLAIN = 0.45  # how much of the plain picture is mixed in
 BLEND = 24  # columns on each side over which the two edges are brought together
 FACING = {"hoard": 35}  # where a thumbnail looks, in degrees right of the middle
 
@@ -28,15 +36,19 @@ def join(a):
     return a.clip(0, 255)
 
 
-def enlarge(image):
-    w, h = image.size
-    pad = 32  # what is on the other side, so that the edges still meet afterwards
-    wide = Image.fromarray(np.pad(np.asarray(image), ((0, 0), (pad, pad), (0, 0)), mode="wrap"))
-    edge = round(pad * W / w)
-    big = wide.resize((W + 2 * edge, H), Image.LANCZOS)
-    if w < W:
-        big = big.filter(ImageFilter.UnsharpMask(2, 60, 2))
-    return big.crop((edge, 0, edge + W, H))
+def enlarge(image, upscaler):
+    wide = Image.fromarray(np.pad(np.asarray(image), ((0, 0), (PAD, PAD), (0, 0)), mode="wrap"))
+    with tempfile.TemporaryDirectory() as folder:
+        small, large = os.path.join(folder, "small.png"), os.path.join(folder, "large.png")
+        wide.save(small)
+        models = os.path.join(os.path.dirname(os.path.abspath(upscaler)), "models")
+        subprocess.run([upscaler, "-i", small, "-o", large, "-n", "realesrgan-x4plus", "-s", "4", "-m", models],
+                       check=True, capture_output=True)
+        drawn = Image.open(large).convert("RGB")
+    edge = round(PAD * W / image.width)
+    size = (W + 2 * edge, H)
+    plain = wide.resize(size, Image.BICUBIC).filter(ImageFilter.UnsharpMask(4, 60, 2))
+    return Image.blend(drawn.resize(size, Image.LANCZOS), plain, PLAIN).crop((edge, 0, edge + W, H))
 
 
 def look(image, yaw, width=320, height=200, fov=95):
@@ -54,15 +66,18 @@ def look(image, yaw, width=320, height=200, fov=95):
 
 def main():
     os.makedirs(os.path.join(OUT, "thumbs"), exist_ok=True)
-    for pair in sys.argv[1:]:
+    upscaler = sys.argv[1]
+    for pair in sys.argv[2:]:
         key, path = pair.split("=", 1)
         source = Image.open(path).convert("RGB")
         if source.width != 2 * source.height:
             sys.exit(f"{path} is {source.width} x {source.height}, and must be twice as wide as it is high")
-        big = enlarge(Image.fromarray(join(np.asarray(source).astype(float)).astype("uint8")))
-        big.save(os.path.join(OUT, key + ".jpg"), quality=88, optimize=True)
-        look(big, FACING.get(key, 0)).save(os.path.join(OUT, "thumbs", key + ".jpg"), quality=85, optimize=True)
-        print(key, os.path.getsize(os.path.join(OUT, key + ".jpg")) // 1024, "KB")
+        big = enlarge(Image.fromarray(join(np.asarray(source).astype(float)).astype("uint8")), upscaler)
+        path, thumb = os.path.join(OUT, key + "-8k.jpg"), os.path.join(OUT, "thumbs", key + ".jpg")
+        big.save(path, quality=82, optimize=True)
+        if not os.path.exists(thumb):
+            look(big, FACING.get(key, 0)).save(thumb, quality=85, optimize=True)
+        print(key, os.path.getsize(path) // 1024, "KB", flush=True)
 
 
 main()

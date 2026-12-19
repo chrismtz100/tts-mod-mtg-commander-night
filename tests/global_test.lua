@@ -617,10 +617,14 @@ end)
 play("the tavern replaces the backgrounds this table came with but not one the host picked", function(w)
   w.person("Host", "Red", true)
   start(w)
-  local tavern = MTG.Board.BASE .. "backgrounds/tavern.jpg"
+  local tavern = MTG.Board.BASE .. "backgrounds/tavern-8k.jpg"
   eq(w.room, tavern)
   for _, old in ipairs({"fireplace.jpg", "tavern.jpg"}) do
     w.room = MTG.Board.BASE .. old; w.jobs = {}; loadGlobal(); start(w); eq(w.room, tavern)
+  end
+  for _, key in ipairs({"tavern", "library", "forest", "castle", "hoard"}) do -- the smaller pictures they had at first
+    w.room = MTG.Board.BASE .. "backgrounds/" .. key .. ".jpg"; w.jobs = {}; loadGlobal(); start(w)
+    eq(w.room, MTG.Board.BASE .. "backgrounds/" .. key .. "-8k.jpg")
   end
   w.room = "http://my/room.png"; w.jobs = {}; loadGlobal(); start(w); eq(w.room, "http://my/room.png")
   w.room, w.sky = nil, "Sky_Forest"; w.jobs = {}; loadGlobal(); start(w); eq(w.room, nil)
@@ -633,12 +637,12 @@ play("the host changes the background in the settings, and it stays after loadin
   local function on(key) return w.panel("mtg-settings").doc.nodes["background." .. key].style.background == "#4f6f3a" end
   eq({on("tavern"), on("library")}, {true, false})
   w.click(host, "mtg-settings", "background.library")
-  eq(w.room, MTG.Board.BASE .. "backgrounds/library.jpg"); eq({on("tavern"), on("library")}, {false, true})
+  eq(w.room, MTG.Board.BASE .. "backgrounds/library-8k.jpg"); eq({on("tavern"), on("library")}, {false, true})
   w.click(host, "mtg-settings", "background.castle.picture") -- the picture does the same as its name
-  eq(w.room, MTG.Board.BASE .. "backgrounds/castle.jpg"); eq(on("castle"), true)
-  w.click(bo, "mtg-settings", "background.forest"); eq(w.room, MTG.Board.BASE .. "backgrounds/castle.jpg")
-  w.click(host, "mtg-settings", "background.nowhere"); eq(w.room, MTG.Board.BASE .. "backgrounds/castle.jpg")
-  w.jobs = {}; loadGlobal(); start(w); eq(w.room, MTG.Board.BASE .. "backgrounds/castle.jpg")
+  eq(w.room, MTG.Board.BASE .. "backgrounds/castle-8k.jpg"); eq(on("castle"), true)
+  w.click(bo, "mtg-settings", "background.forest"); eq(w.room, MTG.Board.BASE .. "backgrounds/castle-8k.jpg")
+  w.click(host, "mtg-settings", "background.nowhere"); eq(w.room, MTG.Board.BASE .. "backgrounds/castle-8k.jpg")
+  w.jobs = {}; loadGlobal(); start(w); eq(w.room, MTG.Board.BASE .. "backgrounds/castle-8k.jpg")
 end)
 
 local function onSpot(w, name, y)

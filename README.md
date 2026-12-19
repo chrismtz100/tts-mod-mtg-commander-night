@@ -86,7 +86,7 @@ lua tests/run.lua          # tests, with standard Lua
 lua assets/make_meshes.lua # rebuild the tabletops
 lua assets/make_things.lua # rebuild the cannon, chest, markers and boards (and the tray, no longer used)
 python3 assets/make_art_mats.py # rebuild the art playmats and thumbnails from Wizards' wallpapers (needs pillow)
-python3 assets/make_backgrounds.py tavern=picture.png # make a background and its thumbnail from a 360° panorama (needs pillow and numpy)
+python3 assets/make_backgrounds.py realesrgan-ncnn-vulkan tavern=picture.png # make a background and its thumbnail from a 360° panorama (needs pillow, numpy and Real-ESRGAN)
 python3 assets/make_mats.py # rebuild the old plain playmats, no longer in the gallery (needs pillow and numpy)
 python3 assets/make_icon.py # rebuild the icon and the Workshop picture (same)
 ```
@@ -206,6 +206,6 @@ Each gives the reason and what it costs if wrong.
 
 ## Credits
 
-The models here are original. The gallery playmats are official Magic: The Gathering wallpapers from Wizards of the Coast ([magic.wizards.com](https://magic.wizards.com/en/news#wallpapers)), cut to the mat's shape; each artist is named in `Global/mtg/mats.lua` and on the playmat's button. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The five backgrounds were made with AI for this table. The background before them, which older copies may still load, is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
+The models here are original. The gallery playmats are official Magic: The Gathering wallpapers from Wizards of the Coast ([magic.wizards.com](https://magic.wizards.com/en/news#wallpapers)), cut to the mat's shape; each artist is named in `Global/mtg/mats.lua` and on the playmat's button. The default card back is the official Magic: The Gathering back, from Scryfall; Magic is a trademark of Wizards of the Coast, and this is an unofficial fan project. The five backgrounds were made with AI for this table, and enlarged with [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN). The background before them, which older copies may still load, is "Fireplace" by Greg Zaal from [Poly Haven](https://polyhaven.com/a/fireplace) (CC0), resized and turned. Decks and card pictures come from [Archidekt](https://archidekt.com), and token lists from [Scryfall](https://scryfall.com). Neither is connected with this project.
 
 Magic: The Gathering belongs to Wizards of the Coast. This is an unofficial fan project.
