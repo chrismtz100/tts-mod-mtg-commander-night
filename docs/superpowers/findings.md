@@ -358,3 +358,28 @@ Tried in TTS before building, alone:
 | 160 cards with panels | 60 frames a second, longest frame 0.02 s, as without |
 
 - **`object.call(name)` gives nothing back** across scripts here. `getVar` does, for texts and numbers.
+
+Tried after building, alone on one computer, with two real decks on the table (98 cards and 6 tokens, 103 cards without tokens):
+
+| Done when | Result |
+|---|---|
+| A deck imported | 2.5 seconds. Cards and tokens have controls |
+| Creature, `*` creature, planeswalker, token | Numbers right. +1/+1 and ability buttons pressed with the mouse |
+| Two-sided cards | Kuja and Westvale Abbey kept their counters when flipped, and the window followed. Elesh Norn's back, a saga, shows no numbers |
+| One picture, two names | Emeritus of Woe, through Find a card, has the creature's 5/4 |
+| Counters | Left-click added 1, right-click took 1 away |
+| Tapped, stacked | Shown, and the buttons work |
+| Face down, in hand | Nothing shows, seen from its owner's seat |
+| Through a deck | What was added is gone |
+| Monarch, Initiative | The only one moved from its pile. From another mat: only in `tests/` |
+| Printings | Newest first, pages 1 and 2 of Sol Ring's 16, picture changed, both sides of Kuja follow |
+| Turn passed | "This turn only" boosts and damage went away |
+| Changed shape, saved and loaded | Counters, keywords, note, set power, printing and side all stayed |
+| Rewind | Went back to a stored point: the counter was 2 again, the note stayed, and a card added later was gone |
+| A table saved on 2026-12-18 | Loads without errors. Cards already in its piles have no controls |
+| Speed | About 57 frames a second over 8 seconds, longest frame 0.094 s |
+| Log and script checker | No errors. The checker warns that `getState`, `tell` and `it` can be nil: they are set in `init` or checked first |
+
+- **TTS works slowly in the background**, so a screenshot can show an older moment. Wait, take another, and only then call it a bug.
+
+Not checked: anyone else's screen. That includes a hidden card seen from another seat, buttons only for the person pointing, and a drag by hand. Eight players with full boards, and a real table where the host refuses Scryfall.

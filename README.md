@@ -14,6 +14,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
 - **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
+- **Controls on every card.** Creatures show their power and toughness, planeswalkers their loyalty. Point at a card for **+1/+1**, its loyalty abilities and **Tokens**, which brings out whatever the card makes, also the Monarch or Day and Night. **More** opens a window with counters, keywords, other printings, rulings and more. See [Card controls](#card-controls).
 - **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. Every shot has a new color. The result shows just below the cannon. On a d10, 0 counts as 10. The chest on the community board has every kind of die, and the buttons below it put one on your mat.
 - **Free Aim.** A tab in the cannon's window. Choose slime, a paper ball, a fireball, an arrow, a rock, a sheep, a cat or a dog, press **Start aiming**, and click anywhere on the table. Shots touch nothing but the table, and fade away 3 seconds after they land.
 - **Chaos Aim.** For when you know you have won. Choose a player, then a **Dark orb**, which opens a dark hole that swallows everything on their board, or a **Nuke**, with a countdown on everyone's screen. Hands, life and other boards are left alone, and TTS's **Rewind** brings the board back.
@@ -54,6 +55,35 @@ Press **Import**, paste the link to a public Archidekt deck and press **Import**
 ## Finding a card
 
 Press **Import**, choose **Find a card**, type part of a name and press Enter or **Search**. The best guess comes first: an exact name, then the cards most used in Commander. Small typing mistakes are fine. Click a card and it lands face up on a clear part of your mat, with your card back; click again for another copy. Suggestions can't appear while you type, because TTS only passes on what is in the box once you press Enter or leave it. This uses `api.scryfall.com`, which the host must allow.
+
+## Card controls
+
+Every Magic card the table brings in has them: from a deck, from **Find a card**, tokens and the shared piles. They show to everyone, but only you see the buttons when you point at a card. You can use them on your own board, and off the boards; the host and the Game Master on every board.
+
+**On the card.** Power and toughness, loyalty, or a battle's defense: green when higher than printed, red when lower. What you added shows above it. Click a keyword to remove it. Left-click a counter to add 1, right-click to take 1 away.
+
+**Beside the card,** while you point at it:
+
+- A creature has **−** and **+** for +1/+1 counters.
+- A planeswalker has a button for each ability, such as +1 and −3. −X opens the window, to set the loyalty there.
+- **Tokens** brings out what the card makes, near it. If there are several kinds, choose one. If it is one thing that isn't a token, the button has its name, such as **The Monarch**. There is only one Monarch, Initiative and Day and Night, so the button moves it to your mat from wherever it is.
+- **More** opens the window.
+
+**In the window:**
+
+- Set power, toughness or loyalty with − and +, or type a number. A `*` becomes a number this way too.
+- Boosts last **until removed** or **this turn only**, which ends when the turn passes.
+- Bring out one, two or three of a token.
+- Add any of the fifteen keywords.
+- **View Printings** looks up every paper printing, newest first, nine to a page. Click one and the card changes to it. A two-sided card's other side follows when you flip it.
+- **Other counter** has Burden, for The One Ring, the kinds on the community board, and any name you type.
+- **Damage this turn** goes away when the turn passes.
+- **Boost all my creatures** boosts every face-up creature on that board, except on the marked spots.
+- **Oracle text**, **Rulings**, **Flip**, **Copy** and **Note**, which everyone can read.
+
+Nothing shows while a card is face down or in a hand. Going to a hand, a deck, the graveyard or exile takes away everything you added; only the printing stays. Flipping, changing the table, saving and Rewind keep it all.
+
+Cards on a table saved before this have no controls: import them again. The same goes for cards in its shared piles. Markers from the community board don't change a card's numbers. Printings, rulings and tokens need `api.scryfall.com`, which the host must allow.
 
 ## Playing
 
@@ -152,6 +182,9 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
 | `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
 | `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
+| `Global/mtg/cardplay.lua` | The controls on cards: when they show, what their buttons do, and what each card keeps |
+| `Global/mtg/facts.lua`, `extras.lua` | What a card is, read from Archidekt or Scryfall, and the rules for what is added to it. No TTS calls |
+| `Global/mtg/piles.lua` | The four shared piles, and finding the only Monarch, Initiative and Day and Night |
 | `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
 | `Global/mtg/freeaim.lua`, `chaos.lua` | The shots of Free Aim and Chaos Aim |
@@ -163,12 +196,12 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/avatars.lua` | Steam pictures |
 | `Global/mtg/mats.lua`, `frame.lua` | Playmat gallery and links, and the frame for a picture from your own computer |
 | `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background and the light |
-| `Global/mtg/panels/` | What each panel shows. `alarm.lua` has the two that fill the screen: the aiming layer and the countdown |
+| `Global/mtg/panels/` | What each panel shows. `card.lua` is the one on a card, `cardwindow.lua` the window behind **More**. `alarm.lua` has the two that fill the screen: the aiming layer and the countdown |
 | `tests/global_test.lua` | Runs the whole Global script against a small stand-in for TTS |
 
 ### Still to do
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, swapping places, being Game Master without being the host (can they move other people's cards? TTS may need a permission switched on), changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. The spectators' strip has only been seen by showing it to a player.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, swapping places, being Game Master without being the host (can they move other people's cards? TTS may need a permission switched on), changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, the controls on cards (their own buttons, not seeing yours, nothing on cards in your hand, the window), firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. The spectators' strip has only been seen by showing it to a player.
 2. **Decide whether to make the Workshop item public.** It is private. The title is **Magic the Gathering: Commander Night** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
 
 Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-commander-night`. So is publishing it as a private Workshop item. **Not approved: Steam Cloud uploads.**
