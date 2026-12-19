@@ -349,7 +349,7 @@ test("panels fit, with names TTS accepts", function()
   s.seats.Red.low = "count"
   for _, d in ipairs({panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}),
     require("mtg.panels.counters").document({Red = {}}), require("mtg.panels.counters").document({Red = {card = true}}), require("mtg.panels.chest").document(),
-    require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}}, game(8), {}), require("mtg/panels/alarm").layerDocument({"Red"})}) do
+    require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}}, game(8), {}), require("mtg/panels/alarm").layerDocument({"Red"}), require("mtg/panels/alarm").countDocument(5, "Bo", true)}) do
     local root = d.nodes.root.style
     for id, node in pairs(d.nodes) do
       if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end

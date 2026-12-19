@@ -1693,3 +1693,136 @@ play("the cannon turns to where it shoots, and back", function(w)
   near(model.turned.y, 270)
   w.pass(2.5); near(model.turned.y, cannon.yaw)
 end)
+
+local function doom(w, p, target, kind)
+  cannonTab(w, p, "chaos")
+  if target then w.click(p, "mtg-cannonwin", "aimtarget." .. target .. "." .. p.color) end
+  w.click(p, "mtg-cannonwin", "aimchaos." .. kind)
+end
+local function cardOn(w, colour, lx, lz)
+  local x, z = MTG.Layout.toWorld(MTG.Layout.compute(MTG.state()).seats[colour], lx, lz)
+  return w.object({type = "Card", x = x, z = z})
+end
+local function doomed() return #getObjectsWithTag("mtg-doomed") end
+
+for kind, seconds in pairs({orb = 8, nuke = 14}) do
+  play("the " .. kind .. " empties the target's board and nothing else", function(w)
+    local host, bo = table2(w)
+    local side = MTG.Layout.SIDE_X
+    local gone = {cardOn(w, "Blue", 0, 0), cardOn(w, "Blue", side, 0), cardOn(w, "Blue", -side, 0), cardOn(w, "Blue", 2, -5)}
+    gone[4].type = "Dice"
+    local x, z = MTG.Layout.target(MTG.state(), "Blue")
+    gone[5] = w.object({type = "Deck", x = x, z = z}) -- exactly where it lands
+    local mine, edge, held = cardOn(w, "Red", 0, 0), cardOn(w, "Blue", MTG.Layout.HALF + 0.1, 0), cardOn(w, "Blue", 2, 2)
+    held.held_by_color = "Blue"; bo.held = {held} -- holding a card doesn't hold up the shot
+    MTG.state().seats.Blue.life = 7
+    doom(w, host, "Blue", kind); w.pass(seconds)
+    for _, o in ipairs(gone) do eq(o.gone, true) end
+    for _, o in ipairs({mine, edge, held}) do eq({o.gone, o.locked}, {}) end
+    eq({MTG.state().seats.Blue.life, MTG.Board.seatObject("Blue") ~= nil, MTG.Board.sideObject("cannon", "Blue") ~= nil}, {7, true, true})
+    eq({ghosts(), doomed(), w.panel("mtg-alarm").doc}, {0, 0, nil})
+    eq(bo.heard[1]:find(kind == "orb" and "Host fires a dark orb at Bo!" or "Host launches a nuke at Bo!", 1, true) ~= nil, true)
+  end)
+end
+
+play("a rewind point is saved before a Chaos shot does anything", function(w)
+  local host = table2(w)
+  local card, stored, store = cardOn(w, "Blue", 0, 0), 0, storeRewindState
+  storeRewindState = function(...) stored = stored + 1; return store(...) end
+  w.storeDelay = 1
+  doom(w, host, "Blue", "orb"); w.pass(0.5)
+  eq({stored, ghosts(), card.gone}, {1, 0, nil})
+  w.pass(8); eq({stored, card.gone}, {1, true})
+end)
+
+play("the nuke counts down from 5 to 1 on everyone's screen, the orb doesn't", function(w)
+  local host = table2(w)
+  local seen, alarm = {}, w.panel("mtg-alarm")
+  local function watch()
+    for _ = 1, 280 do
+      w.pass(0.05)
+      local n = alarm.doc and alarm.doc.nodes.count.props.text
+      if n then
+        eq(alarm.doc.nodes.root.props.visibleTo, nil)
+        if seen[#seen] ~= n then seen[#seen + 1] = n end
+      end
+    end
+  end
+  doom(w, host, "Blue", "nuke"); watch()
+  eq(seen, {"5", "4", "3", "2", "1"}); eq(alarm.doc, nil)
+  seen = {}
+  doom(w, host, "Blue", "orb"); watch(); eq(seen, {})
+end)
+
+play("one Chaos shot at a time, and none without a target or at your own seat", function(w)
+  local host, bo = table2(w)
+  doom(w, host, nil, "orb"); w.pass(1); eq({ghosts(), host.heard[1]}, {0, "Choose a target first."})
+  w.click(host, "mtg-cannonwin", "aimtarget.Red.Red"); w.click(host, "mtg-cannonwin", "aimchaos.orb"); w.pass(1); eq(ghosts(), 0)
+  local mine = cardOn(w, "Red", 0, 0)
+  doom(w, host, "Blue", "orb"); w.pass(1)
+  bo.heard = {}
+  doom(w, bo, "Red", "nuke"); w.pass(12)
+  eq({bo.heard[1], mine.gone}, {"Wait until the last shot is over.", nil})
+end)
+
+play("no Chaos shot during the roll for who goes first or while the table changes", function(w)
+  local host = table2(w)
+  local theirs = cardOn(w, "Blue", 0, 0)
+  w.storeDelay = 1
+  w.click(host, "mtg-settings", "players.1"); w.pass(0.3)
+  host.heard = {}
+  doom(w, host, "Blue", "orb"); w.pass(10)
+  eq({host.heard[1], theirs.gone}, {"Wait a moment, then try again.", nil})
+  w.storeDelay = 0
+  w.click(host, "mtg-console", "clocks"); host.heard = {}
+  doom(w, host, "Blue", "orb"); w.pass(1)
+  eq({host.heard[1], theirs.gone}, {"Wait until the cannons have rolled for who goes first.", nil})
+end)
+
+play("a change of seats, or New game, waits until the Chaos shot is over", function(w)
+  local host = table2(w)
+  local theirs, mine = cardOn(w, "Blue", 0, 0), cardOn(w, "Red", 0, 0)
+  doom(w, host, "Blue", "orb"); w.pass(1)
+  w.click(host, "mtg-settings", "players.1"); w.pass(1); eq(seats(), 2)
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(0.5); eq(mine.gone, nil)
+  w.pass(20); eq({seats(), theirs.gone, mine.gone, ghosts()}, {3, true, true, 0})
+end)
+
+play("the target may leave during a Chaos shot", function(w)
+  local host, bo = table2(w)
+  local theirs = cardOn(w, "Blue", 0, 0)
+  doom(w, host, "Blue", "nuke"); w.pass(2)
+  table.remove(w.people); bo.color = "Grey"; onPlayerDisconnect(bo)
+  w.pass(14); eq({theirs.gone, ghosts(), doomed()}, {true, 0, 0})
+end)
+
+play("a save in the middle of a Chaos shot loads clean", function(w)
+  local host = table2(w)
+  for i = 1, 6 do cardOn(w, "Blue", i, 0) end
+  local mine = cardOn(w, "Red", 0, 0)
+  doom(w, host, "Blue", "orb")
+  for _ = 1, 100 do w.pass(0.05); if doomed() > 0 then break end end
+  w.pass(0.3); eq(doomed() > 0 and ghosts() > 0, true)
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  eq({doomed(), ghosts(), mine.gone}, {0, 0, nil})
+end)
+
+play("a Chaos shot that goes wrong lets go of the table", function(w)
+  local host = table2(w)
+  local card = cardOn(w, "Blue", 5, 0)
+  card.setPosition = function() error("no") end
+  doom(w, host, "Blue", "orb"); w.pass(8)
+  eq({card.gone, ghosts(), doomed()}, {true, 0, 0})
+  w.click(host, "mtg-settings", "players.1"); w.pass(5); eq(seats(), 3)
+end)
+
+play("the table is free again after 30 seconds, whatever happens", function(w)
+  table2(w)
+  local ends = 0
+  eq(MTG.Mover.alone(function() end, function() ends = ends + 1 end), true)
+  w.pass(1); eq(MTG.Mover.alone(function() end), false)
+  w.pass(31); eq(ends, 1)
+  eq(MTG.Mover.alone(function(release) release(); release() end, function() ends = ends + 1 end), true)
+  w.pass(32); eq(ends, 2)
+end)

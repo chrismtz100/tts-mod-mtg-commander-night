@@ -25,6 +25,7 @@ local Avatars = require("mtg.avatars")
 local Cannon = require("mtg.cannon")
 local FreeAim = require("mtg/freeaim")
 local Ghost = require("mtg/ghost")
+local Chaos = require("mtg/chaos")
 local Alarm = require("mtg/panels/alarm")
 local Dice = require("mtg.dice")
 local Marker = require("mtg.marker")
@@ -49,6 +50,7 @@ local countering, nameTries = {}, 0 -- colour -> {seat, name, card = true if it 
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
 local rollOff = nil  -- {rolls = {colour -> number}} while the cannons roll for who goes first
+local chaos = false  -- a Chaos Aim shot is under way
 local aiming = {}    -- colour -> {seat, tab, shot, live = true while Free Aim catches their clicks, target} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
@@ -808,6 +810,42 @@ local function shootAt(window, a)
   FreeAim.fire({who = a.actor, seat = window.seat, kind = window.shot, cannon = Layout.cannon(s, window.seat), x = x, z = z})
 end
 
+-- Destroys everything on the target's board, with a show. Hands, numbers and the board itself stay, and so does what
+-- someone is holding. A rewind point is saved first.
+local function fireChaos(window, a, kind)
+  if window.tab ~= "chaos" or not Chaos.isKind(kind) then return end
+  local target, seat = window.target, window.seat
+  if not target or target == seat or not s.seats[target] then return tell(a.actor, "Choose a target first.") end
+  if chaos then return tell(a.actor, "Wait until the last shot is over.") end
+  if rollOff then return tell(a.actor, "Wait until the cannons have rolled for who goes first.") end
+  local shooter, name = Player[a.actor].steam_name or a.actor, nameOf(target)
+  local started = Mover.alone(function(release)
+    tellAll(shooter .. (kind == "orb" and " fires a dark orb at " or " launches a nuke at ") .. name .. "!")
+    local x, z = Layout.target(s, target)
+    local seats = Layout.compute(s).seats -- nothing moves meanwhile
+    local function onBoard(px, pz) return Layout.seatAt(seats, px, pz) == target end
+    Chaos.fire({kind = kind, seat = seat, cannon = Layout.cannon(s, seat), x = x, z = z, radius = Layout.MAT_D / 2,
+      inside = onBoard,
+      things = function()
+        Importer.cancel(target)
+        local out = {}
+        for _, o in ipairs(Mover.looseObjects()) do
+          local p = o.getPosition()
+          if not o.held_by_color and not o.isDestroyed() and onBoard(p.x, p.z) then out[#out + 1] = o end
+        end
+        return out
+      end,
+      alarm = function(n, lit) Alarm.countdown(n, name, lit) end}, release)
+  end, function()
+    chaos = false
+    Alarm.countdown(nil)
+    Chaos.tidy()
+    refresh()
+  end)
+  if not started then return tell(a.actor, "Wait a moment, then try again.") end
+  chaos = true
+end
+
 local screenActions = {
   aimclose = function(a) aiming[a.actor] = nil end,
   aimtab = atWindow(function(window, _, tab) if CannonPanel.isTab(tab) then window.tab, window.live = tab, false end end),
@@ -815,6 +853,8 @@ local screenActions = {
   aimlive = atWindow(function(window) window.live = window.tab == "free" and not window.live end),
   aimstop = atWindow(function(window) window.live = false end),
   aimat = atWindow(shootAt),
+  aimtarget = atWindow(function(window, _, target) if s.seats[target] and target ~= window.seat then window.target = target end end),
+  aimchaos = atWindow(fireChaos),
   aimclearmine = function(a) FreeAim.clear(a.actor) end,
   aimdie = aimed("die"), aimdice = aimed("dice"), aimfire = aimed("fire"), aimclear = aimed("cleardice"),
   countersclose = function(a) countering[a.actor] = nil end,
@@ -1084,7 +1124,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
+  Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

@@ -1,4 +1,4 @@
--- What covers the whole screen: the layer that catches clicks while someone aims.
+-- What covers the whole screen: the layer that catches clicks while someone aims, and the nuke's countdown.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Alarm = {}
@@ -33,6 +33,27 @@ function Alarm.layer(aiming)
   if not layered then Kit.hide(o.VisualUI, o.guid) return false end
   Kit.show(o.VisualUI, o.guid, Alarm.layerDocument(viewers), PLACE)
   return not before
+end
+
+-- Everyone sees the countdown. Only what is painted stops clicks, so that is little.
+function Alarm.countDocument(n, name, lit)
+  local d = Kit.new("alarm", WIDTH, HEIGHT, {background = "#00000000"})
+  local red = lit and "#e0201acc" or "#5a0d0acc"
+  Kit.box(d, "top", 0, MY - 400, WIDTH, 26, red)
+  Kit.box(d, "bottom", 0, MY + 374, WIDTH, 26, red)
+  Kit.box(d, "band", 0, MY - 290, WIDTH, 84, red)
+  Kit.text(d, "warning", MX - 500, MY - 288, 1000, 52, "WARNING", 44, {textAlign = "center", fontStyle = "bold"})
+  Kit.text(d, "whom", MX - 500, MY - 244, 1000, 34, "Nuke incoming: " .. name, 24, {textAlign = "center"})
+  Kit.text(d, "count", MX - 300, MY - 190, 600, 380, tostring(n), 290, {textAlign = "center", fontStyle = "bold", color = lit and "#ff4030" or "#ffffff"})
+  return d
+end
+
+-- n: the number, or nil to take it away. lit: it flashes.
+function Alarm.countdown(n, name, lit)
+  local o = Board.panelObject("alarm")
+  if not o then return end
+  if not n then return Kit.hide(o.VisualUI, o.guid) end
+  Kit.show(o.VisualUI, o.guid, Alarm.countDocument(n, name, lit), PLACE)
 end
 
 return Alarm

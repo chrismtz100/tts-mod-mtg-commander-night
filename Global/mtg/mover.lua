@@ -201,6 +201,27 @@ local function finish(job, ok, message)
   Mover.next()
 end
 
+-- Holds the table still for something else that takes a while: saves a rewind point, then calls work(release), which
+-- must call release() at its end. It doesn't wait until people let go of their cards. After ALONE_MOST seconds the table
+-- is free again anyway. done() runs once, after that. Returns false, and does nothing, if a move is under way.
+local ALONE_MOST = 30
+function Mover.alone(work, done)
+  if busy or #queue > 0 then return false end
+  busy = true
+  local over = false
+  local function release()
+    if over then return end
+    over = true
+    finish({done = done}, true)
+  end
+  rewindPoint(function()
+    Wait.time(release, ALONE_MOST)
+    local ok, err = pcall(work, release)
+    if not ok then print(tostring(err)); release() end
+  end)
+  return true
+end
+
 -- Runs fn now, or as soon as the move under way is over.
 function Mover.whenIdle(fn)
   if busy then waiting[#waiting + 1] = fn else fn() end
