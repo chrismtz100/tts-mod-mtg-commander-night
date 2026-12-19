@@ -40,6 +40,7 @@ local importing = {} -- colour -> {seat, link, tokens, note} while their Import 
 local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
+local rollOff        -- {rolls = {colour -> number}} while the cannons roll for who goes first
 local aiming = {}    -- colour -> {seat} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
@@ -87,7 +88,7 @@ local function context()
   end
   return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
     people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
-    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, recent = sums}
+    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, recent = sums, rolling = rollOff ~= nil}
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -134,8 +135,10 @@ local function syncTurns()
   -- It also can't hold an empty seat's turn: it would push the turn on to someone else.
   if not s.turn or not here[s.turn] then Turns.enable = false return end
   Turns.type, Turns.order = 2, order
-  Turns.enable = true
+  -- The colour goes first: switched on without one, TTS gives the first in order the turn and says so,
+  -- which would look as if the turn had been passed.
   if Turns.turn_color ~= s.turn then Turns.turn_color = s.turn end
+  Turns.enable = true
 end
 
 -- Brings the clocks up to this moment. Anything that starts, stops or resets them calls it first.
@@ -157,6 +160,7 @@ end
 function setTurn(colour, passed)
   if not s.seats[colour] then return end
   catchUp()
+  rollOff = nil
   if not s.turn then Clocks.setRunning(s, true) end
   Clocks.startTurn(s, colour, passed)
   syncTurns()
@@ -177,6 +181,8 @@ end
 
 -- Dice
 
+local function nameOf(colour) return Player[colour].seated and Player[colour].steam_name or colour end
+
 local function tellAll(message)
   for _, p in ipairs(Player.getPlayers()) do p.print(message, {r = 1, g = 0.9, b = 0.6}) end
 end
@@ -189,26 +195,35 @@ local function newShot(colour, what)
     if shots[colour] ~= shot or not s.seats[colour] then return end
     shot.text = Dice.sum(values)
     if #values > 0 then
-      tellAll((Player[colour].seated and Player[colour].steam_name or colour) .. " rolled " .. shot.text .. " (" .. what .. ").")
+      tellAll(nameOf(colour) .. " rolled " .. shot.text .. " (" .. what .. ").")
     end
     refresh()
   end
 end
 
-local function fire(a, colour)
-  local shot, seat = shots[colour], s.seats[colour]
-  if shot and shot.loading then return end
+-- after(values), if given, is called once the dice have been read.
+local function shoot(colour, kind, count, after)
   Cannon.clear(colour)
-  local done = newShot(colour, (seat.dice > 1 and seat.dice .. " " or "") .. seat.die)
-  shot = shots[colour]
+  local report = newShot(colour, (count > 1 and count .. " " or "") .. kind)
+  local shot = shots[colour]
   shot.loading = true
-  Wait.time(function() shot.loading = nil end, 0.25 * seat.dice + 0.5) -- until they have all left the barrel
+  Wait.time(function() shot.loading = nil end, 0.25 * count + 0.5) -- until they have all left the barrel
   local x, z = Layout.target(s, colour)
-  Cannon.fire({seat = colour, kind = seat.die, count = seat.dice, cannon = Layout.cannon(s, colour), x = x, z = z, done = done})
+  Cannon.fire({seat = colour, kind = kind, count = count, cannon = Layout.cannon(s, colour), x = x, z = z, done = function(values)
+    report(values)
+    if after then after(values) end
+  end})
+end
+
+local function fire(a, colour)
+  if rollOff then return tell(a.actor, "Wait until the cannons have rolled for who goes first.") end
+  if shots[colour] and shots[colour].loading then return end
+  shoot(colour, s.seats[colour].die, s.seats[colour].dice)
 end
 
 -- A die or coin dropped on a cannon is fired from it.
 local function loadCannon(player, object)
+  if rollOff then return end
   local p = object.getPosition()
   for colour in pairs(s.seats) do
     local cannon = Layout.cannon(s, colour)
@@ -321,14 +336,67 @@ local seatActions = {
   endturn = endTurn,
 }
 
+-- Who goes first: every seated player's cannon fires a d20, and those tied for the highest roll again.
+-- Set turn and New game call it off by setting rollOff to something else.
+
+local TIED = 1.5 -- seconds to see a tie before the dice are cleared and fired again
+
+-- Fires this seat's die, again if it was taken away before it could be read. done() follows once
+-- its number is in roll.rolls, or without one if they have left.
+local function rollFor(roll, colour, done)
+  Mover.whenIdle(function() -- a board on the move can't be rolled on
+    if rollOff ~= roll then return end
+    if not occupied()[colour] then return done() end
+    shoot(colour, "d20", 1, function(values)
+      if rollOff ~= roll then return end
+      if not values[1] then return rollFor(roll, colour, done) end
+      roll.rolls[colour] = values[1]
+      done()
+    end)
+  end)
+end
+
+local function rollRound(roll, colours)
+  local left = #colours
+  roll.rolls = {}
+  local function settle()
+    local here = occupied()
+    for colour in pairs(roll.rolls) do if not here[colour] then roll.rolls[colour] = nil end end
+    local best, number = Dice.highest(s.order, roll.rolls)
+    if #best == 0 then
+      rollOff = nil
+      tellAll("Everyone who rolled has left their seat. Press Start to roll again.")
+      return refresh()
+    end
+    if #best == 1 then
+      tellAll(nameOf(best[1]) .. " goes first with " .. number .. ".")
+      return setTurn(best[1])
+    end
+    local names = {}
+    for i, colour in ipairs(best) do names[i] = nameOf(colour) end
+    tellAll(table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names] .. " tied with " .. number .. " and roll again.")
+    Wait.time(function() if rollOff == roll then rollRound(roll, best) end end, TIED)
+  end
+  for _, colour in ipairs(colours) do
+    rollFor(roll, colour, function()
+      left = left - 1
+      if left == 0 then settle() end
+    end)
+  end
+end
+
 -- Clocks
 
 local function toggleClocks(a)
   catchUp()
   if s.clocks.running then return Clocks.setRunning(s, false) end
   if s.turn then return Clocks.setRunning(s, true) end
-  local first = State.nextTurn(s, occupied())
-  if first then setTurn(first) else tell(a.actor, "Nobody is sitting at the table yet.") end
+  if rollOff then return end
+  local here, colours = occupied(), {}
+  for _, colour in ipairs(s.order) do if here[colour] then colours[#colours + 1] = colour end end
+  if #colours == 0 then return tell(a.actor, "Nobody is sitting at the table yet.") end
+  rollOff = {}
+  rollRound(rollOff, colours)
 end
 
 local function tick()
@@ -714,7 +782,7 @@ local hostActions = {
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function()
     confirmed(true, "Start a new game? Life, tax, damage, commanders and clocks reset. Cards stay where they are.",
-      function() catchUp(); State.newGame(s); shots, recent = {}, {}; syncTurns(); refresh() end)
+      function() catchUp(); State.newGame(s); rollOff, shots, recent = nil, {}, {}; syncTurns(); refresh() end)
   end,
 }
 

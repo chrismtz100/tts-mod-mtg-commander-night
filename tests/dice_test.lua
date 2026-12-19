@@ -62,6 +62,14 @@ test("what dice show", function()
   eq(Dice.isKind("d7"), false)
 end)
 
+test("who rolled the highest, in seat order", function()
+  local order = {"Red", "Blue", "White"}
+  eq({Dice.highest(order, {Red = 4, Blue = 17, White = 9})}, {{"Blue"}, 17})
+  eq({Dice.highest(order, {White = 17, Red = 17, Blue = 9})}, {{"Red", "White"}, 17})
+  eq({Dice.highest(order, {White = 1})}, {{"White"}, 1})
+  eq({Dice.highest(order, {})}, {{}})
+end)
+
 test("only pictures on Steam's own servers are used", function()
   local good = "https://avatars.akamai.steamstatic.com/c5d56249_full.jpg"
   eq(Avatars.read("<x><avatarFull><![CDATA[" .. good .. "]]></avatarFull>"), good)

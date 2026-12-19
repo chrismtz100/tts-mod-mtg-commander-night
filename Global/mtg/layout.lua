@@ -236,7 +236,8 @@ end
 
 -- The places for cards. In panel pixels, 50 to the inch: each is a card (154 x 214) with 5 around it.
 -- Down the right column are deck, grave, exile and the square Import button, and each starts 12 below the last.
-Layout.PILE = {w = 164, h = 224, top = 10, step = 236}
+-- The space above the deck is the same as between it and the playmat.
+Layout.PILE = {w = 164, h = 224, top = 53, step = 236}
 -- The token pile's place (hx, hz: half its size) is at the foot of the left column. At the
 -- foot of the right column is the cannon, with its result below it, which fires at the middle of the mat. Clicking the cannon opens its window.
 local PILE = Layout.PILE
@@ -270,7 +271,8 @@ end
 -- board 3: 36 x 28 with side boards, 49 wide; board 4: 48 x 34 with no side boards; board 5: 32 x 24.68,
 -- all mat and strip; board 6: the same with a column on the right for the piles; board 7: the piles closer together; board 8: an empty column on the left;
 -- board 9: as today, with the command zone at the left edge of its column; board 10: at the top of it;
--- board 11: lower; board 12: with the piles on the right lower too. Call it before the slots are changed to today's.
+-- board 11: lower; board 12: with the piles on the right lower too;
+-- board 13: at the top of their column. Call it before the slots are changed to today's.
 local OLD = {
   {half = 15, deep = 12, step = 32, z = 16.2},
   {half = 21.5, deep = 12, step = 45, z = 17},
@@ -280,6 +282,7 @@ local OLD = {
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},

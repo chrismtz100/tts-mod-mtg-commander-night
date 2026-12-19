@@ -25,7 +25,7 @@ function Console.document(s, ctx)
   Kit.text(d, "timer", 466, 112, 184, 80, Clocks.format(s.clocks.turn), 54,
     {fontStyle = "bold", textAlign = "right", color = late and "#ff8b7e" or "#ffffff"})
 
-  Kit.button(d, "clocks", 30, 212, 196, 88, s.clocks.running and "Pause" or s.turn and "Resume" or "Start", 40)
+  Kit.button(d, "clocks", 30, 212, 196, 88, s.clocks.running and "Pause" or s.turn and "Resume" or ctx.rolling and "Rolling" or "Start", 40)
   Kit.button(d, "setturn", 236, 212, 198, 88, "Set turn", 40, nil, "Choose whose turn it is")
   Kit.button(d, "settings", 444, 212, 206, 88, "Settings", 40)
   return d

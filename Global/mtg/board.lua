@@ -13,7 +13,7 @@ Board.BASE = "https://raw.githubusercontent.com/chrismtz100/tts-mod-mtg-commande
 local HAND_BACK = Layout.D / 2 + Layout.RIM + 3.4 -- hand zone centre, behind the seat's centre
 local RISE = 0.05 -- the surface is this much above the drawn tabletop
 local TOPS = { -- the rim sits a hair lower, so cards lie flat across the join
-  {tag = "mtg-table", colour = {r = 0.27, g = 0.22, b = 0.17}, inset = 1.2, drop = 0},
+  {tag = "mtg-table", colour = {r = 0.02, g = 0.02, b = 0.02}, inset = 1.2, drop = 0},
   {tag = "mtg-rim", colour = {r = 0.3, g = 0.18, b = 0.1}, inset = 0, drop = 0.02},
 }
 local LIT, UNLIT, BASE_Y, MAT_Y = 0.96, 0.5, 0.97, 0.98 -- the highlight hides inside the tabletop

@@ -36,7 +36,7 @@ end
 
 function State.new()
   return {
-    board = 13, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 14, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)

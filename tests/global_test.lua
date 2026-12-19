@@ -838,7 +838,7 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 12 do
+  for board = 1, 13 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -851,7 +851,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
     local places = board == 12 and {{18.7, 3.8}, {-18.7, 7.7}, {3, 2}}
-      or board == 11 and {{18.7, 4.88}, {-18.7, 7.7}, {3, 2}}
+      or (board == 11 or board == 13) and {{18.7, 4.88}, {-18.7, 7.7}, {3, 2}}
       or board == 10 and {{18.7, 4.88}, {-18.7, 8.7}, {3, 2}}
       or board == 9 and {{18.7, 4.88}, {-19.6, 8.7}, {3, 2}}
       or board == 8 and {{18.7, 5.18}, {-13.96, 8.76}, {3, 2}}
@@ -886,7 +886,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 13)
+    saved = onSave(); eq(saved.board, 14)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -1060,9 +1060,106 @@ play("left click adds mana, right click takes it away, on your own board only", 
   eq(mana.G, 1); eq(#bo.heard, 1)
 end)
 
+-- What each seat's next dice from a cannon show, in turn. Returns how many each has fired, and the last die of each.
+local function rollsOf(values)
+  local spawn, fired, last = spawnObjectData, {}, {}
+  function spawnObjectData(a)
+    local o = spawn(a)
+    if o.hasTag("cannon-shot") then
+      fired[o.memo] = (fired[o.memo] or 0) + 1
+      last[o.memo] = o
+      o.value = (values[o.memo] or {})[fired[o.memo]]
+    end
+    return o
+  end
+  return fired, last
+end
+local function clockLabel(w) return w.panel("mtg-console").doc.nodes.clocks.props.label end
+
+play("Start fires a d20 from every seated player's cannon, and the highest goes first", function(w)
+  local host, bo = table2(w)
+  MTG.State.addSeat(MTG.state()) -- an empty seat doesn't roll
+  MTG.state().seats.Blue.die, MTG.state().seats.Blue.dice = "d6", 3 -- their own choice of dice stays out of it
+  local fired, last = rollsOf({Red = {7}, Blue = {12}})
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
+  eq({MTG.state().turn, MTG.state().clocks.running, clockLabel(w)}, {nil, false, "Rolling"})
+  w.click(host, "mtg-console", "clocks") -- pressing again changes nothing
+  w.pass(3)
+  eq(fired, {Red = 1, Blue = 1}); eq(last.Blue.data.Name, "Die_20")
+  eq({MTG.state().turn, MTG.state().starter, MTG.state().clocks.running, clockLabel(w)}, {"Blue", "Blue", true, "Pause"})
+  eq({MTG.state().seats.Blue.die, MTG.state().seats.Blue.dice}, {"d6", 3})
+  eq(bo.heard[#bo.heard], "Bo goes first with 12.")
+  w.click(host, "mtg-console", "clocks"); w.click(host, "mtg-console", "clocks"); w.pass(3) -- pause, resume
+  eq(fired, {Red = 1, Blue = 1}); eq(MTG.state().turn, "Blue")
+end)
+
+play("the winner keeps the turn when someone else is first in turn order", function(w)
+  local host = table2(w)
+  -- As TTS does: switched on without a colour, it gives the first in order the turn, and it reports every change.
+  local real = {enable = false, turn_color = ""}
+  local function report(colour)
+    real.turn_color = colour
+    Wait.frames(function() onPlayerTurn(Player[colour]) end, 1)
+  end
+  Turns = setmetatable({}, {__index = real, __newindex = function(_, k, v)
+    local was = real[k]
+    if k == "turn_color" and real.enable and v ~= was then return report(v) end
+    real[k] = v
+    if k == "enable" and v and not was then report(real.turn_color ~= "" and real.turn_color or real.order[1]) end
+    if k == "enable" and not v then real.turn_color = "" end
+  end})
+  rollsOf({Red = {2}, Blue = {19}})
+  w.click(host, "mtg-console", "clocks"); w.pass(5)
+  local s = MTG.state()
+  eq({s.order[1], s.turn, real.turn_color, s.round}, {"Red", "Blue", "Blue", 1})
+  eq({s.seats.Red.turns, s.seats.Blue.turns}, {0, 0})
+end)
+
+play("only those tied for the highest roll again, until one is ahead", function(w)
+  local host = w.person("Host", "Red", true); w.person("Bo", "Blue")
+  start(w); w.pass(1); MTG.State.addSeat(MTG.state()); w.person("Cy", "White"); w.pass(1)
+  local fired = rollsOf({Red = {18, 4, 9}, Blue = {5}, White = {18, 4, 11}})
+  w.click(host, "mtg-console", "clocks"); w.pass(20)
+  eq(fired, {Red = 3, Blue = 1, White = 3}); eq(MTG.state().turn, "White")
+  local ties = 0
+  for _, m in ipairs(host.heard) do if m:find("tied", 1, true) then ties = ties + 1 end end
+  eq(ties, 2)
+end)
+
+play("a die taken before it is read is rolled again", function(w)
+  local host = table2(w)
+  local fired, last = rollsOf({Red = {20, 2}, Blue = {10}})
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3); last.Red.destruct(); w.pass(6)
+  eq(fired, {Red = 2, Blue = 1}); eq(MTG.state().turn, "Blue")
+end)
+
+play("someone who leaves during the roll can't win it, and it stops when nobody is left", function(w)
+  local host, bo = table2(w)
+  rollsOf({Red = {3, 3}, Blue = {19, 19}})
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3); bo.changeColor("Grey"); w.pass(5)
+  eq(MTG.state().turn, "Red")
+  MTG.State.newGame(MTG.state())
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3); host.changeColor("Grey"); w.pass(5)
+  eq({MTG.state().turn, clockLabel(w)}, {nil, "Start"})
+end)
+
+play("Set turn and New game call the roll off, and cannons can't be fired during it", function(w)
+  local host, bo = table2(w)
+  local fired = rollsOf({Red = {20, 20, 20}, Blue = {1, 1, 1}})
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
+  w.click(bo, "mtg-seat", "fire"); w.pass(0.1); eq(fired, {Red = 1, Blue = 1})
+  w.click(host, "mtg-console", "setturn"); w.click(host, "mtg-settings", "turn.Blue"); w.pass(5)
+  eq(MTG.state().turn, "Blue")
+  w.click(host, "mtg-settings", "newgame"); w.confirm()
+  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(5)
+  eq({MTG.state().turn, MTG.state().clocks.running, clockLabel(w)}, {nil, false, "Start"})
+end)
+
 play("End turn counts turns and rounds, and Set turn doesn't", function(w)
   local host, bo = table2(w)
-  w.click(host, "mtg-console", "clocks"); eq(MTG.state().turn, "Red")
+  rollsOf({Red = {15}, Blue = {3}})
+  w.click(host, "mtg-console", "clocks"); w.pass(3); eq(MTG.state().turn, "Red")
   w.click(host, "mtg-seat", "endturn"); eq(MTG.state().round, 1)
   w.click(bo, "mtg-seat", "endturn"); eq(MTG.state().round, 2)
   eq(w.panel("mtg-console").doc.nodes.round.props.text, "2")

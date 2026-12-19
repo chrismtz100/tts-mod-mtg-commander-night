@@ -31,7 +31,7 @@ Press **Import**, paste the link to a public Archidekt deck and press **Import**
 
 ## Playing
 
-The host presses **Start** on the console with the clock. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
+The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 

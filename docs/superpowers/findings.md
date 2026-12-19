@@ -37,6 +37,7 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 - `Tables.setTable("None")` deletes every hand zone and makes ten default ones, even when the table is already None. Cards held in hand then spill out. Only call it when `Tables.getTable()` (which returns `Table_None`) differs.
 - `project_save-and-play` refreshes only the scripts in the save file and restarts from that file. Objects and script state need a full save.
 - TTS's turn control cannot hold an empty seat's turn. With `Turns.enable` on, it moves the turn to someone seated.
+- Set `Turns.turn_color` before `Turns.enable = true`. The other way round, TTS first gives the turn to the first in `Turns.order` and fires `onPlayerTurn` for them. Checked in TTS.
 
 ## "Done when" checks (2026-12-16)
 

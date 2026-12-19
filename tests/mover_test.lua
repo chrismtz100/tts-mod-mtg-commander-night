@@ -209,7 +209,7 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("cmdr1", go(10, -18.7, 8.7, true)); on("cmdr2", go(10, -18.7, 9.6, true)); on("cmdr1", go(10, -18.7, 9.6, false))
   p = go(10, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
   p = go(10, 4, 2); near(p.lx, 4); near(p.lz, 2)
-  -- From board 11, with today's places.
+  -- From board 11, with the piles at the top of their column.
   on("deck", go(11, 18.7, 9.6)); on("grave", go(11, 18.7, 4.88)); on("exile", go(11, 18.7, 0.16))
   on("cmdr1", go(11, -18.7, 7.7, true)); on("cmdr2", go(11, -18.7, 8.6, true))
   p = go(11, -18.7, 7.7); near(p.lz, 7.7)
@@ -220,6 +220,11 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("cmdr1", go(12, -18.7, 7.7, true)); on("cmdr2", go(12, -18.7, 8.6, true))
   p = go(12, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
   p = go(12, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  -- From board 13, with the deck close to the board's top edge: only the three piles move.
+  on("deck", go(13, 18.7, 9.6)); on("grave", go(13, 18.7, 4.88)); on("exile", go(13, 18.7, 0.16))
+  on("cmdr1", go(13, -18.7, 7.7, true)); on("cmdr2", go(13, -18.7, 8.6, true))
+  p = go(13, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
+  p = go(13, 4, 2); near(p.lx, 4); near(p.lz, 2)
 end)
 
 test("what lay between the rows of an older table isn't left on a board", function()

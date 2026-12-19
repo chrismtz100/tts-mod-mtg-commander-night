@@ -78,7 +78,7 @@ function Settings.document(s, ctx)
   choice(d, "alarm.off", 665, at, 205, "Off", not s.alarm.on)
   stepper(d, "minutes", "minutes", row("minutes", "Remind after"), s.alarm.min .. " min")
   at = row("clocks", "Clocks")
-  choice(d, "clocks", 450, at, 420, s.clocks.running and "Pause" or s.turn and "Resume" or "Start", false)
+  choice(d, "clocks", 450, at, 420, s.clocks.running and "Pause" or s.turn and "Resume" or ctx.rolling and "Rolling" or "Start", false)
   at = row("newgame", "New game")
   Kit.button(d, "newgame", 450, at + 12, 420, 72, "Reset for a new game", 38, {background = "#8c1f17"})
   return d

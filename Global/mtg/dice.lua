@@ -35,4 +35,15 @@ function Dice.sum(values)
   return table.concat(out, " + ") .. " = " .. total
 end
 
+-- Who rolled the highest, in this order, and what it was. rolls: colour -> number.
+function Dice.highest(order, rolls)
+  local best, who = nil, {}
+  for _, colour in ipairs(order) do
+    local n = rolls[colour]
+    if n and (not best or n > best) then best, who = n, {} end
+    if n and n == best then who[#who + 1] = colour end
+  end
+  return who, best
+end
+
 return Dice

@@ -228,6 +228,7 @@ test("dice land in the middle of the seat's own mat, and the cannon faces there"
     for _, over in ipairs({spot[1] - Cards.W, spot[2] - Cards.D}) do eq(over > 0.1 and over < 0.25, true) end
   end
   near(SPOTS.deck.lz - SPOTS.grave.lz, SPOTS.grave.lz - SPOTS.exile.lz)
+  near(Layout.D / 2 - SPOTS.deck.lz - t.hz, SPOTS.deck.lx - t.hx - Layout.MAT_RIGHT) -- as much space above the deck as beside it
   eq(Layout.MAT_X, 0) -- a column on each side of the mat, equally wide
   near(Layout.MAT_LEFT + Layout.HALF, Layout.SIDE); near(Layout.HALF - Layout.MAT_RIGHT, Layout.SIDE)
   eq(Layout.seatAt({Red = {x = 0, z = 0, yaw = 0}}, -Layout.HALF + 0.5, 0), "Red") -- the left column is part of the board
