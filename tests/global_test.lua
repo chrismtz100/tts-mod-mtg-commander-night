@@ -70,6 +70,7 @@ local function world()
       data.ContainedObjects[#data.ContainedObjects + 1] = {Nickname = other.name, Memo = other.memo}
     end
     function o.setSnapPoints(p) o.snaps = p end
+    function o.getComponentsInChildren() return {} end
     function o.getName() return o.name or "" end
     function o.setValue(v) o.value = v end
     function o.getValue() return o.value end
@@ -95,6 +96,7 @@ local function world()
     function p.showConfirmDialog(_, action) w.confirm = action end
     function p.showColorDialog(_, action) w.pickColour = action end
     function p.lookAt(v) p.view = v end
+    function p.getPointerPosition() return p.pointer end
     w.people[#w.people + 1] = p
     return p
   end
@@ -1579,4 +1581,115 @@ end)
 play("the old light is replaced, the host's own is kept", function(w)
   start(w); eq({w.lit, Lighting.ambient_type}, {true, 2})
   w.lit = nil; w.jobs = {}; loadGlobal(); start(w, ""); eq(w.lit, nil)
+end)
+
+-- Free Aim and Chaos Aim
+
+local function ghosts() return #getObjectsWithTag("mtg-ghost") end
+local function cannonTab(w, p, tab) w.click(p, "mtg-seat", "cannon"); w.click(p, "mtg-cannonwin", "aimtab." .. tab) end
+local function takeAim(w, p, kind)
+  cannonTab(w, p, "free"); w.click(p, "mtg-cannonwin", "aimshot." .. kind); w.click(p, "mtg-cannonwin", "aimlive")
+end
+local function aimAt(w, p, x, z, button)
+  p.pointer = {x = x, y = 1, z = z}
+  w.click(p, "mtg-aimlayer", "aimat", button or 0, "pointer-down")
+end
+
+play("Free Aim shoots where the pointer is, and it is gone 4 seconds after landing", function(w)
+  local host = table2(w)
+  local x, z = MTG.Layout.target(MTG.state(), "Blue")
+  takeAim(w, host, "sheep"); aimAt(w, host, x, z); w.pass(1.5)
+  local o = getObjectsWithTag("mtg-ghost")[1]
+  near(o.at.x, x, 0.5); near(o.at.z, z, 0.5); eq({o.locked, o.interactable}, {true, false})
+  w.pass(2); eq(ghosts(), 1)
+  w.pass(2); eq(ghosts(), 0)
+end)
+
+play("every kind of shot lands on the spot, lies there for 3 seconds and goes", function(w)
+  local host = table2(w)
+  local x, z = MTG.Layout.target(MTG.state(), "Red")
+  takeAim(w, host, "slime")
+  for _, kind in ipairs(MTG.FreeAim.KINDS) do
+    w.click(host, "mtg-cannonwin", "aimshot." .. kind)
+    aimAt(w, host, x, z); w.pass(3.8)
+    eq(ghosts(), 1)
+    local o = getObjectsWithTag("mtg-ghost")[1]
+    near(o.at.x, x, 1.5); near(o.at.z, z, 1.5); near(o.at.y, 1, 1.2) -- one that rolled stands on its head: its foot is in the air
+    w.pass(2); eq(ghosts(), 0)
+  end
+end)
+
+play("at most twelve of a player's shots lie there, and four a second", function(w)
+  local host = table2(w)
+  takeAim(w, host, "rock")
+  for _ = 1, 5 do aimAt(w, host, 20, -10) end
+  w.pass(0.25); eq(ghosts(), 1)
+  local most = 0
+  for _ = 1, 24 do aimAt(w, host, 20, -10); w.pass(0.25); most = math.max(most, ghosts()) end
+  eq(most, 12)
+end)
+
+play("a pointer off the table or nowhere does no harm", function(w)
+  local host = table2(w)
+  takeAim(w, host, "cat")
+  w.click(host, "mtg-aimlayer", "aimat", 0, "pointer-down"); w.pass(0.5); eq(ghosts(), 0)
+  aimAt(w, host, 1000, 0); w.pass(2)
+  local x, z = MTG.Layout.onto(MTG.Layout.compute(MTG.state()), 1000, 0)
+  local o = getObjectsWithTag("mtg-ghost")[1]
+  near(o.at.x, x, 0.5); near(o.at.z, z, 0.5)
+end)
+
+play("aiming ends with Stop, another tab, Close and leaving the seat, and a right click doesn't shoot", function(w)
+  local host = table2(w)
+  local ends = {
+    function() w.click(host, "mtg-aimlayer", "aimstop") end,
+    function() w.click(host, "mtg-cannonwin", "aimlive") end,
+    function() w.click(host, "mtg-cannonwin", "aimtab.dice") end,
+    function() w.click(host, "mtg-cannonwin", "aimclose") end,
+    function() host.changeColor("Grey"); w.pass(0.5) end,
+  }
+  for _, stop in ipairs(ends) do
+    takeAim(w, host, "dog"); eq(w.panel("mtg-aimlayer").doc ~= nil, true)
+    aimAt(w, host, 20, -10, 1); w.pass(0.5); eq(ghosts(), 0)
+    stop(); eq(w.panel("mtg-aimlayer").doc, nil)
+    aimAt(w, host, 20, -10); w.pass(0.5); eq(ghosts(), 0)
+  end
+end)
+
+play("only those who are aiming have the layer, and the window is drawn over it", function(w)
+  local host, bo = table2(w)
+  cannonTab(w, bo, "free")
+  local order, window, layer = {}, w.panel("mtg-cannonwin"), w.panel("mtg-aimlayer")
+  for name, o in pairs({window = window, layer = layer}) do
+    local set = o.VisualUI.setDocument
+    o.VisualUI.setDocument = function(d, ...) if d ~= "" then order[#order + 1] = name end return set(d, ...) end
+  end
+  takeAim(w, host, "arrow")
+  eq(layer.doc.nodes.root.props.visibleTo, "Red")
+  eq({order[#order - 1], order[#order]}, {"layer", "window"})
+end)
+
+play("Clear mine, New game and loading take shots away, and Clear dice leaves them", function(w)
+  local host, bo = table2(w)
+  takeAim(w, host, "paper"); takeAim(w, bo, "paper")
+  local function both() w.pass(0.3); aimAt(w, host, 20, -10); aimAt(w, bo, 20, -10); w.pass(1.2); eq(ghosts(), 2) end
+  both(); w.click(host, "mtg-cannonwin", "aimclearmine"); eq(ghosts(), 1)
+  w.click(host, "mtg-cannonwin", "aimfire"); w.pass(1.2)
+  eq(#getObjectsWithTag("cannon-shot"), 1)
+  for _, d in ipairs(getObjectsWithTag("cannon-shot")) do local x, z = MTG.Layout.target(MTG.state(), "Red"); d.setPosition({x, 1, z}) end
+  w.click(host, "mtg-cannonwin", "aimclear")
+  eq({#getObjectsWithTag("cannon-shot"), ghosts()}, {0, 1})
+  w.pass(5); both()
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(1); eq(ghosts(), 0)
+  w.pass(5); both()
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved); eq(ghosts(), 0)
+end)
+
+play("the cannon turns to where it shoots, and back", function(w)
+  local host = table2(w)
+  local model, cannon = MTG.Board.sideObject("cannon", "Red"), MTG.Layout.cannon(MTG.state(), "Red")
+  takeAim(w, host, "rock"); aimAt(w, host, cannon.x - 5, cannon.z); w.pass(0.4)
+  near(model.turned.y, 270)
+  w.pass(2.5); near(model.turned.y, cannon.yaw)
 end)

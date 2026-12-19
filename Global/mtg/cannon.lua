@@ -2,6 +2,7 @@
 local Board = require("mtg.board")
 local Dice = require("mtg.dice")
 local Layout = require("mtg.layout")
+local Flight = require("mtg/flight")
 local Cannon = {}
 
 Cannon.SHOT = "cannon-shot" -- on dice that came out of a cannon and that nobody has picked up since
@@ -48,6 +49,23 @@ function Cannon.shoot(object, cannon, x, z)
   object.setPosition({mx, my, mz})
   object.setVelocity({v * math.sin(a), v, v * math.cos(a)})
   object.setAngularVelocity({wobble(18), wobble(18), wobble(18)})
+end
+
+-- Turns this seat's cannon to x, z, and back a moment after its last shot. Returns it as it then stands.
+local turns = {} -- seat -> a number that each turn changes
+function Cannon.toward(colour, cannon, x, z)
+  local aimed = {x = cannon.x, z = cannon.z, yaw = Flight.heading(x - cannon.x, z - cannon.z)}
+  local o = Board.sideObject("cannon", colour)
+  if not o then return aimed end
+  local turn = (turns[colour] or 0) + 1
+  turns[colour] = turn
+  o.setRotation({0, aimed.yaw, 0})
+  Wait.time(function()
+    if turns[colour] ~= turn or o.isDestroyed() then return end
+    local p = o.getPosition()
+    if math.abs(p.x - cannon.x) < 1 and math.abs(p.z - cannon.z) < 1 then o.setRotation({0, cannon.yaw, 0}) end -- or its seat has moved
+  end, 1.5)
+  return aimed
 end
 
 -- The cannon jumps back and rolls forward again.

@@ -349,7 +349,7 @@ test("panels fit, with names TTS accepts", function()
   s.seats.Red.low = "count"
   for _, d in ipairs({panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}),
     require("mtg.panels.counters").document({Red = {}}), require("mtg.panels.counters").document({Red = {card = true}}), require("mtg.panels.chest").document(),
-    require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}})}) do
+    require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}}, game(8), {}), require("mtg/panels/alarm").layerDocument({"Red"})}) do
     local root = d.nodes.root.style
     for id, node in pairs(d.nodes) do
       if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
@@ -488,4 +488,15 @@ test("a mana click edits only its number", function()
   local before = panel(s, "Red")
   State.addMana(s, "Red", "U", 1)
   eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "mana.U.n", name = "label", value = "2"}})
+end)
+
+test("the cannon window's tabs show each person their own part", function()
+  local s = game(3)
+  local n = require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Blue", tab = "free"}, White = {seat = "White", tab = "chaos"}}, s, {Blue = "Bo"}).nodes
+  eq({n.aimfire.props.visibleTo, n["aimdie.d6"].props.visibleTo}, {"Red", "Red"})
+  eq({n["aimshot.sheep"].props.visibleTo, n.aimlive.props.visibleTo, n.aimclearmine.props.visibleTo}, {"Blue", "Blue", "Blue"})
+  eq({n["aimchaos.orb"].props.visibleTo, n["aimchaos.nuke"].props.visibleTo}, {"White", "White"})
+  eq({n["aimtarget.Blue.White"].props.visibleTo, n["aimtarget.Blue.White"].props.label}, {"White", "Bo"})
+  eq(n["aimtarget.White.White"], nil) -- not at themselves
+  for _, tab in ipairs({"dice", "free", "chaos"}) do eq(n["aimtab." .. tab].props.visibleTo, nil) end -- the tabs are for all
 end)

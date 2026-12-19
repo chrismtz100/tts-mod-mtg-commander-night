@@ -246,7 +246,7 @@ function Board.sync(s, loading)
   if Board.piles then Board.piles(layout.hub) end
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  for _, name in ipairs({"settings", "scores", "join", "picker", "import", "counters", "cannonwin"}) do
+  for _, name in ipairs({"settings", "scores", "join", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
     Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading and name ~= "scores")
   end
 end
@@ -256,7 +256,7 @@ function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) 
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 -- name: console, window, shelf or piles (on the community board), settings, scores, join (the seat window), picker (Board Settings),
--- import, counters or cannonwin (the cannon window)
+-- import, counters, cannonwin (the cannon window), aimlayer or alarm (see panels/alarm.lua)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
 return Board

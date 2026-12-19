@@ -42,4 +42,10 @@ function Flight.blast(from, centre, t, inside)
   return {x, from[2] + 7 * (1 - (1 - t) * (1 - t)), z}
 end
 
+-- Which way to face to look along dx, dz: degrees clockwise from +z.
+function Flight.heading(dx, dz)
+  if dz == 0 then return dx < 0 and 270 or dx > 0 and 90 or 0 end
+  return (math.deg(math.atan(dx / dz)) + (dz < 0 and 180 or 0)) % 360
+end
+
 return Flight

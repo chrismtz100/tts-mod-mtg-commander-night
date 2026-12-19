@@ -23,6 +23,9 @@ local Piles = require("mtg/piles")
 local PilesPanel = require("mtg/panels/piles")
 local Avatars = require("mtg.avatars")
 local Cannon = require("mtg.cannon")
+local FreeAim = require("mtg/freeaim")
+local Ghost = require("mtg/ghost")
+local Alarm = require("mtg/panels/alarm")
 local Dice = require("mtg.dice")
 local Marker = require("mtg.marker")
 local Stock = require("mtg/stock")
@@ -46,7 +49,7 @@ local countering, nameTries = {}, 0 -- colour -> {seat, name, card = true if it 
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
 local rollOff = nil  -- {rolls = {colour -> number}} while the cannons roll for who goes first
-local aiming = {}    -- colour -> {seat} while their cannon window is open
+local aiming = {}    -- colour -> {seat, tab, shot, live = true while Free Aim catches their clicks, target} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
 local joining = {}   -- steam id -> true from asking for a new seat until it is settled
@@ -120,7 +123,7 @@ local function refresh()
   PilesPanel.update(s)
   Window.update(s, ctx)
   CountersPanel.update(countering, nameTries)
-  CannonPanel.update(aiming, s.seats)
+  CannonPanel.update(aiming, s, ctx.names, Alarm.layer(aiming))
   Console.update(s, ctx)
   Settings.update(s, ctx)
   LifePanel.update(s, ctx)
@@ -317,7 +320,7 @@ local seatActions = {
   end,
   uncount = function(a, c, i) State.dropCounter(s, c, tonumber(i)) end,
   counters = function(a, c) countering[a.actor] = {seat = c, name = ""} end,
-  cannon = function(a, c) aiming[a.actor] = {seat = c} end,
+  cannon = function(a, c) aiming[a.actor] = {seat = c, tab = "dice", shot = FreeAim.KINDS[1], live = false} end,
   die = function(a, c, kind) if Dice.isKind(kind) then s.seats[c].die = kind end end,
   dice = function(a, c, by) s.seats[c].dice = math.max(1, math.min(Dice.MOST, s.seats[c].dice + tonumber(by))) end,
   fire = fire,
@@ -442,6 +445,7 @@ local function resize(change, done, before)
   Mover.resize(function(new)
     old = Layout.compute(s).seats
     Cannon.clear() -- the middle moves, so fired dice would end up on someone's board
+    Ghost.clear()
     change(new)
   end, function(ok, message)
     if not ok then
@@ -763,13 +767,15 @@ local function ownCounter(add, kind)
   end
 end
 
--- The cannon window's buttons do what the seat's own would, for the seat whose cannon was clicked.
+-- The cannon window's buttons do what the seat's own would, for the seat whose cannon was clicked. name: which of
+-- seatActions, or a function like those.
 local function aimed(name)
   return function(a, ...)
     local window = aiming[a.actor]
     if not window or not s.seats[window.seat] then return end
     if not State.canEdit(a.actor, a.host, window.seat) then return tell(a.actor, "Only " .. window.seat .. " or the host can fire that cannon.") end
-    seatActions[name](a, window.seat, ...)
+    local act = type(name) == "string" and seatActions[name] or name
+    act(a, window.seat, ...)
   end
 end
 
@@ -788,8 +794,28 @@ local function typed(field, act)
   end
 end
 
+-- The same for what only concerns the person at the window: act(window, a, ...).
+local function atWindow(act)
+  return aimed(function(a, _, ...) act(aiming[a.actor], a, ...) end)
+end
+
+-- A click on the layer that covers the screen while aiming: shoots at what is under the pointer.
+local function shootAt(window, a)
+  if not window.live or tonumber(a.value) ~= 0 then return end
+  local p = Player[a.actor].getPointerPosition()
+  if not p then return end
+  local x, z = Layout.onto(Layout.compute(s), p.x, p.z)
+  FreeAim.fire({who = a.actor, seat = window.seat, kind = window.shot, cannon = Layout.cannon(s, window.seat), x = x, z = z})
+end
+
 local screenActions = {
   aimclose = function(a) aiming[a.actor] = nil end,
+  aimtab = atWindow(function(window, _, tab) if CannonPanel.isTab(tab) then window.tab, window.live = tab, false end end),
+  aimshot = atWindow(function(window, _, kind) if FreeAim.isKind(kind) then window.shot = kind end end),
+  aimlive = atWindow(function(window) window.live = window.tab == "free" and not window.live end),
+  aimstop = atWindow(function(window) window.live = false end),
+  aimat = atWindow(shootAt),
+  aimclearmine = function(a) FreeAim.clear(a.actor) end,
   aimdie = aimed("die"), aimdice = aimed("dice"), aimfire = aimed("fire"), aimclear = aimed("cleardice"),
   countersclose = function(a) countering[a.actor] = nil end,
   forplayer = function(a, i) counterForPlayer(a, CountersPanel.PLAYER[tonumber(i)]) end,
@@ -910,7 +936,8 @@ function onPanelAction(a)
     hostActions[name](a, parts[1])
     refresh()
   elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")
-    or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")) then
+    or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")
+    or a.object.hasTag("mtg-aimlayer")) then
     screenActions[name](a, parts[1])
     refresh()
   elseif onShared and sharedActions[name] then
@@ -1027,6 +1054,7 @@ function onLoad(saved)
   end
   if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
   Mover.recover()
+  Ghost.recover()
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
     for _, o in ipairs(getObjects()) do Tools.fitCard(o) end
     if before then
@@ -1056,7 +1084,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
+  Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}
