@@ -403,3 +403,18 @@ Tried with stats on every card and the overlay switch, alone:
 | Overlay off, with the mouse | Every card on the board was bare, also under the pointer. On again: all back |
 
 - **A window 84 from the top has room for about 820.** A taller one is moved up, under TTS's menu, which hid the card's name. A test holds the first page of More to that.
+
+## Importing from Moxfield (2026-12-19)
+
+- **Moxfield's deck API answers TTS, but refused the same request sent with `curl`.** `https://api2.moxfield.com/v3/decks/all/<id>` gave 403 from Cloudflare outside the game and 200 inside it, both with the mod's own name as `User-Agent`. So test it from TTS.
+- A reload of the table drops a request that waits for the host's permission, and its prompt with it.
+- Moxfield describes cards as Scryfall does, faces included. Its `id` is its own: the printing is `scryfall_id`. It gives no oracle id, so the printings page asks Scryfall for it.
+- The ids in links tell capitals apart.
+
+| Checked in TTS, alone | Result |
+|---|---|
+| Federation Fleet, one commander | Commander on its spot, 99 cards face down, 7 tokens. All 90 different cards have a picture on Archidekt |
+| A second deck from its `/primer` link, through the window, with a two-sided commander | Landed beside the first, which didn't move. The commander and two cards in the deck have both sides |
+| A link to another site | Its message fits the window |
+
+Not checked in TTS: a private deck, and a player who isn't the host.

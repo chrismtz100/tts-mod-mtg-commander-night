@@ -999,8 +999,8 @@ end)
 
 play("each problem has its own message, and the button comes back on", function(w)
   local host = table2(w)
-  press(w, host, "https://moxfield.com/decks/5")
-  eq({#w.asked, note(w):find("^That isn't an Archidekt deck link%.") ~= nil}, {0, true})
+  press(w, host, "https://example.com/decks/5")
+  eq({#w.asked, note(w):find("^That isn't an Archidekt or Moxfield deck link%.") ~= nil}, {0, true})
   for _, case in ipairs({{{response_code = 404, text = "x"}, "Archidekt can't open that deck. Check that it isn't private."},
     {SILENT, "Couldn't reach Archidekt. The host may need to allow it."},
     {{response_code = 429}, "Archidekt is busy. Try again in a minute."},
@@ -1011,6 +1011,25 @@ play("each problem has its own message, and the button comes back on", function(
     eq(note(w), case[2]); eq(w.seen["Red.importgo.enabled"], true)
   end
   eq({#piles(), #host.heard}, {0, 0})
+end)
+
+play("a Moxfield link brings in its deck, and its problems name Moxfield", function(w)
+  local host = table2(w)
+  local link = "https://moxfield.com/decks/RT6Ka"
+  for _, case in ipairs({{{response_code = 404, text = "x"}, "Moxfield can't open that deck. Check that it isn't private."},
+    {{response_code = 403, text = "x"}, "Moxfield wouldn't send that deck. Check that it isn't private, or try again later."},
+    {SILENT, "Couldn't reach Moxfield. The host may need to allow it."}}) do
+    press(w, host, link); answer(w, case[1]); eq(note(w), case[2])
+  end
+  local function card(n, name) return {quantity = 1, card = {scryfall_id = uid(n), name = name, layout = "normal", type_line = "Creature"}} end
+  press(w, host, link)
+  local asked = answer(w, {response_code = 200, text = {name = "Fleet", boards = {commanders = {cards = {a = card(1, "Picard")}},
+    mainboard = {cards = {b = card(2, "Riker"), c = card(3, "Troi")}}}}})
+  eq({asked.url, asked.method, asked.headers["User-Agent"]}, {"https://api2.moxfield.com/v3/decks/all/RT6Ka", "GET", "MTG-commander-night/1.0"})
+  answer(w, MADE); answer(w, TOKENS)
+  local p = piles()
+  eq({p[1].spot, p[2].spot, p[2].n, #p}, {"cmdr1", "deck", 2, 3}); eq(MTG.state().seats.Red.cmdr[1], "Picard")
+  eq(host.heard, {"Imported 3 cards and a pile with 1 token from \"Fleet\"."})
 end)
 
 play("no answer for a minute ends the import, and a late answer does nothing", function(w)

@@ -1,4 +1,4 @@
--- What is printed on a card, from Archidekt's or Scryfall's data. Pure data, no TTS calls.
+-- What is printed on a card, from Archidekt's data, or Scryfall's and Moxfield's, which look alike. Pure data, no TTS calls.
 -- Facts are {id, oracle, side ("back" for the other side of a two-sided card), name, kind, power, toughness, loyalty, defense, text, parts}. Numbers are texts, since a
 -- power can be "*". What a card doesn't have is nil. parts, what it can bring out, is nil until it is known.
 local Facts = {}

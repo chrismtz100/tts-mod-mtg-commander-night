@@ -50,6 +50,18 @@ function Tokens.made(replies)
   return ids
 end
 
+-- A card as Archidekt.read gives them, from Scryfall's data about it.
+function Tokens.card(t)
+  local card = {id = t.id, name = t.name, type = t.type_line or "", front = Archidekt.picture(t.id, "front"), facts = Facts.scryfall(t, 1)}
+  local faces = t.card_faces or {}
+  if Facts.twoSided(t.layout) and faces[1] and faces[2] then
+    card.name, card.type = faces[1].name, faces[1].type_line or ""
+    card.back, card.backName, card.backType = Archidekt.picture(t.id, "back"), faces[2].name, faces[2].type_line or ""
+    card.backFacts = Facts.scryfall(t, 2)
+  end
+  return card
+end
+
 -- One card for each different token. Each printing of a token has its own id; oracle_id is shared.
 function Tokens.unique(replies)
   local out, seen = {}, {}
@@ -57,14 +69,7 @@ function Tokens.unique(replies)
     local key = t.oracle_id or t.name
     if seen[key] then return end
     seen[key] = true
-    local card = {id = t.id, name = t.name, type = t.type_line or "", front = Archidekt.picture(t.id, "front"), facts = Facts.scryfall(t, 1)}
-    local faces = t.card_faces or {}
-    if Facts.twoSided(t.layout) and faces[1] and faces[2] then
-      card.name, card.type = faces[1].name, faces[1].type_line or ""
-      card.back, card.backName, card.backType = Archidekt.picture(t.id, "back"), faces[2].name, faces[2].type_line or ""
-      card.backFacts = Facts.scryfall(t, 2)
-    end
-    out[#out + 1] = card
+    out[#out + 1] = Tokens.card(t)
   end)
   return out
 end

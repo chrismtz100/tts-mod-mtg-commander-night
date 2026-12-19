@@ -12,7 +12,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Shared cards.** Four piles on the right of the community board, for anyone to take from: **Game status** (the Monarch, the Initiative, Day and Night, City's Blessing, speed and the Ring), **Dungeons**, **Emblems** and **Common tokens** such as Treasure and Clue. Drag the top card off, or right-click and Search to pick one. There is one Monarch, one Initiative and one Day and Night: pass them on, or drop them on their pile when nobody has them. The rest never run out. They come from Scryfall the first time a table is loaded, so the host may be asked to allow it.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
-- **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
+- **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) or [Moxfield](https://moxfield.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
 - **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
 - **Controls on every card.** Creatures show their power and toughness, planeswalkers their loyalty. Point at a card for **+1/+1**, its loyalty abilities and **Tokens**, which brings out whatever the card makes, also the Monarch or Day and Night. **More** opens a window with counters, keywords, other printings, rulings and more. See [Card controls](#card-controls).
 - **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. Every shot has a new color. The result shows just below the cannon. On a d10, 0 counts as 10. The chest on the community board has every kind of die, and the buttons below it put one on your mat.
@@ -44,12 +44,12 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 
 ## Importing a deck
 
-Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and the deck's tokens lie in a face-up pile on the **Tokens** spot, in the bottom left corner. Drag a token off the top, or right-click and Search to choose one; a copy goes to the bottom, so the pile never runs out and dragging goes through the tokens in turn. With fewer than ten tokens, the pile holds several of each. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
+Press **Import**, paste the link to a public Archidekt or Moxfield deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and the deck's tokens lie in a face-up pile on the **Tokens** spot, in the bottom left corner. Drag a token off the top, or right-click and Search to choose one; a copy goes to the bottom, so the pile never runs out and dragging goes through the tokens in turn. With fewer than ten tokens, the pile holds several of each. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
 
-- Each card keeps the printing chosen on Archidekt. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in.
+- Each card keeps the printing chosen on the deck's site. Cards left out of the deck there, such as Maybeboard and Sideboard, are not brought in. Nor is a Moxfield companion.
 - Two-sided cards flip to their other face with TTS's states: right-click the card, or use the Page Up and Page Down keys.
 - Cards come with the official Magic card back. You can paste a link to a picture for your own backs instead. It is kept with your seat.
-- The first time, TTS asks the host to allow `archidekt.com` (decks) and `api.scryfall.com` (tokens). **Allow for This Mod** can be asked again after the table changes; **Allow Always** is asked once. Without Scryfall, decks arrive without tokens.
+- The first time, TTS asks the host to allow `archidekt.com` or `api2.moxfield.com` (decks) and `api.scryfall.com` (tokens). **Allow for This Mod** can be asked again after the table changes; **Allow Always** is asked once. Without Scryfall, decks arrive without tokens.
 - It also asks about `steamcommunity.com`, to show each player's Steam picture beside their name. Refuse it and the first letter of the name is shown instead.
 
 ## Finding a card
@@ -183,9 +183,9 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/mover.lua` | Moves every card when the table changes |
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
 | `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
-| `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
+| `Global/mtg/archidekt.lua`, `moxfield.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
 | `Global/mtg/cardplay.lua` | The controls on cards: when they show, what their buttons do, and what each card keeps |
-| `Global/mtg/facts.lua`, `extras.lua` | What a card is, read from Archidekt or Scryfall, and the rules for what is added to it. No TTS calls |
+| `Global/mtg/facts.lua`, `extras.lua` | What a card is, read from Archidekt, Moxfield or Scryfall, and the rules for what is added to it. No TTS calls |
 | `Global/mtg/piles.lua` | The four shared piles, and finding the only Monarch, Initiative and Day and Night |
 | `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |

@@ -36,8 +36,8 @@ end
 local pages = {}
 
 function pages.deck(d)
-  Kit.text(d, "linklabel", 0, 0, 620, 30, "Archidekt link", 19, {color = DIM})
-  field(d, "importlink", 32, 620, "https://archidekt.com/decks/...")
+  Kit.text(d, "linklabel", 0, 0, 620, 30, "Archidekt or Moxfield link", 19, {color = DIM})
+  field(d, "importlink", 32, 620, "https://")
   Kit.text(d, "backlabel", 0, 90, 510, 30, "Card back: a link to a picture (optional)", 19, {color = DIM})
   field(d, "importback", 122, 510, "https://")
   Kit.add(d, "backpreview", "tts.image", 530, 92, 90, 126, {image = "", scale = "crop"}, {background = "#1a1512", radius = 6})

@@ -1,5 +1,6 @@
 -- Reading decks and tokens, building cards, and finding room on a mat.
 local Archidekt = require("mtg.archidekt")
+local Moxfield = require("mtg/moxfield")
 local Tokens = require("mtg.tokens")
 local Cards = require("mtg.cards")
 local Room = require("mtg.room")
@@ -83,6 +84,63 @@ end)
 
 test("something that isn't a deck reads as nothing", function()
   eq(Archidekt.read(nil), nil); eq(Archidekt.read("x"), nil); eq(Archidekt.read({detail = "Not found."}), nil)
+end)
+
+test("Moxfield deck links are recognised, and their capitals kept", function()
+  for _, link in ipairs({"https://moxfield.com/decks/RT6Ka5-_9", "http://www.moxfield.com/decks/RT6Ka5-_9/", "Moxfield.com/decks/RT6Ka5-_9/primer",
+    "HTTPS://WWW.Moxfield.com/Decks/RT6Ka5-_9?view=1", "https://moxfield.com/decks/RT6Ka5-_9#x"}) do
+    eq(link .. tostring(Moxfield.deckId(link)), link .. "RT6Ka5-_9")
+  end
+  for _, link in ipairs({"", "https://archidekt.com/decks/123", "https://moxfield.com/users/Bo", "https://moxfield.com/decks/",
+    "https://evil.com/moxfield.com/decks/abc", "https://moxfield.com.evil.com/decks/abc"}) do
+    eq(link .. tostring(Moxfield.deckId(link)), link .. "nil")
+  end
+  eq(Moxfield.deckId(nil), nil); eq(Moxfield.url("Ab"), "https://api2.moxfield.com/v3/decks/all/Ab")
+end)
+
+-- boards = {[board] = {{n, name, more about the card, quantity}}}, as Moxfield sends them: cards by a key, in no order.
+local function mox(boards)
+  local d = {name = "Test", boards = {}}
+  for board, cards in pairs(boards) do
+    local into = {}
+    for _, c in ipairs(cards) do
+      local card = {id = "own" .. c[1], scryfall_id = uid(c[1]), name = c[2], layout = "normal", type_line = "Creature — Elf", card_faces = {}}
+      for k, v in pairs(c[3] or {}) do card[k] = v end
+      into["key" .. c[1]] = {quantity = c[4] or 1, boardType = board, card = card}
+    end
+    d.boards[board] = {count = #cards, cards = into}
+  end
+  return Moxfield.read(d)
+end
+
+test("a Moxfield deck is its commanders and main deck, nothing else", function()
+  local d = mox({commanders = {{1, "Chief"}}, mainboard = {{2, "Forest", nil, 3}, {3, "Elf", {power = "1", toughness = "2"}}},
+    sideboard = {{4, "Side"}}, maybeboard = {{5, "Maybe"}}, companions = {{6, "Friend"}}, tokens = {{7, "Token"}}})
+  eq(names(d.commanders), {"Chief"}); eq(names(d.cards), {"Elf", "Forest", "Forest", "Forest"})
+  eq({d.name, d.odd, #d.skipped}, {"Test", nil, 0})
+  local elf = d.cards[1]
+  eq({elf.id, elf.type, elf.front}, {uid(3), "Creature — Elf", Archidekt.picture(uid(3), "front")})
+  eq({elf.facts.id, elf.facts.kind, elf.facts.power, elf.facts.toughness}, {uid(3), "creature", "1", "2"})
+  eq(elf.facts.parts, nil) -- not known yet, so the card's window looks it up
+end)
+
+test("a Moxfield deck's commanders follow the same rules as Archidekt's", function()
+  eq(names(mox({commanders = {{1, "A Past", {type_line = "Legendary Enchantment — Background"}}, {2, "Chief"}}}).commanders), {"Chief", "A Past"})
+  local none, many = mox({mainboard = {{1, "A"}}}), mox({commanders = {{1, "A"}, {2, "B"}, {3, "C"}}})
+  eq({none.odd, #none.commanders, #none.cards}, {"none", 0, 1}); eq({many.odd, #many.commanders, #many.cards}, {"many", 0, 3})
+end)
+
+test("two-sided Moxfield cards keep both sides, and cards without a printing are skipped by name", function()
+  local faces = {{name = "Delver", type_line = "Creature — Human", power = "1", toughness = "1"}, {name = "Insect", type_line = "Creature — Insect", power = "3", toughness = "2"}}
+  local d = mox({mainboard = {{1, "Delver // Insect", {layout = "transform", card_faces = faces}}, {2, "Mine", {scryfall_id = false}}}})
+  local c = d.cards[1]
+  eq({c.name, c.backName, c.backType, c.back}, {"Delver", "Insect", "Creature — Insect", Archidekt.picture(uid(1), "back")})
+  eq({c.facts.power, c.backFacts.power, c.backFacts.side}, {"1", "3", "back"})
+  eq({d.skipped, #d.cards}, {{"Mine"}, 1})
+end)
+
+test("something that isn't a Moxfield deck reads as nothing", function()
+  eq(Moxfield.read(nil), nil); eq(Moxfield.read("x"), nil); eq(Moxfield.read({title = "Not Found"}), nil)
 end)
 
 test("cards are asked about once each, 75 at a time", function()

@@ -1,4 +1,4 @@
--- Brings a deck from Archidekt, or one card found on Scryfall, onto a board: asks for it, finds clear
+-- Brings a deck from Archidekt or Moxfield, or one card found on Scryfall, onto a board: asks for it, finds clear
 -- places, and puts the cards down. Nothing that is already on the board is touched.
 local Archidekt = require("mtg.archidekt")
 local Board = require("mtg.board")
@@ -7,6 +7,7 @@ local Facts = require("mtg/facts") -- new files need slashes in this save: see f
 local Finder = require("mtg/finder")
 local Layout = require("mtg.layout")
 local Mover = require("mtg.mover")
+local Moxfield = require("mtg/moxfield")
 local Room = require("mtg.room")
 local State = require("mtg.state")
 local Tokens = require("mtg.tokens")
@@ -209,11 +210,11 @@ end
 
 local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") end
 
-local function summary(deck, tokens, plan, problem)
+local function summary(site, deck, tokens, plan, problem)
   local out = {"Imported " .. count(#deck.cards + #deck.commanders, "card")
     .. (#tokens > 0 and " and a pile with " .. count(#tokens, "token") or "") .. " from \"" .. deck.name .. "\"."}
-  if deck.odd == "none" then out[#out + 1] = "Archidekt doesn't mark a commander for this deck, so every card is in the deck." end
-  if deck.odd == "many" then out[#out + 1] = "Archidekt marks more than two commanders, so every card is in the deck." end
+  if deck.odd == "none" then out[#out + 1] = site .. " doesn't mark a commander for this deck, so every card is in the deck." end
+  if deck.odd == "many" then out[#out + 1] = site .. " marks more than two commanders, so every card is in the deck." end
   if #deck.commanders > 0 and not plan.zone then
     out[#out + 1] = "Your command zone is in use, so the new commander" .. (#deck.commanders == 2 and "s are" or " is") .. " beside the new deck."
   end
@@ -248,26 +249,37 @@ local function land(job, deck, tokens, problem)
     spawnObjectData({data = Cards.tokens(tokens, seat.back, {x = x, y = Board.SURFACE_Y + 0.5, z = z, yaw = (pose.yaw + 180) % 360},
       "Tokens: " .. deck.name)})
   end
-  finish(job, true, summary(deck, tokens, plan, problem))
+  finish(job, true, summary(job.site, deck, tokens, plan, problem))
 end
 
-local DECK_PROBLEMS = {silent = "Couldn't reach Archidekt. The host may need to allow it.", busy = "Archidekt is busy. Try again in a minute.",
-  broken = "Archidekt isn't working right now. Try again later.", refused = "Archidekt can't open that deck. Check that it isn't private."}
-DECK_PROBLEMS.missing = DECK_PROBLEMS.refused
+local SITES = {Archidekt, Moxfield}
+
+-- %s: the site.
+local DECK_PROBLEMS = {silent = "Couldn't reach %s. The host may need to allow it.", busy = "%s is busy. Try again in a minute.",
+  broken = "%s isn't working right now. Try again later.", missing = "%s can't open that deck. Check that it isn't private.",
+  refused = "%s wouldn't send that deck. Check that it isn't private, or try again later."}
+
+-- The site a link belongs to, and the deck's id there.
+local function siteOf(link)
+  for _, site in ipairs(SITES) do
+    local id = site.deckId(link)
+    if id then return site, id end
+  end
+end
 
 -- job: seat (colour), link, tokens (bool), allowed() (may this person still do it?), say(text) for
 -- progress, done(ok, message). done is called once; without a message, there is nobody to tell.
 function Importer.run(job)
   if running[job.seat] then return end
-  local id = Archidekt.deckId(job.link)
-  if not id then
-    return job.done(false, "That isn't an Archidekt deck link. It looks like https://archidekt.com/decks/123456/my_deck")
+  local site, id = siteOf(job.link)
+  if not site then
+    return job.done(false, "That isn't an Archidekt or Moxfield deck link. Copy the link of the deck's page.")
   end
-  running[job.seat] = job
-  say(job, "Reading the deck. The host may need to allow Archidekt...")
-  ask(job, "GET", Archidekt.url(id), nil, function(data, problem)
-    local deck = data and Archidekt.read(data)
-    if not deck then return finish(job, false, DECK_PROBLEMS[problem or "refused"]) end
+  running[job.seat], job.site = job, site.NAME
+  say(job, "Reading the deck. The host may need to allow " .. site.NAME .. "...")
+  ask(job, "GET", site.url(id), nil, function(data, problem)
+    local deck = data and site.read(data)
+    if not deck then return finish(job, false, DECK_PROBLEMS[problem or "missing"]:format(site.NAME)) end
     if #deck.cards + #deck.commanders == 0 then return finish(job, false, "That deck has no cards this table can bring in.") end
     local function ready(tokens, why)
       say(job, "Putting the cards down...")

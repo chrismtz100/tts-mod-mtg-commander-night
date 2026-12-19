@@ -1,7 +1,7 @@
 -- Reads decks from Archidekt. Pure data, no TTS calls.
 -- A card is {id, name, type, front, facts, back, backName, backType, backFacts}; back only if it has a second side.
 local Facts = require("mtg/facts") -- new files need slashes in this save: see findings
-local Archidekt = {}
+local Archidekt = {NAME = "Archidekt"}
 
 function Archidekt.deckId(link)
   local rest = tostring(link or ""):lower():gsub("^https?://", ""):gsub("^www%.", "")
@@ -42,8 +42,22 @@ local function readCard(entry)
   return out
 end
 
+-- Puts a Background behind its commander. With no commander, or more than two, every card goes in the deck, and
+-- deck.odd says why: "none" or "many".
+function Archidekt.settle(deck)
+  local bosses = deck.commanders
+  if #bosses == 0 or #bosses > 2 then
+    deck.odd = #bosses == 0 and "none" or "many"
+    for _, card in ipairs(bosses) do deck.cards[#deck.cards + 1] = card end
+    deck.commanders = {}
+  elseif #bosses == 2 and bosses[1].background and not bosses[2].background then
+    deck.commanders = {bosses[2], bosses[1]}
+  end
+  return deck
+end
+
 -- Returns {name, commanders, cards, skipped, odd}, or nil if this isn't a deck. A card belongs to the
--- first of its categories. odd: "none" or "many" if Archidekt doesn't mark one or two commanders.
+-- first of its categories.
 function Archidekt.read(data)
   if type(data) ~= "table" or type(data.cards) ~= "table" then return nil end
   local categories = {}
@@ -61,15 +75,7 @@ function Archidekt.read(data)
   for _, c in ipairs(list(data.customCards)) do
     deck.skipped[#deck.skipped + 1] = type(c) == "table" and c.name or "a custom card"
   end
-  local bosses = deck.commanders
-  if #bosses == 0 or #bosses > 2 then
-    deck.odd = #bosses == 0 and "none" or "many"
-    for _, card in ipairs(bosses) do deck.cards[#deck.cards + 1] = card end
-    deck.commanders = {}
-  elseif #bosses == 2 and bosses[1].background and not bosses[2].background then
-    deck.commanders = {bosses[2], bosses[1]}
-  end
-  return deck
+  return Archidekt.settle(deck)
 end
 
 return Archidekt
