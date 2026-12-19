@@ -1057,7 +1057,7 @@ function onLoad(saved)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Cardplay = Cardplay, Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
+MTG = {State = State, Cardplay = Cardplay, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   View = View, Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

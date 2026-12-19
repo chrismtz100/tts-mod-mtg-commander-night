@@ -351,7 +351,7 @@ Tried in TTS before building, alone:
 | A panel on a card | Drawn at a height of 0.3 in the card's own units; at 0.12 it is under the face. `rotation = {90, 180, 0}`. Under a face-down card it can't be seen |
 | Presses | Arrive, also on a tapped card. While the pointer is on a button beside the card, `getHoverObject` is nil: the panel's `pointer-enter` and `pointer-exit` say it is still there |
 | Into a deck and out | The script and its state stay, and `onLoad` runs again. Panels must be drawn anew |
-| `setCustomObject({face = ...})` and `reload()` | The card keeps its GUID, state, place and turn |
+| `setCustomObject({face = ...})` and `reload()` | The card keeps its GUID, state, place and turn. The back must be given too, or TTS forgets it and logs "Malformed URL" |
 | Two-sided cards | Each state has a script and state of its own. `onObjectStateChange(object, old guid)` fires, and the first side has its old GUID again when flipped back |
 | Hands | `onObjectEnterZone` and `onObjectLeaveZone` fire for hand zones, and `getZones()` lists them |
 | Turning face down | `flip()` fires `onObjectRotate`; `setRotation` fires nothing |

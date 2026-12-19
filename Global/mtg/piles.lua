@@ -108,7 +108,7 @@ local function memoOf(key, card) return key .. (card.one and ":one:" or ":many:"
 -- A card of a pile as Cards.pile wants it.
 local function printed(card)
   local function side(name, kind, which)
-    return {name = name, kind = kind, url = Archidekt.picture(card.id, which), facts = {id = card.id, name = name, kind = "other", parts = {}}}
+    return {name = name, kind = kind, url = Archidekt.picture(card.id, which), facts = {id = card.id, side = which == "back" and which or nil, name = name, kind = "other", parts = {}}}
   end
   local sides = {side(card.name, card.type, "front"), card.backName and side(card.backName, card.backType, "back") or nil}
   if card.turned then sides[1], sides[2] = sides[2], sides[1] end

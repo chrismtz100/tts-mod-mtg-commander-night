@@ -1,5 +1,5 @@
 -- What is printed on a card, from Archidekt's or Scryfall's data. Pure data, no TTS calls.
--- Facts are {id, oracle, name, kind, power, toughness, loyalty, defense, text, parts}. Numbers are texts, since a
+-- Facts are {id, oracle, side ("back" for the other side of a two-sided card), name, kind, power, toughness, loyalty, defense, text, parts}. Numbers are texts, since a
 -- power can be "*". What a card doesn't have is nil. parts, what it can bring out, is nil until it is known.
 local Facts = {}
 
@@ -13,9 +13,9 @@ local function value(v)
 end
 
 -- from: the card or one of its sides. types: its type line.
-local function facts(id, oracle, name, types, from, text)
+local function facts(id, oracle, name, types, from, text, side)
   local kind = types:find("Creature") and "creature" or types:find("Planeswalker") and "walker" or types:find("Battle") and "battle" or "other"
-  return {id = id, oracle = oracle, name = name, kind = kind, power = value(from.power), toughness = value(from.toughness),
+  return {id = id, oracle = oracle, side = side == 2 and "back" or nil, name = name, kind = kind, power = value(from.power), toughness = value(from.toughness),
     loyalty = value(from.loyalty), defense = value(from.defense), text = value(text)}
 end
 
@@ -32,14 +32,14 @@ function Facts.archidekt(card, side)
   local faces = list(o.faces)
   local from = TWO_SIDED[o.layout] and faces[side] or o
   return facts(card.uid, value(o.uid), from.name or o.name or "", table.concat(list(from.types), " "), from,
-    from == o and joined(o, faces, "text") or from.text)
+    from == o and joined(o, faces, "text") or from.text, from ~= o and side)
 end
 
 function Facts.scryfall(card, side)
   local faces = list(card.card_faces)
   local from = TWO_SIDED[card.layout] and faces[side] or card
   local out = facts(card.id, card.oracle_id or from.oracle_id, from.name or card.name or "", from.type_line or "", from,
-    from == card and joined(card, faces, "oracle_text") or from.oracle_text)
+    from == card and joined(card, faces, "oracle_text") or from.oracle_text, from ~= card and side)
   out.parts = Facts.parts(card)
   return out
 end

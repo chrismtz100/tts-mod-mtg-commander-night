@@ -64,6 +64,8 @@ local function world()
     function o.getZones() return o.zones end
     function o.getStateId() return data.States and 1 or -1 end
     function o.setState(n) o.state = n end
+    function o.setCustomObject(c) o.face, o.back = c.face, c.back end
+    function o.reload() w.jobs[#w.jobs + 1] = {due = w.now + 0.05, fn = function() onCardReady({card = o}) end}; return o end
     function o.getLuaScript() return o.script end
     function o.getPosition() return o.at end
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
@@ -76,6 +78,7 @@ local function world()
     function o.setName(n) o.name = n end
     function o.setDescription() end
     function o.getCustomObject()
+      if o.type == "Card" then return {face = o.face, back = "a back"} end
       if data.CustomImage then return {image = data.CustomImage.ImageURL} end
       return data.CustomMesh and {diffuse = data.CustomMesh.DiffuseURL, collider = data.CustomMesh.ColliderURL} or {}
     end
@@ -2488,4 +2491,80 @@ play("a window closes with its player, and is closed after loading", function(w)
   press(red, o, "more")
   local saved = onSave()
   w.jobs = {}; loadGlobal(); start(w, saved); eq(win(w, "Red").doc, nil)
+end)
+
+-- Printings
+
+local function prints(total, from, to)
+  local out = {}
+  for i = from, to do out[#out + 1] = {id = "p" .. i, name = "Hero", set_name = "Set " .. i, released_at = "2018-04-27", layout = "normal"} end
+  return {response_code = 200, text = {total_cards = total, has_more = to < total, data = out}}
+end
+local function page(w, colour) return win(w, colour).doc.nodes end
+
+play("opening the window asks Scryfall for nothing; View Printings asks once, newest first", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); w.pass(1); eq(#w.asked, 0)
+  tap(w, red, "win.page.prints"); eq(page(w, "Red")["printsnote"].props.text, "Looking up the printings...")
+  local url = w.asked[1].url
+  eq({url:find("order=released&dir=desc&page=1&q=oracleid%3Ao-hero%20game%3Apaper", 1, true) ~= nil or url, #w.asked}, {true, 1})
+  answer(w, prints(12, 1, 12))
+  eq({page(w, "Red")["win.print.1"].props.label, page(w, "Red")["printspage"].props.text}, {"Set 1 2018", "Page 1 of 2"})
+  tap(w, red, "win.back"); tap(w, red, "win.page.prints"); eq({#w.asked, page(w, "Red")["win.print.1"] ~= nil}, {0, true})
+end)
+
+play("Older and Newer turn pages, and the next batch is asked for only when a page needs it", function(w)
+  local red = two(w)
+  press(red, lay(w, "Red", HERO), "more"); tap(w, red, "win.page.prints"); answer(w, prints(300, 1, 175))
+  for _ = 2, 19 do tap(w, red, "win.prints.older") end
+  eq({page(w, "Red")["win.print.9"].props.label, #w.asked}, {"Set 171 2018", 0})
+  tap(w, red, "win.prints.older"); eq(w.asked[1].url:find("page=2", 1, true) ~= nil, true)
+  answer(w, prints(300, 176, 300))
+  eq({page(w, "Red")["win.print.1"].props.label, page(w, "Red")["win.print.9"].props.label}, {"Set 172 2018", "Set 180 2018"})
+  tap(w, red, "win.prints.newer"); eq(page(w, "Red")["win.print.9"].props.label, "Set 171 2018")
+end)
+
+play("an answer for a window that was closed or shows another card is dropped", function(w)
+  local red = two(w)
+  local his = copy(HERO); his.name, his.oracle = "Other", "o-other"
+  local o, other = lay(w, "Red", HERO), lay(w, "Red", his, 8)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); press(red, other, "more")
+  answer(w, prints(3, 1, 3)); eq({page(w, "Red")["win.name"].props.text, page(w, "Red")["win.print.1"]}, {"Other"})
+  tap(w, red, "win.page.prints"); tap(w, red, "win.close"); answer(w, prints(3, 1, 3)); eq(win(w, "Red").doc, nil)
+end)
+
+play("picking a printing keeps the counters, and the gold border moves", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.page.prints"); answer(w, prints(3, 1, 3))
+  tap(w, red, "win.print.2"); w.pass(1)
+  eq(o.back, "a back") -- TTS forgets it otherwise
+  eq({o.face, o.saved.facts.id, o.saved.x.p, shows(o, "corner")}, {MTG.Archidekt.picture("p2", "front"), "p2", 1, "4 / 5"})
+  eq(page(w, "Red")["print.2"].style.borderColor ~= page(w, "Red")["print.1"].style.borderColor, true)
+end)
+
+play("the other side of a card gets the new printing when it is turned to", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); answer(w, prints(3, 1, 3)); tap(w, red, "win.print.2"); w.pass(1)
+  local back = w.object({type = "Card", LuaScriptState = {facts = {id = "hero", oracle = "o-hero", side = "back", name = "Back", kind = "creature", power = "1", toughness = "1", parts = {}}}})
+  onObjectStateChange(back, o.guid); o.gone = true; onCardReady({card = back}); w.pass(1)
+  eq({back.face, back.saved.facts.id, page(w, "Red")["win.name"] ~= nil}, {MTG.Archidekt.picture("p2", "back"), "p2", true})
+end)
+
+play("Scryfall refused: the importer's message, and pressing again retries", function(w)
+  local red = two(w)
+  press(red, lay(w, "Red", HERO), "more"); tap(w, red, "win.page.prints"); answer(w, SILENT)
+  eq(page(w, "Red")["printsnote"].props.text, "Scryfall couldn't be reached. The host may need to allow it.")
+  tap(w, red, "win.prints.again"); answer(w, prints(3, 1, 3)); eq(page(w, "Red")["win.print.3"] ~= nil, true)
+end)
+
+play("a card that doesn't know its oracle id looks it up first", function(w)
+  local red = two(w)
+  local facts = copy(HERO); facts.oracle = nil
+  press(red, lay(w, "Red", facts), "more"); tap(w, red, "win.page.prints")
+  eq(w.asked[1].body, {identifiers = {{id = "hero"}}})
+  local card = soldier("hero", "Hero"); card.oracle_id = "o-found"
+  answer(w, data(card)); eq(w.asked[1].url:find("o-found", 1, true) ~= nil, true)
 end)

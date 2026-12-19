@@ -90,41 +90,56 @@ local function askAll(job, batches, reply)
   nextOne()
 end
 
--- What Scryfall has said, kept for as long as the table is open.
-local partsOf, waiting = {}, {} -- card id -> what it brings out; and who is waiting for that
-local tokens = {}               -- token id -> the card
-
-local function learn(replies)
-  for _, answer in ipairs(replies) do
-    for _, card in ipairs(type(answer.data) == "table" and answer.data or {}) do if card.id then partsOf[card.id] = Facts.parts(card) end end
-  end
-end
+-- What Scryfall has said, kept for as long as the table is open. Someone who asks for what is already on its way
+-- waits for the same answer. A question that failed can be asked again.
+local function store() return {known = {}, waiting = {}} end
+local partsOf, tokens, printings, rulings = store(), store(), store(), store()
 
 local function always() return true end
 
--- What the card with this id brings out. reply(parts), or reply(nil, why not, in words).
-function Importer.parts(id, reply)
-  if partsOf[id] then return reply(partsOf[id]) end
-  if waiting[id] then waiting[id][#waiting[id] + 1] = reply return end
-  waiting[id] = {reply}
-  ask({wanted = always}, "POST", Tokens.URL, Tokens.body({id}), function(data, problem)
-    if data then
-      partsOf[id] = {} -- in case Scryfall doesn't know the card
-      learn({data})
-    end
-    local list = waiting[id]
-    waiting[id] = nil
-    for _, each in ipairs(list) do each(partsOf[id], TOKEN_PROBLEMS[problem]) end
+-- reply(what read(answer) gives), or reply(nil, why not, in words).
+local function lookUp(from, key, method, url, body, read, reply)
+  if from.known[key] then return reply(from.known[key]) end
+  if from.waiting[key] then from.waiting[key][#from.waiting[key] + 1] = reply return end
+  from.waiting[key] = {reply}
+  ask({wanted = always}, method, url, body, function(data, problem)
+    local list = from.waiting[key]
+    from.known[key] = data and read(data)
+    from.waiting[key] = nil
+    for _, each in ipairs(list) do each(from.known[key], TOKEN_PROBLEMS[problem or "refused"]) end
   end)
 end
 
--- The token, emblem or other card with this id. reply(card), or reply(nil, why not, in words).
+local function learn(answer)
+  for _, card in ipairs(type(answer.data) == "table" and answer.data or {}) do
+    if card.id then partsOf.known[card.id] = Facts.parts(card) end
+  end
+end
+
+-- What the card with this id brings out.
+function Importer.parts(id, reply)
+  lookUp(partsOf, id, "POST", Tokens.URL, Tokens.body({id}), function(data)
+    learn(data)
+    return partsOf.known[id] or {} -- Scryfall may not know the card
+  end, reply)
+end
+
+-- The token, emblem or other card with this id.
 function Importer.token(id, reply)
-  if tokens[id] then return reply(tokens[id]) end
-  ask({wanted = always}, "POST", Tokens.URL, Tokens.body({id}), function(data, problem)
-    tokens[id] = data and Tokens.unique({data})[1]
-    reply(tokens[id], TOKEN_PROBLEMS[problem or "refused"])
-  end)
+  lookUp(tokens, id, "POST", Tokens.URL, Tokens.body({id}), function(data) return Tokens.unique({data})[1] end, reply)
+end
+
+-- The printings on paper of the card with this oracle id, newest first, 175 at a time: {total, cards = {{id, label}}}.
+function Importer.printings(oracle, batch, reply)
+  local url = "https://api.scryfall.com/cards/search?unique=prints&order=released&dir=desc&page=" .. batch
+    .. "&q=" .. Finder.encode("oracleid:" .. oracle .. " game:paper")
+  lookUp(printings, oracle .. " " .. batch, "GET", url, nil, function(data)
+    local out = {total = data.total_cards or 0, cards = {}}
+    for i, card in ipairs(type(data.data) == "table" and data.data or {}) do
+      out.cards[i] = {id = card.id, label = (card.set_name or "") .. " " .. (card.released_at or ""):sub(1, 4)}
+    end
+    return out
+  end, reply)
 end
 
 local function findTokens(job, deck, reply)
@@ -134,9 +149,9 @@ local function findTokens(job, deck, reply)
   end
   askAll(job, Tokens.batches(cards), function(replies, problem)
     if not replies then return reply({}, problem) end
-    learn(replies)
+    for _, answer in ipairs(replies) do learn(answer) end
     for _, card in ipairs(cards) do
-      for _, facts in pairs({card.facts, card.backFacts}) do facts.parts = partsOf[card.id] end
+      for _, facts in pairs({card.facts, card.backFacts}) do facts.parts = partsOf.known[card.id] end
     end
     local made = {}
     for i, id in ipairs(Tokens.made(replies)) do made[i] = {id = id} end

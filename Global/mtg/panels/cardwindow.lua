@@ -2,11 +2,13 @@
 -- so that nothing one person does disturbs what another is typing.
 local Archidekt = require("mtg.archidekt")
 local Board = require("mtg.board")
+local Cards = require("mtg.cards")
 local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
 local Extras = require("mtg/extras")
 local Facts = require("mtg/facts")
 local Kit = require("mtg.panels.kit")
 local Marker = require("mtg.marker")
+local State = require("mtg.state")
 local CardWindow = {}
 
 local BORDER, MARGIN, W = 4, 20, 420
@@ -81,7 +83,7 @@ end
 
 local MOST = 4 -- things a card makes, on the first page
 CardWindow.PAGES = {} -- name -> function(doc, view) that draws the page and gives its height
-CardWindow.TITLES = {parts = "Tokens and markers"}
+CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings"}
 
 local MORE = {{"win.page.counter", "Other counter"}, {"win.page.damage", "Damage this turn"}, {"win.page.boost", "Boost all my creatures"},
   {"win.page.oracle", "Oracle text"}, {"win.page.rulings", "Rulings"}, {"win.flip", "Flip"}, {"win.copy", "Copy"}, {"win.page.note", "Note"}}
@@ -119,6 +121,53 @@ end
 function CardWindow.PAGES.parts(d, view)
   for i, part in ipairs(view.facts.parts or {}) do partRow(d, part, i, (i - 1) * ROW) end
   return #(view.facts.parts or {}) * ROW
+end
+
+-- Printings: nine at a time, out of lists of 175 from Scryfall
+local ACROSS, NINE, BATCH, SPACE = 3, 9, 175, 10
+function CardWindow.pageOf(total) return math.max(1, math.ceil(total / NINE)) end
+
+-- The batches that page needs. total: how many printings there are, if that is known.
+function CardWindow.batchOf(page, total)
+  local from, to = (page - 1) * NINE + 1, math.min(page * NINE, total or page * NINE)
+  local a, b = math.ceil(from / BATCH), math.ceil(to / BATCH)
+  return a == b and {a} or {a, b}
+end
+CardWindow.NINE, CardWindow.BATCH = NINE, BATCH
+
+-- A long set name is cut, not its year.
+local LONGEST = 20
+local function short(label)
+  if State.cut(label, LONGEST) == label then return label end
+  return State.cut(label, LONGEST - 7):gsub("%s+$", "") .. "… " .. label:sub(-4)
+end
+
+-- view: at (which page), total, found (the printings on it: {id, label}), or note (why there are none) and failed.
+function CardWindow.PAGES.prints(d, view)
+  if not view.found then
+    local note = Kit.text(d, "printsnote", 0, 0, W, 60, view.note or "", 18, {color = DIM})
+    note.style.top, note.style.height, note.style.whiteSpace = 0, 60, "wrap"
+    if view.failed then Kit.button(d, "win.prints.again", 0, 66, 140, 42, "Try again", 18) end
+    return view.failed and 108 or 60
+  end
+  local w = (W - (ACROSS - 1) * SPACE) / ACROSS
+  local h = math.floor(w * Cards.D / Cards.W)
+  for i, card in ipairs(view.found) do
+    local x, y = (i - 1) % ACROSS * (w + SPACE), math.floor((i - 1) / ACROSS) * (h + 38)
+    local used = card.id == view.facts.id
+    Kit.add(d, "print." .. i, "tts.image", x, y, w, h, {image = Archidekt.picture(card.id, view.facts.side or "front"), scale = "crop"},
+      {background = "#1a1512", radius = 8, borderWidth = 4, borderColor = used and GOLD or "#241d18"})
+    Kit.button(d, "win.print." .. i .. ".pic", x, y, w, h, " ", 14, {background = "#00000000", borderWidth = 0}, card.label)
+    local label = Kit.button(d, "win.print." .. i, x, y + h + 3, w, 26, short(card.label), 13, {background = "#00000000", color = used and GOLD or DIM}, card.label)
+    label.style.textOverflow, label.style.overflow = "ellipsis", "hidden"
+  end
+  local y = NINE / ACROSS * (h + 38) + 4 -- the same on every page, so that the buttons stay under the pointer
+  local pages = CardWindow.pageOf(view.total)
+  CardWindow.row(d, y, 42, {{"win.prints.newer", "Newer", nil, view.at > 1}, {"printsgap", ""}, {"win.prints.older", "Older", nil, view.at < pages}})
+  local gap = d.nodes["printsgap"]
+  gap.props.enabled, gap.events, gap.style.background, gap.style.borderWidth = false, nil, "#00000000", 0
+  Kit.text(d, "printspage", W / 3, y, W / 3, 42, "Page " .. view.at .. " of " .. pages, 17, {textAlign = "center", color = DIM})
+  return y + 42
 end
 
 -- view: colour (whose window it is), facts, x, flips (has it another side?), page (nil for the first), turnOnly, and what

@@ -1,6 +1,6 @@
 -- The cards on the table that have controls: what was added to each, when its panel shows, and what its buttons do.
 -- A card keeps its own state, {facts, x}, as text (see Cards.SCRIPT); x is what was added (see extras.lua), if anything.
-local Cards = require("mtg.cards")
+local Archidekt = require("mtg.archidekt")
 local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
 local CardWindow = require("mtg/panels/cardwindow")
 local Extras = require("mtg/extras")
@@ -22,7 +22,7 @@ local live = {}    -- guid -> {card, facts, x, shown} for every card with contro
 local open = {}    -- colour -> {guid, away = since when the pointer is elsewhere, list = true for the list of tokens}
 local over = {}    -- colour -> guid of the card under their pointer
 local windows = {} -- colour -> what they see in their window: {guid, page, turnOnly, and what the pages keep}
-local carried = {} -- guid of the side a card was flipped to -> what was added
+local carried = {} -- guid of the side a card was flipped to -> {x = what was added, id = its printing}
 
 function Cardplay.init(get, say) getState, tell = get, say end
 
@@ -126,9 +126,12 @@ function Cardplay.ready(card)
   if not ok or type(saved) ~= "table" or type(saved.facts) ~= "table" then return end
   local it = {card = card, facts = saved.facts, x = saved.x}
   live[card.guid] = it
-  if carried[card.guid] then
-    it.x, carried[card.guid] = Extras.carry(carried[card.guid], it.facts), nil
+  local from = carried[card.guid]
+  carried[card.guid] = nil
+  if from then
+    it.x = from.x and Extras.carry(from.x, it.facts)
     save(it)
+    if from.id ~= it.facts.id then return Cardplay.reprint(card, {id = from.id}) end -- the other side was given another printing
   end
   Kit.forget(card.guid) -- TTS may have kept an older panel with the card
   card.VisualUI.setDocument("")
@@ -140,8 +143,18 @@ function Cardplay.flipped(card, old)
   local before = live[old]
   live[old] = nil
   for _, window in pairs(windows) do if window.guid == old then window.guid = card.guid end end
-  if not before or not before.x then return end
-  carried[card.guid] = before.x
+  if before then carried[card.guid] = {x = before.x, id = before.facts.id} end
+end
+
+-- Gives a card the picture of another of its printings. It stays where and as it is. Its other side, if it has one,
+-- follows when the card is turned to it: see ready.
+function Cardplay.reprint(card, printing)
+  local it = of(card)
+  if not it then return end
+  it.facts.id = printing.id
+  save(it)
+  card.setCustomObject({face = Archidekt.picture(printing.id, it.facts.side or "front"), back = card.getCustomObject().back})
+  it.card = card.reload() -- its script starts anew, and calls ready
 end
 
 local function clear(it)
@@ -303,8 +316,50 @@ local function cost(it, x, i)
   return what
 end
 
+-- Puts the printings of this page in someone's window: at once if they are known, or when Scryfall has answered,
+-- if they still wait for them then.
+local function showPrints(colour)
+  local window, at = windows[colour], windows[colour].at
+  local guid = window.guid
+  local function shown() return windows[colour] == window and window.guid == guid and window.page == "prints" and window.at == at end
+  local function show(found, note, failed)
+    window.found, window.note, window.failed = found, note, failed
+    if live[guid] then CardWindow.update(viewOf(colour)) end
+  end
+  show(nil, "Looking up the printings...")
+  local facts = live[guid].facts
+  local function look(oracle)
+    local batches, lists = CardWindow.batchOf(at, window.total), {}
+    local function nextOne()
+      local batch = batches[#lists + 1]
+      if batch then
+        return Importer.printings(oracle, batch, function(list, problem)
+          if not shown() then return end
+          if not list then return show(nil, problem, true) end
+          lists[#lists + 1], window.total = list, list.total
+          nextOne()
+        end)
+      end
+      local found = {}
+      for i = (at - 1) * CardWindow.NINE + 1, at * CardWindow.NINE do
+        local batch = math.ceil(i / CardWindow.BATCH)
+        for n, b in ipairs(batches) do if b == batch then found[#found + 1] = lists[n].cards[i - (batch - 1) * CardWindow.BATCH] end end
+      end
+      show(found)
+    end
+    nextOne()
+  end
+  if facts.oracle then return look(facts.oracle) end
+  Importer.token(facts.id, function(card, problem)
+    if not shown() then return end
+    if not card then return show(nil, problem, true) end
+    facts.oracle = card.facts.oracle
+    look(facts.oracle)
+  end)
+end
+
 -- Each gets the press, the card, what was added to it, and the rest of the control's name; it may change what was
--- added. Returns true if nothing of that is to be kept.
+-- added. Returns true if nothing of that is to be kept, "reloading" if the card isn't there for a moment.
 local actions = {
   boost = function(_, _, x, way) local by = way == "up" and 1 or -1; Extras.boost(x, by, by) end,
   word = function(_, _, x, i) if x.words[tonumber(i)] then Extras.word(x, x.words[tonumber(i)]) end end,
@@ -363,7 +418,23 @@ local windowActions = {
     return true
   end,
   word = function(_, _, x, i) if Marker.KEYWORDS[tonumber(i)] then Extras.word(x, Marker.KEYWORDS[tonumber(i)]) end end,
-  page = function(_, _, _, name, _, window) window.page = CardWindow.PAGES[name] and name or nil; return true end,
+  page = function(a, _, _, name, _, window)
+    window.page = CardWindow.PAGES[name] and name or nil
+    if name == "prints" then window.at, window.total = 1, nil; showPrints(a.actor) end
+    return true
+  end,
+  prints = function(a, _, _, way, _, window)
+    if window.page ~= "prints" then return true end
+    if way == "older" and window.at < CardWindow.pageOf(window.total or 0) then window.at = window.at + 1 end
+    if way == "newer" and window.at > 1 then window.at = window.at - 1 end
+    showPrints(a.actor)
+    return true
+  end,
+  print = function(_, it, _, i, _, window)
+    local printing = window.page == "prints" and (window.found or {})[tonumber(i)]
+    if printing and printing.id ~= it.facts.id then Cardplay.reprint(it.card, printing) return "reloading" end
+    return true
+  end,
   back = function(_, _, _, _, _, window) window.page = nil; return true end,
 }
 
@@ -381,7 +452,9 @@ function Cardplay.action(a)
   local act = (window and windowActions or actions)[parts[1]]
   if not it or it.card.isDestroyed() or not act or not allowed(a, it.card) then return end
   local x = it.x or Extras.new(it.facts)
-  if act(a, it, x, parts[2], parts[3], window) then return draw(it) end
+  local done = act(a, it, x, parts[2], parts[3], window)
+  if done == "reloading" then return end
+  if done then return draw(it) end
   Cardplay.write(it.card, x)
 end
 

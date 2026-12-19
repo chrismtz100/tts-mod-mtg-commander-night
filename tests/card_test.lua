@@ -231,3 +231,24 @@ test("a card that makes many things lists four, and the rest on a page of their 
   n = window(facts, nil, {page = "parts"}).nodes
   eq({n["win.part.9.3"] ~= nil, n["win.back"] ~= nil, n["win.word.1"]}, {true, true})
 end)
+
+test("printings come nine to a page, from batches of 175", function()
+  eq({CardWindow.pageOf(138), CardWindow.pageOf(809), CardWindow.pageOf(9), CardWindow.pageOf(1)}, {16, 90, 1, 1})
+  eq(CardWindow.batchOf(1), {1}); eq(CardWindow.batchOf(20), {1, 2}); eq(CardWindow.batchOf(21), {2})
+  eq(CardWindow.batchOf(20, 175), {1}) -- there is no second one
+end)
+test("the printings show nine with set and year, the one in use in gold, and which page this is", function()
+  local found = {}
+  for i = 1, 9 do found[i] = {id = "p" .. i, label = "Set " .. i .. " 2018"} end
+  found[8].label = "Marvel Super Heroes Commander 2018"
+  local facts = {kind = "other", id = "p2", name = "Sol Ring", parts = {}}
+  local n = window(facts, nil, {page = "prints", at = 2, total = 138, found = found}).nodes
+  eq({n["win.print.9"].props.label, n["printspage"].props.text, n["win.print.10"]}, {"Set 9 2018", "Page 2 of 16"})
+  eq({n["win.print.8"].props.label, n["win.print.8"].props.help}, {"Marvel Super… 2018", "Marvel Super Heroes Commander 2018"}) -- the year stays
+  eq({n["print.2"].style.borderColor == CardWindow.GOLD, n["print.1"].style.borderColor == CardWindow.GOLD}, {true, false})
+  eq({n["win.prints.newer"].props.enabled ~= false, n["win.prints.older"].props.enabled ~= false}, {true, true})
+  n = window(facts, nil, {page = "prints", at = 16, total = 138, found = {found[1]}}).nodes
+  eq({n["win.prints.newer"].props.enabled ~= false, n["win.prints.older"].props.enabled ~= false, n["win.print.2"]}, {true, false})
+  n = window(facts, nil, {page = "prints", at = 1, note = "Scryfall is busy.", failed = true}).nodes
+  eq({n["printsnote"].props.text, n["win.prints.again"] ~= nil}, {"Scryfall is busy.", true})
+end)
