@@ -383,3 +383,14 @@ Tried after building, alone on one computer, with two real decks on the table (9
 - **TTS works slowly in the background**, so a screenshot can show an older moment. Wait, take another, and only then call it a bug.
 
 Not checked: anyone else's screen. That includes a hidden card seen from another seat, buttons only for the person pointing, and a drag by hand. Eight players with full boards, and a real table where the host refuses Scryfall.
+
+Tried after the review, alone, with the smaller numbers:
+
+| Question | Result |
+|---|---|
+| Numbers on the card | Cover the printed ones on a 2015 frame, a 2003 frame and a planeswalker |
+| Clicks on them | Power +1 with the left button, toughness −1 with the right, loyalty +1. Both halves can be hit |
+| Keywords | Eight and View More, then all fifteen and View less |
+| A card carried across a hand | While held it is in the zone (`getZones()`). It keeps what was added, also once dropped on the mat, and loses it when dropped in the hand |
+
+- **`project.save-and-play` can bring back an older table.** With `savedToDisk: false`, cards put down since the table was loaded are gone. Save the table first. The autosaves in `Saves` had them.
