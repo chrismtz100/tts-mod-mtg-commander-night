@@ -39,7 +39,10 @@ end
 local function land(shot, sort, at, yaw, high)
   local o = shot.object
   local function alive() return not shot.over and not shot.object.isDestroyed() end
-  Wait.time(function() if alive() then Ghost.fade(shot.object, FADE) end end, STAY)
+  Wait.time(function()
+    shot.fading = true
+    if alive() then Ghost.fade(shot.object, FADE) end
+  end, STAY)
   if sort.after then -- it swells or flattens, and becomes the mark it leaves
     Ghost.animate(0.2, function(t)
       if not alive() then return end
@@ -48,7 +51,7 @@ local function land(shot, sort, at, yaw, high)
     end, function()
       if not alive() then return end
       Ghost.spawn(sort.after, at, {yaw = yaw, scale = 0.8, memo = o.memo}, function(mark)
-        if not alive() then return Ghost.remove(mark) end
+        if shot.fading or not alive() then return Ghost.remove(mark) end -- it took too long to load
         Ghost.remove(o)
         shot.object = mark
         Ghost.animate(LAND - 0.2, function(t) if alive() then mark.setScale({0.8 + 0.8 * t, 1, 0.8 + 0.8 * t}) end end)

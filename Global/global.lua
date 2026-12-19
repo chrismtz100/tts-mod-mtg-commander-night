@@ -836,8 +836,9 @@ local function fireChaos(window, a, kind)
         return out
       end,
       alarm = function(n, lit) Alarm.countdown(n, name, lit) end}, release)
-  end, function()
+  end, function(ok)
     chaos = false
+    if not ok then tell(a.actor, "TTS didn't save a rewind point, so nothing was fired. Try again.") end
     Alarm.countdown(nil)
     Chaos.tidy()
     refresh()
@@ -1095,6 +1096,7 @@ function onLoad(saved)
   if #s.order == 0 then State.addSeat(s); State.addSeat(s) end
   Mover.recover()
   Ghost.recover()
+  allowRewindStore() -- Rewind may have been used during a move or a shot, which hold new points back
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
     for _, o in ipairs(getObjects()) do Tools.fitCard(o) end
     if before then

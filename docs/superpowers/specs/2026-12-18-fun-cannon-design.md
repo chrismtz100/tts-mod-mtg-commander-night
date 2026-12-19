@@ -72,6 +72,7 @@ Things in flight have their colliders off as well, so they can't knock over a ne
 ## If something gets in the way
 
 - The table can't be resized, and no other rewind point is stored, until the Chaos shot is over.
+- If TTS hasn't saved the rewind point within 10 seconds, nothing is fired and the shooter is told.
 - If the target's seat disappears or a step fails, the effects are removed and the table is released.
 - A save made in the middle: on loading, leftover shots and effects are removed, and so is everything that was already being destroyed. Rewinding to the point from before the shot brings the board back.
 - New game removes all shots.

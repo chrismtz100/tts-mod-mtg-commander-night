@@ -1854,3 +1854,39 @@ play("a ghost stays under the floor until its model has loaded, which brings a n
   end
   eq(seen, true)
 end)
+
+play("without a rewind point no Chaos shot is fired, and the table is free again", function(w)
+  local host = table2(w)
+  local card, store, late = cardOn(w, "Blue", 0, 0), storeRewindState, nil
+  storeRewindState = function(done) late = done end
+  doom(w, host, "Blue", "orb"); host.heard = {}; w.pass(20)
+  eq({card.gone, ghosts(), host.heard[1]}, {nil, 0, "TTS didn't save a rewind point, so nothing was fired. Try again."})
+  late(); w.pass(10); eq(card.gone, nil) -- an answer after that is too late
+  storeRewindState = store
+  doom(w, host, "Blue", "orb"); w.pass(10); eq(card.gone, true)
+end)
+
+play("a mark that loads while its shot is fading doesn't stay", function(w)
+  local host = table2(w)
+  local spawn = spawnObjectData
+  spawnObjectData = function(a)
+    local o = spawn(a)
+    if a.data.CustomMesh.MeshURL:find("splat", 1, true) then
+      o.loading_custom = true
+      Wait.time(function() o.loading_custom = false end, 3.2)
+    end
+    return o
+  end
+  takeAim(w, host, "slime"); aimAt(w, host, 20, -10); w.pass(3.5); eq(ghosts(), 2)
+  w.pass(10); eq(ghosts(), 0)
+end)
+
+play("loading lets TTS save rewind points again, in case Rewind was used during a shot", function(w)
+  local host = table2(w)
+  local allowed = 0
+  doom(w, host, "Blue", "nuke"); w.pass(3)
+  local saved = onSave()
+  w.jobs = {}; loadGlobal()
+  allowRewindStore = function() allowed = allowed + 1 end
+  start(w, saved); eq(allowed, 1)
+end)

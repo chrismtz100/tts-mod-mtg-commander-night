@@ -306,6 +306,7 @@ Found while testing:
 
 - **A custom model gets two colliders, one after the other.** At first it has a stand-in box. The real one comes when the model has loaded, switched on, after `spawning` is already false. The first shot of each kind nudged cards by up to 0.74 inch. Wait until `loading_custom` is false too before switching colliders off.
 - Rewind's arrow goes back one step at once. Its slider shows a picture of each point first, and the point from before a Chaos shot was the third from the right, because TTS had saved points of its own since.
+- `storeRewindState` answers within the same frame, but after the call has returned.
 - Setting `Board.BASE` to a local folder breaks the pictures in panels. To look at models before a push, change it only while `Ghost.spawn` runs.
 
 Checked in TTS, alone, with the models loaded from this computer:

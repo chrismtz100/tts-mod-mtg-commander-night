@@ -203,22 +203,27 @@ end
 
 -- Holds the table still for something else that takes a while: saves a rewind point, then calls work(release), which
 -- must call release() at its end. It doesn't wait until people let go of their cards. After ALONE_MOST seconds the table
--- is free again anyway. done() runs once, after that. Returns false, and does nothing, if a move is under way.
-local ALONE_MOST = 30
+-- is free again anyway. done(ok) runs once, after that. Unlike a move, the work can't be undone by hand, so without a
+-- rewind point within STORE_MOST seconds it isn't done at all, and ok is false. Returns false, and does nothing, if a
+-- move is under way.
+local ALONE_MOST, STORE_MOST = 30, 10
 function Mover.alone(work, done)
   if busy or #queue > 0 then return false end
   busy = true
-  local over = false
+  local over, begun = false, false
   local function release()
     if over then return end
     over = true
-    finish({done = done}, true)
+    finish({done = done}, begun)
   end
-  rewindPoint(function()
+  storeRewindState(function()
+    if over or begun then return end
+    begun = true
     Wait.time(release, ALONE_MOST)
     local ok, err = pcall(work, release)
     if not ok then print(tostring(err)); release() end
-  end)
+  end, true)
+  Wait.time(function() if not begun then release() end end, STORE_MOST)
   return true
 end
 
