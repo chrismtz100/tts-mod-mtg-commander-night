@@ -65,3 +65,13 @@ test("a playmat's picture isn't mirrored", function()
   end
   error("the mat has no top")
 end)
+
+test("the cannon's silly things stand on the table and are small enough for TTS", function()
+  local files = Things.files()
+  for _, name in ipairs({"slime", "splat", "paper", "fireball", "scorch", "arrow", "rock", "sheep", "cat", "dog", "orb", "hole", "nuke", "blast", "cloud"}) do
+    local low, count = math.huge, 0
+    for y in files[name]:gmatch("\nv %S+ (%S+)") do low, count = math.min(low, tonumber(y)), count + 1 end
+    near(low, 0, 0.001)
+    eq(count > 0 and count < 12000, true)
+  end
+end)
