@@ -5,6 +5,7 @@ local Layout = require("mtg.layout")
 local Cannon = {}
 
 Cannon.SHOT = "cannon-shot" -- on dice that came out of a cannon and that nobody has picked up since
+Cannon.FIRED = "cannon-fired" -- on every die that a cannon has fired, for good: what Clear dice takes away
 local GRAVITY = 25          -- TTS's, in inches
 local SLOPE = math.sqrt(0.5) -- the barrel points up by 45 degrees
 local SIZE = Layout.CANNON_SIZE
@@ -31,6 +32,7 @@ local function wobble(most) return (math.random() * 2 - 1) * most end
 
 -- Sends a die or coin on its way from the mouth of the cannon. cannon = {x, z, yaw}.
 function Cannon.shoot(object, cannon, x, z)
+  object.addTag(Cannon.FIRED)
   local mx, my, mz = Cannon.mouth(cannon)
   local a = math.rad(cannon.yaw + wobble(3))
   local far = math.sqrt((x - mx) * (x - mx) + (z - mz) * (z - mz))
@@ -105,11 +107,19 @@ function Cannon.fire(job)
   end
 end
 
--- Takes away the dice this seat shot, or everyone's, except those someone has picked up since.
-function Cannon.clear(colour)
-  for _, o in ipairs(getObjectsWithTag(Cannon.SHOT)) do
-    if (not colour or o.memo == colour) and not o.held_by_color then o.destruct() end
+local function take(dice, colour)
+  for _, o in ipairs(dice) do
+    if not o.isDestroyed() and o.hasTag(Cannon.SHOT) and (not colour or o.memo == colour) and not o.held_by_color then o.destruct() end
   end
+end
+
+-- Takes away the dice this seat shot, or everyone's, except those someone has picked up since.
+function Cannon.clear(colour) take(getObjectsWithTag(Cannon.SHOT), colour) end
+
+-- The same for everyone's, in a moment. Dice fired in the meantime stay.
+function Cannon.clearAfter(seconds)
+  local dice = getObjectsWithTag(Cannon.SHOT)
+  Wait.time(function() take(dice) end, seconds)
 end
 
 return Cannon

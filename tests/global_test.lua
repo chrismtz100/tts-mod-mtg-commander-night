@@ -1050,19 +1050,38 @@ play("the cannon fires the chosen dice and says what they show", function(w)
   eq(MTG.state().seats.Red.die, "d6") -- closed: the window's buttons do nothing for Red now
 end)
 
-play("Clear dice takes every die on that board, and only there, except one being held", function(w)
+play("Clear dice takes the dice on that board that came out of a cannon, and no others", function(w)
   local host, bo = table2(w)
   local seats = MTG.Layout.compute(MTG.state()).seats
-  local function die(colour, lx, lz, kind)
+  local function put(o, colour, lx, lz)
     local x, z = MTG.Layout.toWorld(seats[colour], lx, lz)
-    return w.object({type = kind or "Dice", x = x, z = z})
+    o.setPosition({x, 1, z})
+    return o
   end
-  local loose, coin, held, theirs, middle = die("Red", 0, 3), die("Red", -10, 8, "Coin"), die("Red", 5, 5), die("Blue", 0, 3), w.object({type = "Dice", x = 200, z = 0})
+  w.click(host, "mtg-seat", "dice.1"); w.click(host, "mtg-seat", "dice.1"); w.click(host, "mtg-seat", "fire")
+  w.click(bo, "mtg-seat", "fire"); w.pass(5)
+  local red, blue = {}, nil
+  for _, o in ipairs(getObjectsWithTag("cannon-shot")) do if o.memo == "Red" then red[#red + 1] = o else blue = o end end
+  local lying, moved, held = put(red[1], "Red", 0, 3), put(red[2], "Red", -10, 8), put(red[3], "Red", 5, 5)
+  put(blue, "Blue", 0, 3)
+  onObjectPickUp("Red", moved) -- picked up and put down again: it still came out of the cannon
   held.held_by_color = "Red"
+  local added, coin = put(w.object({type = "Dice"}), "Red", 2, 3), put(w.object({type = "Coin"}), "Red", -5, 8)
   w.click(bo, "mtg-seat", "cannon"); w.click(bo, "mtg-cannonwin", "aimclear") -- Blue's window is for Blue's board
-  eq({loose.gone, theirs.gone}, {nil, true})
+  eq({lying.gone, blue.gone}, {nil, true})
   w.click(host, "mtg-seat", "cleardice")
-  eq({loose.gone, coin.gone, held.gone, middle.gone}, {true, true, nil, nil})
+  eq({lying.gone, moved.gone, held.gone, added.gone, coin.gone}, {true, true, nil, nil, nil})
+end)
+
+play("Clear dice takes a die of your own once the cannon has fired it", function(w)
+  local _, bo = table2(w)
+  local cannon = MTG.Layout.cannon(MTG.state(), "Blue")
+  local die = w.object({type = "Dice", x = cannon.x, z = cannon.z})
+  w.click(bo, "mtg-seat", "cleardice"); eq(die.gone, nil)
+  onObjectDrop("Blue", die); w.pass(3)
+  local x, z = MTG.Layout.target(MTG.state(), "Blue")
+  die.setPosition({x, 1, z})
+  w.click(bo, "mtg-seat", "cleardice"); eq(die.gone, true)
 end)
 
 play("a shot whose seat goes away, or whose dice are taken, says nothing", function(w)
@@ -1388,6 +1407,29 @@ play("Start fires a d20 from every seated player's cannon, and the highest goes 
   eq(bo.heard[#bo.heard], "Bo goes first with 12.")
   w.click(host, "mtg-console", "clocks"); w.click(host, "mtg-console", "clocks"); w.pass(3) -- pause, resume
   eq(fired, {Red = 1, Blue = 1}); eq(MTG.state().turn, "Blue")
+end)
+
+play("the dice go by themselves once someone has won the roll, except those taken or not from a cannon", function(w)
+  local host = table2(w)
+  local x, z = MTG.Layout.target(MTG.state(), "Red")
+  local added = w.object({type = "Dice", x = x, z = z})
+  local _, last = rollsOf({Red = {7, 3}, Blue = {7, 12}})
+  w.click(host, "mtg-console", "clocks")
+  for _ = 1, 200 do if MTG.state().turn then break end w.pass(0.1) end
+  eq({MTG.state().turn, last.Red.gone, last.Blue.gone}, {"Blue", nil, nil}) -- time to see them
+  w.pass(2)
+  eq({last.Red.gone, last.Blue.gone, added.gone}, {true, true, nil})
+end)
+
+play("a die picked up, or fired, just after the roll is won stays", function(w)
+  local host, bo = table2(w)
+  local _, last = rollsOf({Red = {7}, Blue = {12}})
+  w.click(host, "mtg-console", "clocks")
+  for _ = 1, 200 do if MTG.state().turn then break end w.pass(0.1) end
+  local rolled = last.Red
+  onObjectPickUp("Red", rolled)
+  w.click(bo, "mtg-seat", "fire"); w.pass(4)
+  eq({rolled.gone, last.Blue.gone}, {nil, nil})
 end)
 
 play("the winner keeps the turn when someone else is first in turn order", function(w)

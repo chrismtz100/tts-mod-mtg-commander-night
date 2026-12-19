@@ -250,12 +250,12 @@ local function loadCannon(player, object)
   end
 end
 
--- Takes away every die and coin lying on this seat's board, whoever put it there, except those
--- someone is holding. The dice chest's own are inside it, so they stay.
+-- Takes away the dice and coins on this seat's board that came out of a cannon, except those someone
+-- is holding. Those from the community board or anywhere else stay, unless a cannon has fired them.
 local function clearBoard(a, colour)
   local seats = Layout.compute(s).seats
-  for _, o in ipairs(getObjects()) do
-    if Dice.isDie(o) and not o.held_by_color and not o.isDestroyed() then
+  for _, o in ipairs(getObjectsWithTag(Cannon.FIRED)) do
+    if not o.held_by_color and not o.isDestroyed() then
       local p = o.getPosition()
       if Layout.seatAt(seats, p.x, p.z) == colour then o.destruct() end
     end
@@ -352,7 +352,7 @@ local seatActions = {
 -- Who goes first: every seated player's cannon fires a d20, and those tied for the highest roll again.
 -- Set turn and New game call it off by setting rollOff to something else.
 
-local TIED = 1.5 -- seconds to see a tie before the dice are cleared and fired again
+local SEEN = 1.5 -- seconds to see the dice before they are cleared, after a win, or fired again, after a tie
 
 -- Fires this seat's die, again if it was taken away before it could be read. done() follows once
 -- its number is in roll.rolls, or without one if they have left.
@@ -383,12 +383,13 @@ local function rollRound(roll, colours)
     end
     if #best == 1 then
       tellAll(nameOf(best[1]) .. " goes first with " .. number .. ".")
+      Cannon.clearAfter(SEEN)
       return setTurn(best[1])
     end
     local names = {}
     for i, colour in ipairs(best) do names[i] = nameOf(colour) end
     tellAll(table.concat(names, ", ", 1, #names - 1) .. " and " .. names[#names] .. " tied with " .. number .. " and roll again.")
-    Wait.time(function() if rollOff == roll then rollRound(roll, best) end end, TIED)
+    Wait.time(function() if rollOff == roll then rollRound(roll, best) end end, SEEN)
   end
   for _, colour in ipairs(colours) do
     rollFor(roll, colour, function()

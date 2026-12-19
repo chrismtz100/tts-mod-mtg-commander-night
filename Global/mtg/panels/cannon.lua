@@ -29,7 +29,7 @@ function CannonPanel.document(aiming)
   Kit.button(d, "aimdice.1", 290, 136, 54, 54, "+", 32, nil, "More dice")
   Kit.button(d, "aimfire", 24, 204, 300, 76, "Fire!", 42, {background = "#8c1f17", fontStyle = "bold"},
     "Shoot onto the middle of the mat. You can also drop a die of your own on the cannon.")
-  Kit.button(d, "aimclear", 336, 204, 160, 76, "Clear dice", 22, nil, "Take away every die on this board that nobody is holding")
+  Kit.button(d, "aimclear", 336, 204, 160, 76, "Clear dice", 22, nil, "Take away the dice on this board that came out of a cannon")
   return Kit.scale(d, SIZE)
 end
 

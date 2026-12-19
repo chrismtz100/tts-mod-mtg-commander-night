@@ -40,13 +40,13 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 ## Playing
 
-The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
+The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The dice then clear themselves. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
 
 **Reset for a new game** takes every card, counter, die and bag off the table, also from hands, and puts life, tax, damage and the clocks back to the start. Seats, playmats and what belongs to the table stay. A rewind point is saved first.
 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 
-**Dice:** they land on your mat and can bump your cards. Dropping a die of your own on your cannon fires it. Firing again clears your last shot. **Clear dice**, in the cannon's window, takes away every die and coin on your board, wherever it came from, except one someone is holding.
+**Dice:** they land on your mat and can bump your cards. Dropping a die of your own on your cannon fires it. Firing again clears your last shot. **Clear dice**, in the cannon's window, takes away the dice and coins on your board that came out of a cannon, except one someone is holding. Dice you took from the community board stay, unless you fired them.
 
 **Counters on cards:** drag a marker from the community board to a card and it travels with the card. Or click it, and it lands on your mat. Press − or +, or point at it and type a number. X/X has power and toughness apart. Keyword counters have no number. **Other...** takes any name.
 
