@@ -1,8 +1,9 @@
--- Brings a deck from Archidekt onto a board: asks for the deck and its tokens, finds clear places,
--- and puts the cards down. Nothing that is already on the board is touched.
+-- Brings a deck from Archidekt, or one card found on Scryfall, onto a board: asks for it, finds clear
+-- places, and puts the cards down. Nothing that is already on the board is touched.
 local Archidekt = require("mtg.archidekt")
 local Board = require("mtg.board")
 local Cards = require("mtg.cards")
+local Finder = require("mtg/finder") -- new files need slashes in this save: see findings
 local Layout = require("mtg.layout")
 local Mover = require("mtg.mover")
 local Room = require("mtg.room")
@@ -13,6 +14,8 @@ local Importer = {}
 local PATIENCE = 60 -- seconds to wait for an answer, including the host's OK for a new website
 local PAUSE = 0.15  -- between questions, as Scryfall asks
 local HEADERS = {["User-Agent"] = "MTG-commander-night/1.0", Accept = "application/json", ["Content-Type"] = "application/json"}
+
+local NO_ROOM = "There's no room on your mat. Clear some space, then try again."
 
 local running = {} -- seat colour -> the import on its way there
 local getState
@@ -37,23 +40,30 @@ function Importer.cancel(seat)
   if running[seat] then finish(running[seat], false) end
 end
 
--- What came back, or nil and why not: "silent", "busy" (too many requests), "broken" or "refused".
+-- What came back, or nil and why not: "silent", "busy" (too many requests), "broken", "missing" or "refused".
 local function open(response)
   if not response or response.is_error then return nil, "silent" end
   local code = response.response_code or 0
   if code == 429 then return nil, "busy" end
   if code >= 500 then return nil, "broken" end
+  if code == 404 then return nil, "missing" end
   if code >= 400 then return nil, "refused" end
   local ok, data = pcall(JSON.decode, response.text)
   if not ok or type(data) ~= "table" then return nil, "broken" end
   return data
 end
 
--- Calls back once, unless the import has ended by then.
+-- Is the answer still wanted? A search says so itself; an import, while it runs.
+local function wanted(job)
+  if job.wanted then return job.wanted() end
+  return running[job.seat] == job
+end
+
+-- Calls back once, unless nobody is waiting for it by then.
 local function ask(job, method, url, body, reply)
   local over = false
   local function once(response)
-    if over or running[job.seat] ~= job then return end
+    if over or not wanted(job) then return end
     over = true
     reply(open(response))
   end
@@ -131,6 +141,7 @@ local function count(n, what) return n .. " " .. what .. (n == 1 and "" or "s") 
 
 local TOKEN_PROBLEMS = {silent = "Scryfall couldn't be reached. The host may need to allow it.", busy = "Scryfall is busy.",
   broken = "Scryfall isn't working right now.", refused = "Scryfall wouldn't answer."}
+TOKEN_PROBLEMS.missing = TOKEN_PROBLEMS.refused
 
 local function summary(deck, tokens, plan, problem)
   local out = {"Imported " .. count(#deck.cards + #deck.commanders, "card")
@@ -153,7 +164,7 @@ local function land(job, deck, tokens, problem)
   if not seat or not job.allowed() then return finish(job, false) end
   local plan = Room.plan(thingsOn(pose),
     {deck = #deck.cards > 0, commanders = #deck.commanders, zone = zoneIsFree(seat), tokens = #tokens > 0})
-  if not plan then return finish(job, false, "There's no room on your mat. Clear some space, then try again.") end
+  if not plan then return finish(job, false, NO_ROOM) end
 
   local function put(cards, place, y, down)
     local x, z = Layout.toWorld(pose, place.lx, place.lz)
@@ -176,6 +187,7 @@ end
 
 local DECK_PROBLEMS = {silent = "Couldn't reach Archidekt. The host may need to allow it.", busy = "Archidekt is busy. Try again in a minute.",
   broken = "Archidekt isn't working right now. Try again later.", refused = "Archidekt can't open that deck. Check that it isn't private."}
+DECK_PROBLEMS.missing = DECK_PROBLEMS.refused
 
 -- job: seat (colour), link, tokens (bool), allowed() (may this person still do it?), say(text) for
 -- progress, done(ok, message). done is called once; without a message, there is nobody to tell.
@@ -198,6 +210,38 @@ function Importer.run(job)
     if not job.tokens then return ready({}) end
     say(job, "Looking up its tokens. The host may need to allow Scryfall...")
     findTokens(job, deck, ready)
+  end)
+end
+
+-- Looks for cards by part of a name. job: text, wanted() (is anyone still waiting?), and
+-- done(cards, message), called once while it is wanted, with the best guess first.
+function Importer.find(job)
+  local urls = Finder.urls(job.text)
+  if #urls == 0 then return job.done({}, "Type at least two letters of the card's name.") end
+  local function try(n)
+    if not urls[n] then return job.done({}, "No card looks like that. Check the spelling, or type less of the name.") end
+    ask(job, "GET", urls[n], nil, function(data, problem)
+      if not data and problem ~= "missing" then return job.done({}, TOKEN_PROBLEMS[problem]) end
+      local cards = data and Finder.best(job.text, data, n > 1) or {}
+      if #cards > 0 then return job.done(cards, n > 1 and "Nothing has exactly that name. Did you mean one of these?" or nil) end
+      Wait.time(function() if wanted(job) then try(n + 1) end end, PAUSE)
+    end)
+  end
+  try(1)
+end
+
+-- Puts one card face up on a clear part of the mat. job: seat, card, allowed(), done(ok, message).
+function Importer.place(job)
+  Mover.whenIdle(function()
+    local s = getState()
+    local seat, pose = s.seats[job.seat], Layout.compute(s).seats[job.seat]
+    if not seat or not job.allowed() then return job.done(false) end
+    local plan = Room.plan(thingsOn(pose), {commanders = 1, zone = false})
+    if not plan then return job.done(false, NO_ROOM) end
+    local x, z = Layout.toWorld(pose, plan.commanders[1].lx, plan.commanders[1].lz)
+    spawnObjectData({data = Cards.pile({job.card}, seat.back,
+      {x = x, y = Board.SURFACE_Y + 0.15, z = z, yaw = (pose.yaw + 180) % 360})})
+    job.done(true, job.card.name .. " is on your mat.")
   end)
 end
 

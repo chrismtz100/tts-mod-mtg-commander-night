@@ -36,7 +36,7 @@ local removing, turning = false, false -- the settings window is asking which se
 local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
-local importing = {} -- colour -> {seat, link, tokens, note} while their Import window is open
+local importing = {} -- colour -> {seat, link, tokens, note, tab, find, found, findNote, search} while their Import window is open
 local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
@@ -97,7 +97,7 @@ local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
 local function importView(window)
   local back, status = s.seats[window.seat].back, Importer.status(window.seat)
   return {link = window.link, back = back, preview = back ~= "" and back or Cards.BACK, tokens = window.tokens,
-    status = status or window.note, busy = status ~= nil}
+    status = status or window.note, busy = status ~= nil, find = window.find, found = window.found, findNote = window.findNote}
 end
 
 local function refresh()
@@ -331,7 +331,7 @@ local seatActions = {
   board = function(a, c) choosing[a.actor] = {seat = c, page = Picker.pageOf(s.seats[c].mat, c)} end,
   ["import"] = function(a, c)
     if importing[a.actor] and importing[a.actor].seat == c then return end
-    importing[a.actor] = {seat = c, link = "", tokens = true, note = ""}
+    importing[a.actor] = {seat = c, link = "", tokens = true, note = "", tab = "deck", find = "", found = {}, findNote = ImportPanel.HINT}
   end,
   endturn = endTurn,
 }
@@ -612,17 +612,22 @@ end
 
 -- Importing a deck
 
-local function startImport(a)
-  local window, steam = importing[a.actor], a.steam
-  if not window or Importer.status(window.seat) then return end
-  local seat = window.seat
-  local function person() -- wherever they sit by now
+-- Two functions: who this is, wherever they sit by now, and whether they may still change the seat.
+local function watch(steam, seat)
+  local function person()
     for _, p in ipairs(Player.getPlayers()) do if p.steam_id == steam then return p end end
   end
-  local function allowed()
+  return person, function()
     local p = person()
     return p ~= nil and State.canEdit(p.color, p.host, seat)
   end
+end
+
+local function startImport(a)
+  local window = importing[a.actor]
+  if not window or Importer.status(window.seat) then return end
+  local seat = window.seat
+  local person, allowed = watch(a.steam, seat)
   if not allowed() then return tell(a.actor, "Only " .. seat .. " or the host can change that.") end
   window.note = ""
   Importer.run({seat = seat, link = window.link, tokens = window.tokens, allowed = allowed, say = refresh,
@@ -630,13 +635,47 @@ local function startImport(a)
       local p, shown = person(), false
       for colour, w in pairs(importing) do
         if w.seat == seat then
-          if ok then importing[colour] = nil else w.note = message or "" end
-          shown = shown or (not ok and p ~= nil and p.color == colour)
+          if not ok then w.note = message or ""
+          elseif w.tab == "deck" then importing[colour] = nil
+          else w.link, w.note = "", "" end -- they are looking for a card by now
+          shown = shown or (not ok and w.tab == "deck" and p ~= nil and p.color == colour)
         end
       end
       if p and message and not shown then p.print(message, {r = 1, g = 0.9, b = 0.6}) end
       refresh()
     end})
+end
+
+-- Finding a card
+
+-- The box reports on Enter and when it is left, so pressing Search comes right after the same text.
+local function findCard(a, again)
+  local window = importing[a.actor]
+  if not window then return end
+  local text = again and window.find or Mats.trim(a.value)
+  if text == window.find and (window.search or not (again and window.failed)) then return end
+  window.find, window.found, window.failed = text, {}, false
+  if text == "" then window.search, window.findNote = nil, ImportPanel.HINT; return end
+  local search = {}
+  window.search, window.findNote = search, "Searching. The host may need to allow Scryfall..."
+  Importer.find({text = text, wanted = function() return importing[a.actor] == window and window.search == search end,
+    done = function(cards, message)
+      window.search, window.found, window.failed = nil, cards, #cards == 0
+      window.findNote = message or "Click a card to put it on your mat."
+      refresh()
+    end})
+end
+
+local function pickCard(a, i)
+  local window = importing[a.actor]
+  local card = window and window.found[tonumber(i)]
+  if not card then return end
+  local _, allowed = watch(a.steam, window.seat)
+  if not allowed() then return tell(a.actor, "Only " .. window.seat .. " or the host can change that.") end
+  Importer.place({seat = window.seat, card = card, allowed = allowed, done = function(_, message)
+    window.findNote = message or ""
+    refresh()
+  end})
 end
 
 local function setBack(a)
@@ -707,6 +746,21 @@ local function aimed(name)
   end
 end
 
+-- For the Import window's text boxes: does the work, then puts in a fresh box (see ImportPanel.renew). Not at
+-- once: leaving the box reports too, and the click that left it must reach its button first.
+local function typed(field, act)
+  return function(a)
+    local window, colour = importing[a.actor], a.actor
+    if not window then return end
+    act(a)
+    Wait.time(function()
+      if importing[colour] ~= window then return end
+      ImportPanel.renew(importing, field, colour)
+      refresh()
+    end, 0.3)
+  end
+end
+
 local screenActions = {
   aimclose = function(a) aiming[a.actor] = nil end,
   aimdie = aimed("die"), aimdice = aimed("dice"), aimfire = aimed("fire"), aimclear = aimed("cleardice"),
@@ -716,10 +770,12 @@ local screenActions = {
   ownname = function(a) if countering[a.actor] then countering[a.actor].name = Mats.trim(a.value) end end,
   ownplayer = ownCounter(counterForPlayer), owncard = ownCounter(counterForCard),
   importclose = function(a) importing[a.actor] = nil end,
-  importlink = function(a) if importing[a.actor] then importing[a.actor].link = Mats.trim(a.value) end end,
-  importback = setBack,
+  importlink = typed("importlink", function(a) importing[a.actor].link = Mats.trim(a.value) end),
+  importback = typed("importback", setBack),
   importtokens = function(a) if importing[a.actor] then importing[a.actor].tokens = tostring(a.value):lower() == "true" end end,
   importgo = startImport,
+  importtab = function(a, key) if importing[a.actor] and ImportPanel.isTab(key) then importing[a.actor].tab = key end end,
+  findname = typed("findname", findCard), findgo = function(a) findCard(a, true) end, findpick = pickCard,
   sit = sitAt, newseat = newSeat, stay = stay, letin = answer(true), notnow = answer(false),
   chooseseat = function(a) choosers[a.steam] = true end,
   changeseat = function(a) choosing[a.actor], choosers[a.steam] = nil, true end,

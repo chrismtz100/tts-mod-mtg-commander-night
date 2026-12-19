@@ -7,7 +7,7 @@ local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Gl
   "onObjectPickUp", "onObjectLeaveContainer"}
 
 local function world()
-  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}, looked = {}}
+  local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}, looked = {}, renewed = {}}
 
   function w.object(data)
     local o = {tags = data.Tags or {}, memo = data.Memo, guid = tostring(#w.objects + 1), type = data.type or (data.Name == "Card" or data.Name == "Deck") and data.Name or "Block", resting = true,
@@ -21,6 +21,8 @@ local function world()
       edit = function(edits) -- as TTS does: change the document on screen in place
         for _, e in ipairs(edits) do
           local node = o.doc and o.doc.nodes[e.id]
+          if e.op == "remove" then w.renewed[#w.renewed + 1] = e.id end
+          if e.op == "remove" or e.op == "add" then o.doc.nodes[e.id], node = e.value, nil end
           if node then (e.op == "property" and node.props or node.style)[e.name] = e.value end
         end
       end,
@@ -835,6 +837,85 @@ play("a card back link that TTS refuses to show doesn't break the window", funct
   local host = table2(w)
   w.click(host, "mtg-importer", "import"); w.click(host, "mtg-import", "importback", "https://refused/x.png")
   eq(w.seen["Red.backpreview.image"], ""); eq(w.seen["Red.importgo.enabled"], true)
+end)
+
+-- Finding a card
+
+local function cards(...)
+  local data = {}
+  for i, name in ipairs({...}) do data[i] = {id = uid(i), oracle_id = "o" .. i, name = name, layout = "normal", type_line = "Creature"} end
+  return {response_code = 200, text = {object = "list", data = data}}
+end
+local NOTHING = {response_code = 404, text = {object = "error"}}
+local function search(w, p, text)
+  w.click(p, "mtg-importer", "import"); w.click(p, "mtg-import", "importtab.card")
+  w.click(p, "mtg-import", "findname", text); w.click(p, "mtg-import", "findgo"); w.pass(0.1)
+end
+
+play("a card is found by part of its name and put on the mat, twice if clicked twice", function(w)
+  local _, bo = table2(w)
+  search(w, bo, " omnath ")
+  eq(#w.asked, 1) -- leaving the box and pressing Search is one search
+  eq(w.panel("mtg-import").doc.nodes["page.card"].props.visibleTo, "Blue")
+  answer(w, cards("Omnath, Locus of Rage", "Omnath, Locus of Mana"))
+  eq({w.seen["Blue.findpick.1.label"], w.seen["Blue.found.2.visible"], w.seen["Blue.found.3.visible"]}, {"Omnath, Locus of Rage", true, false})
+  MTG.state().seats.Blue.back = "https://my/back.png"
+  w.click(bo, "mtg-import", "findpick.2"); w.click(bo, "mtg-import", "findpick.2.pic"); w.click(bo, "mtg-import", "findpick.3")
+  local p = piles("Blue")
+  eq({#p, p[1].o.name, p[1].down, p[1].facing, p[1].spot}, {2, "Omnath, Locus of Mana\nCreature", false, 180, nil})
+  eq(p[1].o.data.CustomDeck["1"].BackURL, "https://my/back.png")
+  eq(math.abs(p[1].lx - p[2].lx) > MTG.Cards.W or math.abs(p[1].lz - p[2].lz) > MTG.Cards.D, true)
+  eq(w.seen["Blue.findstatus.text"], "Omnath, Locus of Mana is on your mat."); eq(w.panel("mtg-import").doc ~= nil, true)
+end)
+
+play("a typing mistake is guessed at, and a search with no cards says so", function(w)
+  local host = table2(w)
+  search(w, host, "omnth"); answer(w, NOTHING); answer(w, cards("Omniscience", "Omnath, Locus of Rage"))
+  eq(w.seen["Red.findpick.1.label"], "Omnath, Locus of Rage"); eq(note(w), "")
+  eq(w.seen["Red.findstatus.text"]:find("Did you mean") ~= nil, true)
+  w.click(host, "mtg-import", "findname", "zzzzz"); for _ = 1, 3 do answer(w, NOTHING) end
+  eq(#w.asked, 0); eq(w.seen["Red.found.1.visible"], false); eq(w.seen["Red.findstatus.text"]:find("No card looks like that") ~= nil, true)
+end)
+
+play("a late answer to an older search is ignored, and Search tries again after a failure", function(w)
+  local host = table2(w)
+  search(w, host, "bolt"); local late = table.remove(w.asked, 1)
+  w.click(host, "mtg-import", "findname", "sol ring")
+  late.reply(cards("Lightning Bolt")); w.pass(0.3); eq(w.seen["Red.found.1.visible"], false)
+  answer(w, SILENT); eq(w.seen["Red.findstatus.text"]:find("couldn't be reached") ~= nil, true)
+  w.click(host, "mtg-import", "findgo"); answer(w, cards("Sol Ring")); eq(w.seen["Red.findpick.1.label"], "Sol Ring")
+  w.click(host, "mtg-import", "findname", "x"); w.click(host, "mtg-import", "findname", "bolt")
+  w.click(host, "mtg-import", "importclose"); answer(w, cards("Lightning Bolt")); eq(w.panel("mtg-import").doc, nil)
+end)
+
+play("a text box is put in anew after each entry, if the window is still open", function(w)
+  local host = table2(w)
+  search(w, host, "bolt"); eq(w.renewed, {}); w.pass(0.3)
+  eq(w.renewed, {"findname.Red"}); eq(w.panel("mtg-import").doc.nodes["findname.Red"].props.visibleTo, "Red")
+  eq(w.seen["Red.findname.Red.value"], "bolt")
+  w.click(host, "mtg-import", "importlink", "x"); w.click(host, "mtg-import", "importclose"); w.pass(1)
+  eq(#w.renewed, 1); eq(w.panel("mtg-import").doc, nil)
+end)
+
+play("a full mat takes no found card and says so", function(w)
+  local host = table2(w)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  for lx = -23, 23, 2 do
+    for lz = -10, 16, 2 do
+      local x, z = MTG.Layout.toWorld(pose, lx, lz)
+      w.object({type = "Card", x = x, z = z})
+    end
+  end
+  local before = #piles()
+  search(w, host, "bolt"); answer(w, cards("Lightning Bolt")); w.click(host, "mtg-import", "findpick.1")
+  eq(#piles(), before); eq(w.seen["Red.findstatus.text"]:find("no room") ~= nil, true)
+end)
+
+play("a deck that lands while its player looks for a card leaves the window open", function(w)
+  local host = table2(w)
+  press(w, host); w.click(host, "mtg-import", "importtab.card")
+  answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(w.panel("mtg-import").doc ~= nil, true); eq(#host.heard, 1); eq(w.seen["Red.importlink.Red.value"], "")
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)

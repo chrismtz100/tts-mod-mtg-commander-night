@@ -9,6 +9,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
+- **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
 - **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows just below the cannon. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
 - **Turn counters.** Each board shows the turn its player is on. The console shows the **Board turn**, which goes up each time play comes back around to whoever went first.
 - **Mana.** Six symbols in the column left of your mat. Left-click to add one, right-click to take one away.
@@ -28,6 +29,10 @@ Press **Import**, paste the link to a public Archidekt deck and press **Import**
 - Cards come with the official Magic card back. You can paste a link to a picture for your own backs instead. It is kept with your seat.
 - The first time, TTS asks the host to allow `archidekt.com` (decks) and `api.scryfall.com` (tokens). **Allow for This Mod** can be asked again after the table changes; **Allow Always** is asked once. Without Scryfall, decks arrive without tokens.
 - It also asks about `steamcommunity.com`, to show each player's Steam picture beside their name. Refuse it and the first letter of the name is shown instead.
+
+## Finding a card
+
+Press **Import**, choose **Find a card**, type part of a name and press Enter or **Search**. The best guess comes first: an exact name, then the cards most used in Commander. Small typing mistakes are fine. Click a card and it lands face up on a clear part of your mat, with your card back; click again for another copy. Suggestions can't appear while you type, because TTS only passes on what is in the box once you press Enter or leave it. This uses `api.scryfall.com`, which the host must allow.
 
 ## Playing
 
@@ -117,6 +122,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/tools.lua` | Draw, untap, commander names, bagging a seat |
 | `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
 | `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
+| `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
 | `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
 | `Global/mtg/refill.lua` | Keeps the token piles and the dice chest full |

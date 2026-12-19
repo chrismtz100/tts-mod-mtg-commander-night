@@ -210,3 +210,44 @@ test("a full mat has no room", function()
   for x = -23, 23, 2 do for z = -10, 16, 2 do things[#things + 1] = {lx = x, lz = z, hx = 1.1, hz = 1.55} end end
   eq(Room.plan(things, ALL), nil)
 end)
+
+-- Finding a card by its name
+
+local Finder = require("mtg/finder")
+local function plain(url) return (url:match("&q=(.*)$"):gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)) end
+local function search(text, list, guessing)
+  local data = {}
+  for i, name in ipairs(list) do data[i] = {id = uid(i), oracle_id = "o" .. i, name = name, layout = "normal", type_line = ""} end
+  return names(Finder.best(text, {data = data}, guessing))
+end
+
+test("a search asks for the words as typed, then for how they start", function()
+  local urls = Finder.urls("Urza's  Sagq")
+  eq({plain(urls[1]), plain(urls[2]), plain(urls[3]), #urls},
+    {'name:"Urza\'s" name:"Sagq" game:paper', "name:/\\burz/ name:/\\bsag/ game:paper", "name:/\\bur/ game:paper", 3})
+  eq(urls[1]:find("[ \"']"), nil); eq(urls[1]:find("order=edhrec", 1, true) ~= nil, true)
+  eq(plain(Finder.urls('x" or t:goblin')[1]), 'name:"x" name:"or" name:"t:goblin" game:paper') -- can't turn into another search
+  eq({#Finder.urls(""), #Finder.urls("a"), #Finder.urls("?!"), #Finder.urls("//")}, {0, 0, 0, 0})
+end)
+
+test("the exact name comes first, then names with a word that starts like it, then the rest", function()
+  eq(search("opt", {"Adopted", "Optimus", "Opt"}), {"Opt", "Optimus", "Adopted"})
+  eq(search("bolt", {"Firebolt", "Lightning Bolt", "Bolt Bend"}), {"Lightning Bolt", "Bolt Bend", "Firebolt"})
+  eq(search("urzas saga", {"Urza's Saga"}), {"Urza's Saga"})
+  eq(search("ice", {"Iceman", "Fire // Ice"}), {"Fire // Ice", "Iceman"})
+  eq(#search("a", {"A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9"}), 8)
+end)
+
+test("after a typing mistake the closest names come first and far ones are dropped", function()
+  eq(search("omnth", {"Omniscience", "Omnath, Locus of Rage", "Hydra Omnivore"}, true)[1], "Omnath, Locus of Rage")
+  eq(search("atraxia", {"Ulalek, Fused Atrocity", "Atraxa, Grand Unifier"}, true), {"Atraxa, Grand Unifier"})
+  eq(search("sol rng", {"Solemn Simulacrum", "Sol Ring"}, true), {"Sol Ring"})
+  eq(search("xxxxxxxx", {"Sol Ring"}, true), {})
+end)
+
+test("a found card has both sides, and art cards are left out", function()
+  local found = Finder.best("delver", {data = {{id = uid(1), name = "Delver // Delver", layout = "art_series"},
+    {id = uid(2), oracle_id = "o", name = "Delver of Secrets // Insectile Aberration", layout = "transform",
+      card_faces = {{name = "Delver of Secrets", type_line = "A"}, {name = "Insectile Aberration", type_line = "B"}}}}})
+  eq(#found, 1); eq({found[1].name, found[1].backName, found[1].back}, {"Delver of Secrets", "Insectile Aberration", Archidekt.picture(uid(2), "back")})
+end)

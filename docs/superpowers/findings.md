@@ -244,3 +244,12 @@ Not checked in TTS: importing a deck onto the new places (covered by `tests/`), 
 - A deck of two becomes a loose card when one is taken, so the token pile holds at least ten cards.
 
 Checked in TTS, with a pile of four kinds and one of a single kind: one token taken, then three in one frame from each. Both were full again, in turn, with nothing seen above them. Not checked in TTS: dragging by hand, and a full import (covered by `tests/`).
+
+## Tenth round: finding a card (2026-12-18)
+
+- A text box says nothing while someone types, and `getProperty` doesn't show it either. It reports on Enter and when it is left.
+- **After Enter, TTS never lets that text box be typed in again once it has been left.** Switching `enabled` off and on doesn't help. Removing the control and adding it again under the same name, with `VisualUI.edit`, does, and leaves the rest of the window alone. The Import window has a box for each viewer, so this doesn't disturb anyone else.
+- A spawned card is in `getObjects()` at its full size in the same frame, so two quick clicks don't put cards on top of each other.
+- Scryfall's name suggestions (`/cards/autocomplete`) leave out Lightning Bolt for "bolt", and `/cards/collection` doesn't find "Fire // Ice" by its full name. `/cards/search` with `order=edhrec` does better at both. A very short word gives about 900 KB.
+
+Checked in TTS, alone: "omnath", "omnth" and "lightening bolt", by Enter and by the Search button; a search with no cards; cards put down by picture and by name, twice for the same one, none on top of another; a two-sided card has its other face; switching tabs. Not checked: another person's screen, and a full deck import since the tabs were added (covered by `tests/`).

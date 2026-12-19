@@ -1,55 +1,137 @@
--- The Import window: a deck link, a card back and whether to bring tokens. Only the people who
--- opened it see it, and each sees their own.
+-- The Import window, with a tab for a deck (a link, a card back and whether to bring tokens) and one to
+-- find a card by its name. Only the people who opened it see it, and each sees their own.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
+local Cards = require("mtg.cards")
+local Finder = require("mtg/finder") -- new files need slashes in this save: see findings
 local ImportPanel = {}
 
 local BORDER = 5
-local WIDTH, HEIGHT = 680 + 2 * BORDER, 388 + 2 * BORDER -- positions count from inside the border
-local DIM = "#d3c7b5"
+local WIDTH = 680 + 2 * BORDER -- positions count from inside the border
+local PAGE_TOP, PAGE_W = 100, 620
+local DIM, TAB_ON = "#d3c7b5", "#4f6f3a"
+local TABS = {{key = "deck", label = "Import a deck"}, {key = "card", label = "Find a card"}}
+local COLS, GAP = 4, 12
+local CARD_W = (PAGE_W - (COLS - 1) * GAP) / COLS
+local CARD_H = math.floor(CARD_W * Cards.D / Cards.W)
+local CELL_H = CARD_H + 44
 
-local function field(d, id, y, w, placeholder)
-  local input = Kit.add(d, id, "tts.input", 30, y, w, 46, {value = "", placeholder = placeholder, keepValue = false},
-    {fontSize = 18, background = "#1a1512", color = "#ffffff", radius = 8}, "change")
-  input.parts = {input = {style = {fontSize = 18, padding = 8, background = "#1a1512", color = "#ffffff"}}}
+ImportPanel.HINT = "Type part of a card's name, then press Enter. Small typing mistakes are fine."
+
+function ImportPanel.isTab(key)
+  for _, t in ipairs(TABS) do if t.key == key then return true end end
+  return false
 end
 
--- windows = {[colour of the person importing] = anything}
-function ImportPanel.document(windows)
-  local open = {}
-  for _, c in ipairs(Kit.VIEWERS) do if windows[c] then open[#open + 1] = c end end
-  local d = Kit.new("import", WIDTH, HEIGHT, {background = "#241d18", radius = 16, borderWidth = BORDER, borderColor = "#6a4a34"})
-  Kit.only(d.nodes.root, open)
-  Kit.text(d, "title", 30, 18, 400, 50, "Import a deck", 30, {fontStyle = "bold"})
-  Kit.button(d, "importclose", 550, 22, 100, 42, "Close", 20)
-  Kit.text(d, "linklabel", 30, 80, 620, 30, "Archidekt link", 19, {color = DIM})
-  field(d, "importlink", 112, 620, "https://archidekt.com/decks/...")
-  Kit.text(d, "backlabel", 30, 170, 510, 30, "Card back: a link to a picture (optional)", 19, {color = DIM})
-  field(d, "importback", 202, 510, "https://")
-  Kit.add(d, "backpreview", "tts.image", 560, 172, 90, 126, {image = "", scale = "crop"}, {background = "#1a1512", radius = 6})
-  local toggle = Kit.add(d, "importtokens", "tts.toggle", 30, 262, 300, 40, {label = "Include tokens", value = true, keepValue = false},
+-- A text box for each viewer, so that renewing one doesn't touch what someone else is typing.
+local function field(d, id, y, w, placeholder)
+  for _, colour in ipairs(Kit.VIEWERS) do
+    local input = Kit.only(Kit.add(d, id .. "." .. colour, "tts.input", 0, y, w, 46, {value = "", placeholder = placeholder, keepValue = false},
+      {fontSize = 18, background = "#1a1512", color = "#ffffff", radius = 8}, "change"), {colour})
+    input.parts = {input = {style = {fontSize = 18, padding = 8, background = "#1a1512", color = "#ffffff"}}}
+  end
+end
+
+-- Each draws its tab and gives its height.
+local pages = {}
+
+function pages.deck(d)
+  Kit.text(d, "linklabel", 0, 0, 620, 30, "Archidekt link", 19, {color = DIM})
+  field(d, "importlink", 32, 620, "https://archidekt.com/decks/...")
+  Kit.text(d, "backlabel", 0, 90, 510, 30, "Card back: a link to a picture (optional)", 19, {color = DIM})
+  field(d, "importback", 122, 510, "https://")
+  Kit.add(d, "backpreview", "tts.image", 530, 92, 90, 126, {image = "", scale = "crop"}, {background = "#1a1512", radius = 6})
+  local toggle = Kit.add(d, "importtokens", "tts.toggle", 0, 182, 300, 40, {label = "Include tokens", value = true, keepValue = false},
     {fontSize = 19, color = "#ffffff"}, "change")
   toggle.parts = {label = {style = {fontSize = 19, color = "#ffffff"}}}
-  local status = Kit.text(d, "importstatus", 30, 316, 440, 50, "", 17, {color = DIM})
-  status.style.top, status.style.height, status.style.whiteSpace = 316, 50, "wrap"
-  Kit.button(d, "importgo", 490, 316, 160, 50, "Import", 22, {background = "#4f6f3a"})
+  local status = Kit.text(d, "importstatus", 0, 236, 440, 50, "", 17, {color = DIM})
+  status.style.top, status.style.height, status.style.whiteSpace = 236, 50, "wrap"
+  Kit.button(d, "importgo", 460, 236, 160, 50, "Import", 22, {background = "#4f6f3a"})
+  return 286
+end
+
+function pages.card(d)
+  field(d, "findname", 0, 480, "For example: Omnath")
+  Kit.button(d, "findgo", 492, 0, 128, 46, "Search", 20, {background = "#4f6f3a"})
+  Kit.text(d, "findstatus", 0, 52, 620, 30, "", 17, {color = DIM})
+  for i = 1, Finder.MOST do
+    local x, y = ((i - 1) % COLS) * (CARD_W + GAP), 90 + math.floor((i - 1) / COLS) * CELL_H
+    local cell = Kit.box(d, "found." .. i, x, y, CARD_W, CELL_H, "#00000000")
+    cell.props.visible = false -- until there is a card for it
+    d.parent = "found." .. i
+    Kit.add(d, "findpic." .. i, "tts.image", 0, 0, CARD_W, CARD_H, {image = "", scale = "crop"}, {background = "#1a1512", radius = 8})
+    Kit.button(d, "findpick." .. i .. ".pic", 0, 0, CARD_W, CARD_H, " ", 14, {background = "#00000000", borderWidth = 0})
+    local name = Kit.button(d, "findpick." .. i, 0, CARD_H + 4, CARD_W, 30, "", 13)
+    name.style.textOverflow, name.style.overflow = "ellipsis", "hidden"
+    d.parent = "page.card"
+  end
+  return 90 + math.ceil(Finder.MOST / COLS) * CELL_H - 10
+end
+
+-- windows = {[colour of the person importing] = {tab = "deck" or "card"}}. The window is as tall as the tallest tab in use.
+function ImportPanel.document(windows)
+  local open, on, off = {}, {deck = {}, card = {}}, {deck = {}, card = {}}
+  for _, c in ipairs(Kit.VIEWERS) do
+    if windows[c] then
+      open[#open + 1] = c
+      for _, t in ipairs(TABS) do
+        local list = ((windows[c].tab or "deck") == t.key and on or off)[t.key]
+        list[#list + 1] = c
+      end
+    end
+  end
+  local d = Kit.new("import", WIDTH, 0, {background = "#241d18", radius = 16, borderWidth = BORDER, borderColor = "#6a4a34"})
+  Kit.only(d.nodes.root, open)
+  for i, t in ipairs(TABS) do
+    local x = 30 + (i - 1) * 210
+    Kit.only(Kit.button(d, "importtab." .. t.key, x, 20, 200, 46, t.label, 22), off[t.key])
+    Kit.only(Kit.button(d, "importtab." .. t.key .. ".on", x, 20, 200, 46, t.label, 22, {background = TAB_ON, fontStyle = "bold"}), on[t.key])
+  end
+  Kit.button(d, "importclose", 550, 22, 100, 42, "Close", 20)
+  Kit.box(d, "line", 30, 80, PAGE_W, 2, "#4a3d33")
+  local tallest = 0
+  for _, t in ipairs(TABS) do
+    local page = Kit.only(Kit.box(d, "page." .. t.key, 30, PAGE_TOP, PAGE_W, 0, "#00000000"), on[t.key])
+    d.parent = "page." .. t.key
+    page.style.height = pages[t.key](d)
+    d.parent = nil
+    if on[t.key][1] then tallest = math.max(tallest, page.style.height) else page.style.height = 0 end
+  end
+  d.nodes.root.style.height = PAGE_TOP + tallest + 24 + 2 * BORDER
   return d
 end
 
--- view(window) gives what that person sees: {link, back, preview, tokens, status, busy}
+-- view(window) gives what that person sees: {link, back, preview, tokens, status, busy, find, found, findNote}
 function ImportPanel.update(windows, view)
   local o = Board.panelObject("import")
   if not o then return end
   if not next(windows) then return Kit.hide(o.VisualUI, o.guid) end
-  Kit.show(o.VisualUI, o.guid, ImportPanel.document(windows), {space = "screen-fit", anchor = "center", width = WIDTH, height = HEIGHT})
+  local d = ImportPanel.document(windows)
+  Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = d.nodes.root.style.height})
   for colour, window in pairs(windows) do
     local v, only = view(window), {player_color = colour}
     local function set(id, name, value) o.VisualUI.setProperty(id, name, value, only) end
-    set("importlink", "value", v.link); set("importback", "value", v.back); set("importtokens", "value", v.tokens)
+    set("importlink." .. colour, "value", v.link); set("importback." .. colour, "value", v.back); set("importtokens", "value", v.tokens)
     set("importstatus", "text", v.status)
     if not pcall(set, "backpreview", "image", v.preview) then set("backpreview", "image", "") end -- TTS refuses some links
     set("importgo", "enabled", not v.busy)
+    set("findname." .. colour, "value", v.find); set("findstatus", "text", v.findNote)
+    for i = 1, Finder.MOST do
+      local card = v.found[i]
+      set("found." .. i, "visible", card ~= nil)
+      set("findpic." .. i, "image", card and card.front or "")
+      set("findpick." .. i, "label", card and card.name or "")
+    end
   end
+end
+
+-- After Enter, TTS never lets the same text box be typed in again (tested 2026-12-18). Putting it in anew
+-- does, without drawing the rest of the window again. field: "importlink", "importback" or "findname".
+function ImportPanel.renew(windows, field, colour)
+  local o, id = Board.panelObject("import"), field .. "." .. colour
+  if not o or not windows[colour] then return end
+  local page = field == "findname" and "page.card" or "page.deck"
+  o.VisualUI.edit({{op = "remove", id = id}, {op = "add", id = id, parent = page, value = ImportPanel.document(windows).nodes[id]}})
 end
 
 return ImportPanel
