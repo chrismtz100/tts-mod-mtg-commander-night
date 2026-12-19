@@ -201,6 +201,17 @@ local function onTable(layout, x, z)
   return true
 end
 
+-- This place if it is on the table, or else the edge on the way to the table's middle.
+function Layout.onto(layout, x, z)
+  if onTable(layout, x, z) then return x, z end
+  local mx, good, bad = layout.table.x, 0, 1
+  for _ = 1, 20 do
+    local k = (good + bad) / 2
+    if onTable(layout, mx + (x - mx) * k, z * k) then good = k else bad = k end
+  end
+  return mx + (x - mx) * good, z * good
+end
+
 local function near(taken, x, z)
   for _, p in ipairs(taken) do
     if (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z) < 9 then return true end
