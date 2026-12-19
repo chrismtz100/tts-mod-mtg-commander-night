@@ -370,7 +370,7 @@ function SeatPanel.importer()
   local size, help = Layout.IMPORT.size, "Bring in a deck from Archidekt"
   local d = Kit.new("importer", size, size)
   Kit.button(d, "import.plain", 0, 0, size, size, "Import", 34, nil, help)
-  Kit.add(d, "picture", "tts.image", 0, 0, size, size, {image = Board.BASE .. "import.png", scale = "crop"}, {radius = 8})
+  Kit.add(d, "picture", "tts.image", 0, 0, size, size, {image = Board.BASE .. "card-importer.png", scale = "crop"}, {radius = 8})
   Kit.button(d, "import", 0, 0, size, size, "", 34, {background = "#00000000", borderWidth = 0}, help)
   return d
 end

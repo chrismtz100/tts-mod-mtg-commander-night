@@ -433,7 +433,7 @@ test("Import is a square with a picture that fills it, and the button on top", f
   for _, id in ipairs({"root", "picture"}) do eq({d.nodes[id].style.width, d.nodes[id].style.height}, {size, size}) end
   eq(d.nodes.root.children, {"import.plain", "picture", "import"})
   eq(panel(game(2), "Red").nodes.import, nil)
-  local f = io.open("assets/import.png", "rb"); eq(f ~= nil, true); if f then f:close() end
+  local f = io.open("assets/card-importer.png", "rb"); eq(f ~= nil, true); if f then f:close() end
 end)
 
 local function right(node) return node.style.left + node.style.width end
