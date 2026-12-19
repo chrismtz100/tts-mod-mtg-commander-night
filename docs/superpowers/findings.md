@@ -394,3 +394,12 @@ Tried after the review, alone, with the smaller numbers:
 | A card carried across a hand | While held it is in the zone (`getZones()`). It keeps what was added, also once dropped on the mat, and loses it when dropped in the hand |
 
 - **`project.save-and-play` can bring back an older table.** With `savedToDisk: false`, cards put down since the table was loaded are gone. Save the table first. The autosaves in `Saves` had them.
+
+Tried with stats on every card and the overlay switch, alone:
+
+| Question | Result |
+|---|---|
+| Vehicle, land, planeswalker | Copter shows 3/3. A Forest with a +1/+1 counter shows 1/1. Liliana with two shows 2/2 above her loyalty |
+| Overlay off, with the mouse | Every card on the board was bare, also under the pointer. On again: all back |
+
+- **A window 84 from the top has room for about 820.** A taller one is moved up, under TTS's menu, which hid the card's name. A test holds the first page of More to that.

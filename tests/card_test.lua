@@ -302,13 +302,25 @@ test("keywords on the card are marked, and so is the switch", function()
   eq(n["win.word.8"].style.background ~= n["win.word.1"].style.background, true)
   eq(n["win.turn.on"].style.background ~= n["win.turn.off"].style.background, true)
 end)
-test("a card that makes many things lists four, and the rest on a page of their own", function()
+test("a card that makes many things lists three, and the rest on a page of their own", function()
   local facts = {kind = "other", name = "Maker", parts = {}}
   for i = 1, 9 do facts.parts[i] = {id = "t" .. i, name = "Token " .. i} end
   local n = window(facts).nodes
-  eq({n["win.part.4.1"] ~= nil, n["win.part.5.1"], n["win.page.parts"].props.label}, {true, nil, "All 9"})
+  eq({n["win.part.3.1"] ~= nil, n["win.part.4.1"], n["win.page.parts"].props.label}, {true, nil, "All 9"})
   n = window(facts, nil, {page = "parts"}).nodes
   eq({n["win.part.9.3"] ~= nil, n["win.back"] ~= nil, n["win.word.1"]}, {true, true})
+end)
+
+test("the window never gets so tall that it slides under the menu of TTS", function()
+  local parts = {}
+  for i = 1, 9 do parts[i] = {id = "t" .. i, name = "Token " .. i} end
+  for _, facts in ipairs({{kind = "walker", loyalty = "3", text = "+1: a\n−2: b"}, {kind = "creature", power = "1", toughness = "1"}, {kind = "other"}}) do
+    facts.name, facts.parts = "Card", parts
+    for _, words in ipairs({false, true}) do
+      local n = window(facts, nil, {words = words, flips = true}).nodes
+      eq({n.root.style.height <= 820, n["win.page.parts"] ~= nil}, {true, true}) -- seen in TTS: 84 from the top of about 906
+    end
+  end
 end)
 
 test("printings come nine to a page, from batches of 175", function()

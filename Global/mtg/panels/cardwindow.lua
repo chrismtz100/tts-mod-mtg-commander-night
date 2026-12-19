@@ -86,7 +86,7 @@ local function partRow(d, part, i, y)
 end
 
 local WORDS = 8 -- keywords, until someone asks for the rest
-local MOST, FEW = 4, 2 -- things a card makes, on the first page; fewer under a loyalty
+local MOST, FEW = 3, 1 -- things a card makes, on the first page; fewer under a loyalty, none beside all keywords: it would be too tall
 CardWindow.PAGES = {} -- name -> function(doc, view) that draws the page and gives its height
 CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings", counter = "Other counter", damage = "Damage this turn",
   boost = "Boost all my creatures", oracle = "Oracle text", rulings = "Rulings", note = "Note"}
@@ -97,7 +97,7 @@ local MORE = {{"win.page.counter", "Other counter"}, {"win.page.damage", "Damage
 local function first(d, view)
   local facts, x = view.facts, view.x
   local y = numbers(d, view, 0)
-  local parts, most = facts.parts or {}, x.loyalty and FEW or MOST
+  local parts, most = facts.parts or {}, view.words and 0 or x.loyalty and FEW or MOST
   if #parts > 0 then
     Kit.text(d, "partslabel", 0, y, 300, 24, "Tokens and markers", 16, {color = DIM})
     if #parts > most then Kit.button(d, "win.page.parts", W - 80, y - 2, 80, 28, "All " .. #parts, 15) end
