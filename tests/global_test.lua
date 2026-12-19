@@ -1826,3 +1826,31 @@ play("the table is free again after 30 seconds, whatever happens", function(w)
   eq(MTG.Mover.alone(function(release) release(); release() end, function() ends = ends + 1 end), true)
   w.pass(32); eq(ends, 2)
 end)
+
+play("a ghost stays under the floor until its model has loaded, which brings a new collider", function(w)
+  local host = table2(w)
+  local spawn = spawnObjectData
+  spawnObjectData = function(a)
+    local o = spawn(a)
+    local function collider(name)
+      local c = {name = name, on = true}
+      function c.set(_, on) c.on = on end
+      return c
+    end
+    local now = collider("BoxCollider")
+    o.loading_custom, o.at.y = true, a.data.Transform.posY
+    o.getComponentsInChildren = function() return {now} end
+    o.solid = function() return now.on end
+    Wait.time(function() o.loading_custom, now = false, collider("MeshCollider") end, 0.4)
+    return o
+  end
+  takeAim(w, host, "sheep"); aimAt(w, host, 20, -10)
+  local seen = false
+  for _ = 1, 60 do
+    w.pass(0.05)
+    for _, o in ipairs(getObjectsWithTag("mtg-ghost")) do
+      if o.at.y > 0 then seen = true; eq(o.solid(), false) end
+    end
+  end
+  eq(seen, true)
+end)

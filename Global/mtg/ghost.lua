@@ -5,7 +5,7 @@ local Ghost = {}
 
 Ghost.TAG = "mtg-ghost"     -- on every one of them
 Ghost.DOOMED = "mtg-doomed" -- on players' things that are being destroyed
-local HIDDEN = -10 -- where new ones wait, under the floor: a collider is on for a moment after spawning
+local HIDDEN = -10 -- where new ones wait, under the floor. TTS gives them a collider, and another once the model has loaded
 local WHITE = {1, 1, 1}
 local painted = {} -- guid -> {r, g, b}
 
@@ -33,7 +33,7 @@ function Ghost.spawn(mesh, at, options, ready)
       painted[o.guid] = colour
       o.setPosition(at)
       ready(o)
-    end, function() return o.isDestroyed() or not o.spawning end)
+    end, function() return o.isDestroyed() or not (o.spawning or o.loading_custom) end)
   end})
 end
 
