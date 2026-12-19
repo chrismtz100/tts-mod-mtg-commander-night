@@ -873,6 +873,7 @@ local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice"}
 
 function onPanelAction(a)
   if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
+  if a.object.hasTag("mtg-cardwindow") then return Cardplay.action(a) end
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)

@@ -65,9 +65,9 @@ local ELSPETH = {name = "Elspeth", kind = "walker", loyalty = "4", text = "+1: A
 
 test("boosts add up, and those for the turn end with it", function()
   local x = Extras.new(HERO)
-  eq(Extras.view(HERO, x), {corner = "3 / 4", tone = "plain", turn = false, dead = false})
+  eq(Extras.view(HERO, x), {power = "3", toughness = "4", corner = "3 / 4", tone = "plain", turn = false, dead = false})
   Extras.boost(x, 1, 1); Extras.boost(x, 2, 0, true)
-  eq(Extras.view(HERO, x), {corner = "6 / 5", tone = "up", pill = "+3 / +1", turn = true, dead = false})
+  eq(Extras.view(HERO, x), {power = "6", toughness = "5", corner = "6 / 5", tone = "up", pill = "+3 / +1", turn = true, dead = false})
   eq(Extras.endTurn(x), true); eq(Extras.view(HERO, x).corner, "4 / 5"); eq(Extras.endTurn(x), false)
 end)
 
@@ -185,4 +185,49 @@ test("the pointer is on a card or its buttons, also when the card is tapped", fu
   local function over(yaw, x, z) return CardPanel.covers({x = 10, z = 5, yaw = yaw, size = 1.4}, x, z) end
   eq({over(180, 10, 5), over(180, 13, 6), over(180, 6, 5), over(180, 10, 9)}, {true, true, false, false}) -- the buttons are on its right
   eq({over(270, 10, 2), over(270, 10, 9), over(0, 7, 5), over(0, 14, 5)}, {true, false, true, false})
+end)
+
+-- The window
+local CardWindow = require("mtg/panels/cardwindow")
+local Marker = require("mtg.marker")
+local function window(facts, x, more)
+  local view = {colour = "Red", facts = facts, x = x or Extras.new(facts)}
+  for k, v in pairs(more or {}) do view[k] = v end
+  return CardWindow.document(view)
+end
+local BEAR = {kind = "creature", name = "Bear", power = "2", toughness = "2", parts = {{id = "t", name = "Cub"}, {id = "m", name = "The Monarch", one = true}}}
+
+test("the first page goes from the numbers to tokens, keywords, printings and the rest", function()
+  local n = window(BEAR).nodes
+  local parent = {}
+  for id, node in pairs(n) do for _, child in ipairs(node.children or {}) do parent[child] = id end end
+  local function top(id) local y = 0 while id ~= "root" do y = y + n[id].style.top; id = parent[id] end return y end
+  local last = -1
+  for _, id in ipairs({"win.close", "win.p.up", "win.both.up", "win.turn.on", "win.part.1.1", "win.word.1", "win.page.prints", "win.page.counter"}) do
+    eq({id, n[id] ~= nil and top(id) > last}, {id, true}); last = top(id)
+  end
+  eq({n["win.part.1.3"] ~= nil, n["win.part.2.1"] ~= nil, n["win.part.2.2"]}, {true, true, nil}) -- one Monarch only
+  for i, name in ipairs(Marker.KEYWORDS) do eq(n["win.word." .. i].props.label, name) end
+  eq({n["win.word.16"], n["win.flip"], n["win.loyal.up"]}, {}) -- nothing that isn't for this card
+  for id in pairs(n) do eq(id:find("print.", 1, true), nil) end -- no printings until someone asks
+end)
+test("only who opened it sees a window", function() eq(window(BEAR).nodes.root.props.visibleTo, "Red") end)
+test("a planeswalker's window has its loyalty and costs, and a two-sided card can be flipped", function()
+  local n = window({kind = "walker", name = "Jace", loyalty = "3", text = "+2: a\n−12: b\n−X: c", parts = {}}, nil, {flips = true}).nodes
+  eq({n["win.loyal.up"] ~= nil, n["win.cost.1"].props.label, n["win.cost.2"].props.enabled, n["win.cost.3"], n["win.flip"] ~= nil, n["win.p.up"]},
+    {true, "+2", false, nil, true})
+end)
+test("keywords on the card are marked, and so is the switch", function()
+  local x = Extras.new(BEAR); Extras.word(x, "Haste")
+  local n = window(BEAR, x, {turnOnly = true}).nodes
+  eq(n["win.word.8"].style.background ~= n["win.word.1"].style.background, true)
+  eq(n["win.turn.on"].style.background ~= n["win.turn.off"].style.background, true)
+end)
+test("a card that makes many things lists four, and the rest on a page of their own", function()
+  local facts = {kind = "other", name = "Maker", parts = {}}
+  for i = 1, 9 do facts.parts[i] = {id = "t" .. i, name = "Token " .. i} end
+  local n = window(facts).nodes
+  eq({n["win.part.4.1"] ~= nil, n["win.part.5.1"], n["win.page.parts"].props.label}, {true, nil, "All 9"})
+  n = window(facts, nil, {page = "parts"}).nodes
+  eq({n["win.part.9.3"] ~= nil, n["win.back"] ~= nil, n["win.word.1"]}, {true, true})
 end)

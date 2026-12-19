@@ -2,11 +2,13 @@
 -- A card keeps its own state, {facts, x}, as text (see Cards.SCRIPT); x is what was added (see extras.lua), if anything.
 local Cards = require("mtg.cards")
 local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
+local CardWindow = require("mtg/panels/cardwindow")
 local Extras = require("mtg/extras")
 local Facts = require("mtg/facts")
 local Importer = require("mtg.importer")
 local Kit = require("mtg.panels.kit")
 local Layout = require("mtg.layout")
+local Marker = require("mtg.marker")
 local Mover = require("mtg.mover")
 local Piles = require("mtg/piles")
 local Roles = require("mtg/roles")
@@ -19,6 +21,7 @@ local getState, tell = nil, nil
 local live = {}    -- guid -> {card, facts, x, shown} for every card with controls that isn't in a deck or bag
 local open = {}    -- colour -> {guid, away = since when the pointer is elsewhere, list = true for the list of tokens}
 local over = {}    -- colour -> guid of the card under their pointer
+local windows = {} -- colour -> what they see in their window: {guid, page, turnOnly, and what the pages keep}
 local carried = {} -- guid of the side a card was flipped to -> what was added
 
 function Cardplay.init(get, say) getState, tell = get, say end
@@ -52,8 +55,30 @@ local function allowed(a, card)
   return may
 end
 
+local function viewOf(colour)
+  local window, view = windows[colour], {colour = colour}
+  local it = live[window.guid]
+  for k, v in pairs(window) do view[k] = v end
+  view.facts, view.x, view.flips = it.facts, it.x or Extras.new(it.facts), it.card.getStateId() ~= -1
+  return view
+end
+
+local function closeWindow(colour)
+  windows[colour] = nil
+  CardWindow.hide(colour)
+end
+
+local function closeWindowsOf(guid)
+  for _, colour in ipairs(Kit.VIEWERS) do if windows[colour] and windows[colour].guid == guid then closeWindow(colour) end end
+end
+
+local function drawWindows(guid)
+  for colour, window in pairs(windows) do if window.guid == guid then CardWindow.update(viewOf(colour)) end end
+end
+
 local function draw(it)
   local card = it.card
+  drawWindows(card.guid)
   it.shown = mayShow(it)
   if not it.shown then return Kit.hide(card.VisualUI, card.guid) end
   local viewers, listing = {}, {}
@@ -69,8 +94,8 @@ end
 
 -- What this card has, or nil if it has no controls.
 local function of(card)
-  local it = card and live[card.guid]
-  if it and not it.card.isDestroyed() then return it end
+  if not card or card.isDestroyed() then return nil end
+  return live[card.guid]
 end
 
 function Cardplay.read(card)
@@ -114,6 +139,7 @@ end
 function Cardplay.flipped(card, old)
   local before = live[old]
   live[old] = nil
+  for _, window in pairs(windows) do if window.guid == old then window.guid = card.guid end end
   if not before or not before.x then return end
   carried[card.guid] = before.x
 end
@@ -127,6 +153,7 @@ function Cardplay.leave(card)
   local it = of(card)
   if not it then return end
   clear(it)
+  closeWindowsOf(card.guid)
   it.shown = false
   Kit.hide(card.VisualUI, card.guid)
 end
@@ -219,7 +246,7 @@ end
 -- Some changes come without an event, such as a script turning a card over.
 local function sweep()
   for guid, it in pairs(live) do
-    if it.card.isDestroyed() then live[guid] = nil
+    if it.card.isDestroyed() then live[guid] = nil; closeWindowsOf(guid)
     elseif mayShow(it) ~= (it.shown == true) then draw(it) end
   end
 end
@@ -229,7 +256,11 @@ function Cardplay.start()
   Wait.time(sweep, 0.5, -1)
 end
 
-function Cardplay.left(colour) close(colour); over[colour] = nil end
+function Cardplay.left(colour)
+  close(colour)
+  over[colour] = nil
+  if windows[colour] then closeWindow(colour) end
+end
 
 -- Bringing out what a card makes
 
@@ -260,7 +291,20 @@ end
 
 -- Pressing
 
--- Each gets what was added and what was pressed, and may change the first. Returns true if nothing is to be kept.
+local function openWindow(a, it)
+  local before = windows[a.actor]
+  windows[a.actor] = {guid = it.card.guid, turnOnly = before and before.turnOnly}
+  CardWindow.update(viewOf(a.actor))
+end
+
+local function cost(it, x, i)
+  local what = Facts.costs(it.facts.text)[tonumber(i)]
+  if what and Extras.can(x, what) then Extras.loyalty(x, Extras.amount(what)) end
+  return what
+end
+
+-- Each gets the press, the card, what was added to it, and the rest of the control's name; it may change what was
+-- added. Returns true if nothing of that is to be kept.
 local actions = {
   boost = function(_, _, x, way) local by = way == "up" and 1 or -1; Extras.boost(x, by, by) end,
   word = function(_, _, x, i) if x.words[tonumber(i)] then Extras.word(x, x.words[tonumber(i)]) end end,
@@ -268,9 +312,9 @@ local actions = {
     local c, by = x.counters[tonumber(i)], tonumber(a.value)
     if c and (by == 0 or by == 1) then Extras.counter(x, c.name, by == 0 and 1 or -1) end
   end,
-  cost = function(_, it, x, i)
-    local cost = Facts.costs(it.facts.text)[tonumber(i)]
-    if cost and Extras.can(x, cost) then Extras.loyalty(x, Extras.amount(cost)) end
+  cost = function(a, it, x, i)
+    local what = cost(it, x, i)
+    if what and not Extras.amount(what) then openWindow(a, it) return true end -- "−X"
   end,
   tokens = function(a, it)
     local parts, mine = it.facts.parts or {}, open[a.actor]
@@ -283,14 +327,61 @@ local actions = {
     return true
   end,
   back = function(a) if open[a.actor] then open[a.actor].list = nil end; return true end,
+  more = function(a, it, _, all)
+    openWindow(a, it)
+    if all == "list" then windows[a.actor].page = "parts" end
+    return true
+  end,
 }
 
+-- The same for the window's controls, with the window itself last.
+local function stepped(which)
+  return function(_, _, x, way, _, window)
+    local by = way == "up" and 1 or -1
+    Extras.boost(x, which ~= "t" and by or 0, which ~= "p" and by or 0, window.turnOnly)
+  end
+end
+local function typed(act)
+  return function(a, _, x, _, _, window)
+    local text, id, actor = (a.value or ""):gsub("%s", ""), a.id, a.actor
+    local n = text:match("^%-?%d+$") and tonumber(text)
+    if n or text == "" then act(x, n or nil) end
+    -- A fresh box, so that it can be typed in again. Not at once: the click that left it must reach its button first.
+    Wait.time(function() if windows[actor] == window and live[window.guid] then CardWindow.renew(viewOf(actor), id) end end, 0.3)
+  end
+end
+local windowActions = {
+  p = stepped("p"), t = stepped("t"), both = stepped("both"),
+  setp = typed(function(x, n) Extras.make(x, "p", n) end), sett = typed(function(x, n) Extras.make(x, "t", n) end),
+  setl = typed(function(x, n) if n then Extras.loyalty(x, n - (x.loyalty or 0)) end end),
+  turn = function(_, _, _, way, _, window) window.turnOnly = way == "on"; return true end,
+  loyal = function(_, _, x, way) Extras.loyalty(x, way == "up" and 1 or -1) end,
+  cost = function(_, it, x, i) cost(it, x, i) end,
+  part = function(a, it, _, i, n)
+    local part = (it.facts.parts or {})[tonumber(i)]
+    if part then Cardplay.bring(a, it.card, part, math.min(3, tonumber(n) or 1)) end
+    return true
+  end,
+  word = function(_, _, x, i) if Marker.KEYWORDS[tonumber(i)] then Extras.word(x, Marker.KEYWORDS[tonumber(i)]) end end,
+  page = function(_, _, _, name, _, window) window.page = CardWindow.PAGES[name] and name or nil; return true end,
+  back = function(_, _, _, _, _, window) window.page = nil; return true end,
+}
+
+-- A control was pressed, on a card or in someone's window.
 function Cardplay.action(a)
-  local it = of(a.object)
-  local name, rest = a.id:match("^([^%.]+)%.?(.*)$")
-  if not it or not actions[name] or not allowed(a, it.card) then return end
+  local window = a.object.hasTag("mtg-cardwindow") and windows[a.actor]
+  local parts = {}
+  for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
+  if parts[1] == "win" then table.remove(parts, 1)
+    if not window or a.object.memo ~= a.actor then return end
+    if parts[1] == "close" then return closeWindow(a.actor) end
+  end
+  local it = nil
+  if window then it = live[window.guid] else it = of(a.object) end
+  local act = (window and windowActions or actions)[parts[1]]
+  if not it or it.card.isDestroyed() or not act or not allowed(a, it.card) then return end
   local x = it.x or Extras.new(it.facts)
-  if actions[name](a, it, x, rest) then return draw(it) end
+  if act(a, it, x, parts[2], parts[3], window) then return draw(it) end
   Cardplay.write(it.card, x)
 end
 

@@ -62,6 +62,8 @@ local function world()
     end
     function o.getVar(name) return o[name] end
     function o.getZones() return o.zones end
+    function o.getStateId() return data.States and 1 or -1 end
+    function o.setState(n) o.state = n end
     function o.getLuaScript() return o.script end
     function o.getPosition() return o.at end
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
@@ -2402,4 +2404,88 @@ play("an import with tokens tells each card what it brings out", function(w)
   local some = 0
   for _, o in ipairs(getObjects()) do if o.saved and o.saved.facts and o.saved.facts.parts and o.saved.facts.parts[1].name == "Clue" then some = some + 1 end end
   eq(some, 2)
+end)
+
+-- The window of a card
+
+local function win(w, colour)
+  for _, o in ipairs(getObjectsWithTag("mtg-cardwindow")) do if o.memo == colour then return o end end
+end
+local function tap(w, p, id, value, whose) -- presses something in a card's window
+  onPanelAction({object = win(w, whose or p.color), actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value, event = value and "change" or "activate"})
+end
+
+play("More opens the window for who pressed it only, and on another card moves it there", function(w)
+  local red = two(w)
+  local his = copy(HERO); his.name = "Other"
+  local o, other = lay(w, "Red", HERO), lay(w, "Blue", his)
+  press(red, o, "more"); eq({win(w, "Red").doc.nodes["win.name"].props.text, win(w, "Blue").doc}, {"Hero"})
+  press(red, other, "more"); eq(win(w, "Red").doc.nodes["win.name"].props.text, "Other")
+  tap(w, red, "win.close"); eq(win(w, "Red").doc, nil)
+end)
+
+play("the window changes the card, and the switch makes the next boosts end with the turn", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more")
+  tap(w, red, "win.both.up"); tap(w, red, "win.p.up"); tap(w, red, "win.t.down"); eq(shows(o, "corner"), "5 / 4")
+  tap(w, red, "win.turn.on"); tap(w, red, "win.both.up")
+  eq({shows(o, "corner"), shows(o, "pill.turn"), o.saved.x.tp, o.saved.x.p}, {"6 / 5", "this turn", 1, 2})
+  tap(w, red, "win.word.1"); eq(shows(o, "word.1"), "Flying"); tap(w, red, "win.word.1"); eq(shows(o, "word.1"), nil)
+  eq(win(w, "Red").doc.nodes["win.setp.Red"].props.value, "6")
+end)
+
+play("typing a number gives a * creature its power, and nothing typed gives back the printed one", function(w)
+  local red = two(w)
+  local goyf = copy(HERO); goyf.power, goyf.toughness = "*", "1+*"
+  local o = lay(w, "Red", goyf)
+  press(red, o, "more"); tap(w, red, "win.both.up")
+  tap(w, red, "win.setp.Red", " 4 "); eq(shows(o, "corner"), "4 / 1+*+1")
+  w.pass(0.5); eq(w.renewed[#w.renewed], "win.setp.Red")
+  tap(w, red, "win.setp.Red", "cat"); eq(shows(o, "corner"), "4 / 1+*+1")
+  tap(w, red, "win.setp.Red", ""); eq(shows(o, "corner"), "*+1 / 1+*+1")
+end)
+
+play("tokens come from the window too, several at once", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER, MONARCH))
+  press(red, o, "more"); tap(w, red, "win.part.1.3"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq(#named2("Soldier"), 3)
+end)
+
+play("a planeswalker's −X opens the window, where its loyalty can be typed", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", {name = "Ugin", kind = "walker", loyalty = "7", text = "+2: a\n−X: b", parts = {}})
+  press(red, o, "cost.1"); eq({shows(o, "corner"), win(w, "Red").doc}, {"9"})
+  press(red, o, "cost.2"); eq(win(w, "Red").doc.nodes["win.name"].props.text, "Ugin")
+  tap(w, red, "win.setl.Red", "3"); eq(shows(o, "corner"), "3")
+  tap(w, red, "win.loyal.up"); tap(w, red, "win.cost.1"); eq(shows(o, "corner"), "6")
+end)
+
+play("the window closes when its card goes into a deck or a hand, or is removed", function(w)
+  local red = two(w)
+  local a, b, c = lay(w, "Red", HERO), lay(w, "Red", HERO, 6), lay(w, "Red", HERO, -6)
+  press(red, a, "more"); onObjectEnterZone({type = "Hand"}, a); eq(win(w, "Red").doc, nil)
+  press(red, b, "more"); tryObjectEnterContainer(c, b); eq(win(w, "Red").doc, nil)
+  press(red, c, "more"); c.destruct(); w.pass(0.6); eq(win(w, "Red").doc, nil)
+  tap(w, red, "win.p.up") -- pressed just before it closed: nothing happens
+end)
+
+play("someone who may no longer press the card can't change it from an open window", function(w)
+  local _, blue = two(w)
+  local o = lay(w, "Blue", HERO)
+  press(blue, o, "more")
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  o.setPosition({pose.x, 1, pose.z})
+  tap(w, blue, "win.p.up"); eq({shows(o, "corner"), blue.heard[#blue.heard]}, {"3 / 4", "Only Red or the host can change that."})
+  o.setPosition({0, 1, 0}); tap(w, blue, "win.p.up"); eq(shows(o, "corner"), "4 / 4")
+end)
+
+play("a window closes with its player, and is closed after loading", function(w)
+  local red, blue = two(w)
+  local o = lay(w, "Blue", HERO)
+  press(blue, o, "more"); table.remove(w.people); onPlayerDisconnect(blue); w.pass(0.5); eq(win(w, "Blue").doc, nil)
+  press(red, o, "more")
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved); eq(win(w, "Red").doc, nil)
 end)

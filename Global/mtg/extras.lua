@@ -20,6 +20,11 @@ function Extras.loyalty(x, by) x.loyalty = limit((x.loyalty or 0) + by, 0) end
 function Extras.damage(x, by) x.damage = limit(x.damage + by, 0) end
 function Extras.set(x, which, n) x[which == "p" and "setP" or "setT"] = n and limit(math.floor(n)) or nil end
 
+-- Makes the number on the corner n, with what was added. Nil for the printed one again.
+function Extras.make(x, which, n)
+  Extras.set(x, which, n and n - (which == "p" and x.p + x.tp or x.t + x.tt))
+end
+
 function Extras.word(x, name)
   for i, word in ipairs(x.words) do if word == name then table.remove(x.words, i) return end end
   x.words[#x.words + 1] = name
@@ -74,14 +79,14 @@ local function total(printed, instead, added)
   return (printed or "0") .. (added ~= 0 and signed(added) or "")
 end
 
--- What the card shows. tone: "up", "down" or "plain". turn: part of it ends with the turn. dead: damaged as much as it can take.
+-- What the card shows. power and toughness by themselves are for the window. tone: "up", "down" or "plain". turn: part of it ends with the turn. dead: damaged as much as it can take.
 function Extras.view(facts, x)
   local out = {tone = "plain", turn = x.tp ~= 0 or x.tt ~= 0, dead = false, damage = x.damage > 0 and x.damage or nil}
   if facts.kind == "creature" then
     local p, t = x.p + x.tp, x.t + x.tt
     local power = total(facts.power, x.setP, p)
     local toughness, n = total(facts.toughness, x.setT, t)
-    out.corner = power .. " / " .. toughness
+    out.power, out.toughness, out.corner = power, toughness, power .. " / " .. toughness
     if p ~= 0 or t ~= 0 then out.pill = signed(p) .. " / " .. signed(t) end
     out.tone = p + t > 0 and "up" or p + t < 0 and "down" or "plain"
     out.dead = x.damage > 0 and n ~= nil and x.damage >= n

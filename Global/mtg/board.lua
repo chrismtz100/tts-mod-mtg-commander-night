@@ -246,6 +246,10 @@ function Board.sync(s, loading)
   if Board.piles then Board.piles(layout.hub) end
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
+  local at, owners = {x = layout.hub.x, z = layout.hub.z, yaw = 0}, {Black = true} -- the Game Master has no seat
+  for colour in pairs(s.seats) do owners[colour] = true end
+  for colour in pairs(owners) do Board.syncPanel("mtg-cardwindow", colour, at, loading) end
+  removeExtra("mtg-cardwindow", owners)
   for _, name in ipairs({"settings", "scores", "join", "strip", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
     Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading and name ~= "scores")
   end
@@ -255,6 +259,7 @@ function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
+function Board.cardWindow(colour) return tagged("mtg-cardwindow", colour) end
 -- name: console, window, shelf or piles (on the community board), settings, scores, join (the seat window), strip (for those without a seat), picker (Board Settings),
 -- import, counters, cannonwin (the cannon window), aimlayer or alarm (see panels/alarm.lua)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
