@@ -1,5 +1,6 @@
 -- Finds the tokens and emblems a deck makes, from Scryfall's card data. Pure data, no TTS calls.
 local Archidekt = require("mtg.archidekt")
+local Facts = require("mtg/facts") -- new files need slashes in this save: see findings
 local Tokens = {}
 
 Tokens.URL = "https://api.scryfall.com/cards/collection"
@@ -56,11 +57,12 @@ function Tokens.unique(replies)
     local key = t.oracle_id or t.name
     if seen[key] then return end
     seen[key] = true
-    local card = {id = t.id, name = t.name, type = t.type_line or "", front = Archidekt.picture(t.id, "front")}
+    local card = {id = t.id, name = t.name, type = t.type_line or "", front = Archidekt.picture(t.id, "front"), facts = Facts.scryfall(t, 1)}
     local faces = t.card_faces or {}
-    if Archidekt.twoSided(t.layout) and faces[1] and faces[2] then
+    if Facts.twoSided(t.layout) and faces[1] and faces[2] then
       card.name, card.type = faces[1].name, faces[1].type_line or ""
       card.back, card.backName, card.backType = Archidekt.picture(t.id, "back"), faces[2].name, faces[2].type_line or ""
+      card.backFacts = Facts.scryfall(t, 2)
     end
     out[#out + 1] = card
   end)

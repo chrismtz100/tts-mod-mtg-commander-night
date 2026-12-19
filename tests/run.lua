@@ -33,7 +33,7 @@ function near(a, b, tolerance)
   end
 end
 
-for _, name in ipairs({"layout_test", "state_test", "roles_test", "clocks_test", "history_test", "mesh_test", "mover_test", "import_test", "dice_test", "fun_test", "panels_test", "console_test", "window_test", "screen_test", "global_test"}) do
+for _, name in ipairs({"layout_test", "state_test", "roles_test", "clocks_test", "history_test", "mesh_test", "mover_test", "import_test", "dice_test", "fun_test", "card_test", "panels_test", "console_test", "window_test", "screen_test", "global_test"}) do
   local f = io.open("tests/" .. name .. ".lua")
   if f then
     f:close()

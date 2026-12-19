@@ -72,6 +72,14 @@ test("only cards with two real sides get a second picture", function()
   eq(two.back, "https://card-images.archidekt.com/large/back/a/b/" .. uid(1) .. ".jpg")
 end)
 
+test("imported cards and tokens keep their facts, for each side", function()
+  local faces = {{name = "Day", types = {"Creature"}, power = "2", toughness = "2"}, {name = "Night", types = {"Creature"}, power = "3", toughness = "3"}}
+  local card = deck({entry(1, "Day // Night", "Ramp", {layout = "transform", faces = faces}), entry(2, "Elf", "Ramp")}).cards[1]
+  eq({card.facts.name, card.facts.power, card.backFacts.name, card.backFacts.power}, {"Day", "2", "Night", "3"})
+  local t = Tokens.unique({{data = {{id = uid(1), oracle_id = "e", name = "Elf", type_line = "Token Creature — Elf", power = "1", toughness = "1", layout = "token"}}}})[1]
+  eq({t.facts.power, t.facts.parts, t.backFacts}, {"1", {}})
+end)
+
 test("something that isn't a deck reads as nothing", function()
   eq(Archidekt.read(nil), nil); eq(Archidekt.read("x"), nil); eq(Archidekt.read({detail = "Not found."}), nil)
 end)
