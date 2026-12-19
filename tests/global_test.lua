@@ -4,7 +4,14 @@ local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Gl
   "getObjectsWithTag", "spawnObject", "spawnObjectData", "storeRewindState", "allowRewindStore", "setTurn", "onPlayerTurn",
   "onPanelAction", "onObjectDrop", "onPlayerChangeColor", "onPlayerConnect", "onPlayerDisconnect", "onObjectSpawn",
   "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest", "Lighting",
-  "onObjectPickUp", "onObjectLeaveContainer"}
+  "onObjectPickUp", "onObjectLeaveContainer", "onCardReady", "onCardAction", "onObjectHover", "onObjectEnterZone", "onObjectRotate", "onObjectStateChange"}
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
 
 local ANCHORS = {center = true, ["top-left"] = true, ["top-right"] = true, ["bottom-left"] = true, ["bottom-right"] = true}
 
@@ -48,7 +55,13 @@ local function world()
     function o.removeTag(t) for i, x in ipairs(o.tags) do if x == t then table.remove(o.tags, i) return end end end
     function o.isDestroyed() return o.gone == true end
     function o.destruct() o.gone = true end
-    function o.call(name) o.called = name end
+    o.saved, o.is_face_down, o.zones = data.LuaScriptState, data.Transform ~= nil and data.Transform.rotZ == 180, {}
+    function o.call(name, t)
+      o.called = name
+      if name == "keep" then o.saved = t.saved end
+    end
+    function o.getVar(name) return o[name] end
+    function o.getZones() return o.zones end
     function o.getLuaScript() return o.script end
     function o.getPosition() return o.at end
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
@@ -154,7 +167,7 @@ local function world()
   Turns = {enable = false}
   Tables = {getTable = function() return "Table_None" end}
   Hands = {getHands = function() return having(function(o) return o.type == "Hand" end) end}
-  JSON = {encode = function(v) return v end, decode = function(v) return v end}
+  JSON = {encode = copy, decode = copy}
   Global = {}
   w.forPiles = {} -- what the community board's piles ask on loading: apart, so that tests see their own questions
   WebRequest = {custom = function(url, method, _, body, headers, reply)
@@ -177,6 +190,7 @@ local function world()
   function spawnObject() return w.object({type = "Hand"}) end
   function spawnObjectData(a)
     local o = w.object(a.data)
+    if a.data.LuaScriptState then at(0.05, function() if not o.gone then onCardReady({card = o}) end end) end -- as its own script does
     if a.callback_function then at(0.05, function() a.callback_function(o) end) end
     return o
   end
@@ -2129,4 +2143,140 @@ play("loading lets TTS save rewind points again, in case Rewind was used during 
   w.jobs = {}; loadGlobal()
   allowRewindStore = function() allowed = allowed + 1 end
   start(w, saved); eq(allowed, 1)
+end)
+
+-- Cards with controls
+
+local HERO = {id = "hero", oracle = "o-hero", name = "Hero", kind = "creature", power = "3", toughness = "4", parts = {}}
+-- Puts a card on this seat's mat, as an import does.
+local function lay(w, seat, facts, dx, down)
+  local pose = MTG.Layout.compute(MTG.state()).seats[seat]
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = facts.name, front = "f", facts = facts}}, "",
+    {x = pose.x + (dx or 0), y = 1.3, z = pose.z + 5, yaw = (pose.yaw + 180) % 360, down = down})})
+  w.pass(0.6)
+  return o
+end
+local function shows(o, id) local n = o.doc and (o.doc.nodes[id .. ".t"] or o.doc.nodes[id]); return n and (n.props.text or n.props.label) end
+local function press(p, o, id, button)
+  onCardAction({object = o, actor = p.color, steam = p.steam_id, host = p.host, id = id, event = button and "pointer-down" or "activate", value = button})
+end
+local function side(o) local n = o.doc.nodes.side; return n.props.visible and n.props.visibleTo or "" end
+local function two(w)
+  local red, blue = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w)
+  return red, blue
+end
+
+play("plus one on your own card changes its number, and is kept in the card", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  eq(shows(o, "corner"), "3 / 4")
+  press(red, o, "boost.up")
+  eq({shows(o, "corner"), shows(o, "pill"), o.saved.x.p, o.saved.facts.name}, {"4 / 5", "+1 / +1", 1, "Hero"})
+  press(red, o, "boost.down"); eq({shows(o, "corner"), shows(o, "pill")}, {"3 / 4"})
+end)
+
+play("nobody else can press a card's buttons, but the host can", function(w)
+  local red, blue = two(w)
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  press(blue, hers, "boost.up"); eq(shows(hers, "corner"), "3 / 4"); eq(blue.heard[#blue.heard], "Only Red or the host can change that.")
+  press(red, his, "boost.up"); eq(shows(his, "corner"), "4 / 5")
+  onObjectHover("Blue", hers); eq(side(hers), ""); onObjectHover("Red", hers); eq(side(hers), "Red")
+end)
+
+play("a face-down card and a card in a hand show nothing, and one turned up does", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO, 0, true)
+  eq(o.doc, nil)
+  o.is_face_down = false; onObjectRotate(o, 180, 0, "Red"); w.pass(0.6)
+  eq(shows(o, "corner"), "3 / 4")
+  press(red, o, "boost.up")
+  o.zones = {{type = "Hand"}}; onObjectEnterZone(o.zones[1], o)
+  eq({o.doc, o.saved.x}, {}) -- hidden at once, and what was added is gone
+  o.zones = {}; o.held_by_color = "Red"; w.pass(2); eq(o.doc, nil) -- not while it is being carried out of the hand
+  o.held_by_color = nil; onObjectDrop("Red", o); w.pass(0.6); eq(shows(o, "corner"), "3 / 4")
+end)
+
+play("a card on its way to a hand shows nothing", function(w)
+  two(w)
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = "Hero", front = "f", facts = HERO}}, "", {x = 0, y = 3, z = 0, yaw = 180})})
+  o.resting = false; w.pass(2); eq(o.doc, nil)
+  o.resting = true; w.pass(1); eq(shows(o, "corner"), "3 / 4")
+end)
+
+play("the buttons stay while the pointer goes from the card to a button, and close after it leaves", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  local p = o.getPosition()
+  red.pointer = p; onObjectHover("Red", o); eq(side(o), "Red")
+  onObjectHover("Red", nil); red.pointer = {x = p.x + 3, y = 1, z = p.z + 1}; w.pass(2); eq(side(o), "Red")
+  red.pointer = {x = p.x + 9, y = 1, z = p.z}; w.pass(0.2); eq(side(o), "Red")
+  w.pass(0.6); eq(side(o), "")
+end)
+
+play("a card beside it doesn't take over while the pointer crosses it on the way to a button", function(w)
+  local red = two(w)
+  local o, beside = lay(w, "Red", HERO), lay(w, "Red", HERO, 3)
+  local p = o.getPosition()
+  red.pointer = p; onObjectHover("Red", o)
+  red.pointer = {x = p.x + 1.8, y = 1, z = p.z}; onObjectHover("Red", beside); w.pass(0.1); eq({side(o), side(beside)}, {"Red", ""})
+  onObjectHover("Red", nil); w.pass(1); eq({side(o), side(beside)}, {"Red", ""}) -- on the button by now
+  red.pointer = beside.getPosition(); onObjectHover("Red", beside); w.pass(0.5); eq({side(o), side(beside)}, {"", "Red"})
+end)
+
+play("what was added goes when the card goes to a deck or the graveyard", function(w)
+  local red = two(w)
+  local o, under = lay(w, "Red", HERO), lay(w, "Red", HERO, 6)
+  press(red, o, "boost.up"); tryObjectEnterContainer(under, o); eq({o.saved.x, o.doc}, {})
+  local other = lay(w, "Red", HERO, -6)
+  press(red, other, "boost.up")
+  onObjectLeaveContainer({getObjects = function() return {} end, memo = "", hasTag = function() return false end}, other); eq(other.saved.x, nil)
+  press(red, under, "boost.up")
+  local pose, spot = MTG.Layout.compute(MTG.state()).seats.Red, MTG.SeatPanel.SPOTS.grave
+  local x, z = MTG.Layout.toWorld(pose, spot.lx, spot.lz)
+  under.setPosition({x, 1, z}); onObjectDrop("Red", under); w.pass(0.6)
+  eq({under.saved.x, shows(under, "corner")}, {nil, "3 / 4"})
+end)
+
+play("a card that isn't let into a deck keeps what was added", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up")
+  eq(tryObjectEnterContainer({type = "Deck", memo = "mtg-pile:tokens:1", getObjects = function() return {} end, guid = "x"}, o), false)
+  eq(shows(o, "corner"), "4 / 5")
+end)
+
+play("a card without data is left alone", function(w)
+  local red = two(w)
+  local o = w.object({type = "Card", x = 0, z = 0})
+  onObjectSpawn(o); onObjectHover("Red", o); onObjectRotate(o, 180, 0, "Red"); onObjectDrop("Red", o); w.pass(1)
+  eq(o.doc, nil)
+  onCardReady({card = w.object({Name = "Card", LuaScriptState = ""})}); press(red, o, "boost.up"); w.pass(1)
+end)
+
+play("flipping a two-sided card keeps its counters and shows the other side's numbers", function(w)
+  local red = two(w)
+  local front = lay(w, "Red", HERO)
+  press(red, front, "boost.up")
+  local back = w.object(MTG.Cards.pile({{name = "Back", front = "b", facts = {name = "Back", kind = "creature", power = "6", toughness = "6"}}}, "", {x = front.at.x, y = 1, z = front.at.z, yaw = 180}))
+  front.gone = true
+  onObjectStateChange(back, front.guid); w.pass(0.05); onCardReady({card = back}); w.pass(0.6)
+  eq({shows(back, "corner"), back.saved.x.p}, {"7 / 7", 1})
+end)
+
+play("a planeswalker's buttons change its loyalty, and only if it has enough", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", {name = "Elspeth", kind = "walker", loyalty = "4", text = "+1: A.\n−3: B.\n−7: C.", parts = {}})
+  press(red, o, "cost.1"); eq(shows(o, "corner"), "5"); press(red, o, "cost.3"); eq(shows(o, "corner"), "5")
+  press(red, o, "cost.2"); eq(shows(o, "corner"), "2")
+end)
+
+play("an added keyword goes with a click; a counter goes up and down", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  o.saved.x = {p = 0, t = 0, tp = 0, tt = 0, damage = 0, words = {"Flying"}, counters = {{name = "Burden", n = 1}}}
+  onCardReady({card = o}); w.pass(0.6)
+  press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 2")
+  press(red, o, "counter.1", "1"); press(red, o, "counter.1", "1"); eq(shows(o, "counter.1"), nil)
+  press(red, o, "word.1"); eq(shows(o, "word.1"), nil)
 end)

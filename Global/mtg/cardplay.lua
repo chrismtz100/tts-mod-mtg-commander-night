@@ -1,0 +1,250 @@
+-- The cards on the table that have controls: what was added to each, when its panel shows, and what its buttons do.
+-- A card keeps its own state, {facts, x}, as text (see Cards.SCRIPT); x is what was added (see extras.lua), if anything.
+local Cards = require("mtg.cards")
+local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
+local Extras = require("mtg/extras")
+local Facts = require("mtg/facts")
+local Kit = require("mtg.panels.kit")
+local Layout = require("mtg.layout")
+local Roles = require("mtg/roles")
+local SeatPanel = require("mtg.panels.seat")
+local Cardplay = {}
+
+local CLOSE_AFTER, SWITCH_AFTER, LOOK_EVERY = 0.35, 0.3, 0.1 -- seconds
+local getState, tell = nil, nil
+
+local live = {}    -- guid -> {card, facts, x, shown} for every card with controls that isn't in a deck or bag
+local open = {}    -- colour -> {guid, away = since when the pointer is elsewhere, list = true for the list of tokens}
+local over = {}    -- colour -> guid of the card under their pointer
+local carried = {} -- guid of the side a card was flipped to -> what was added
+
+function Cardplay.init(get, say) getState, tell = get, say end
+
+local function inHand(card)
+  for _, zone in ipairs(card.getZones()) do if zone.type == "Hand" then return true end end
+  return false
+end
+
+-- A panel stays while its card is carried over the table. It doesn't appear on one that is on its way
+-- somewhere: that may be a hand.
+local function mayShow(it)
+  if it.card.is_face_down or inHand(it.card) then return false end
+  return it.shown or (it.card.resting and not it.card.held_by_color)
+end
+
+function Cardplay.seatOf(card)
+  local p = card.getPosition()
+  return Layout.seatAt(Layout.compute(getState()).seats, p.x, p.z)
+end
+
+function Cardplay.may(actor, isHost, card)
+  local seat = Cardplay.seatOf(card)
+  if seat then return Roles.board(actor, isHost, seat), seat end
+  return Roles.shared(getState(), actor), nil
+end
+
+local function allowed(a, card)
+  local may, seat = Cardplay.may(a.actor, a.host, card)
+  if not may then tell(a.actor, seat and "Only " .. seat .. " or the host can change that." or "Take a seat first.") end
+  return may
+end
+
+local function draw(it)
+  local card = it.card
+  it.shown = mayShow(it)
+  if not it.shown then return Kit.hide(card.VisualUI, card.guid) end
+  local viewers, listing = {}, {}
+  for _, colour in ipairs(Kit.VIEWERS) do
+    local mine = open[colour]
+    if mine and mine.guid == card.guid then
+      viewers[#viewers + 1] = colour
+      if mine.list then listing[#listing + 1] = colour end
+    end
+  end
+  Kit.show(card.VisualUI, card.guid, CardPanel.document(it.facts, it.x or Extras.new(it.facts), viewers, listing))
+end
+
+-- What this card has, or nil if it has no controls.
+local function of(card)
+  local it = card and live[card.guid]
+  if it and not it.card.isDestroyed() then return it end
+end
+
+function Cardplay.read(card)
+  local it = of(card)
+  if it then return it.facts, it.x or Extras.new(it.facts) end
+end
+
+local function save(it) it.card.call("keep", {saved = JSON.encode({facts = it.facts, x = it.x})}) end
+
+-- x: what was added by now, or nil for nothing
+function Cardplay.write(card, x)
+  local it = of(card)
+  if not it then return end
+  it.x = x
+  save(it)
+  draw(it)
+end
+
+function Cardplay.refresh(card)
+  local it = of(card)
+  if it then draw(it) end
+end
+
+-- The card's own script has started: it is new, or came out of a deck, or the table was loaded.
+function Cardplay.ready(card)
+  if not card or card.isDestroyed() then return end
+  local ok, saved = pcall(function() return JSON.decode(card.getVar("saved")) end)
+  if not ok or type(saved) ~= "table" or type(saved.facts) ~= "table" then return end
+  local it = {card = card, facts = saved.facts, x = saved.x}
+  live[card.guid] = it
+  if carried[card.guid] then
+    it.x, carried[card.guid] = Extras.carry(carried[card.guid], it.facts), nil
+    save(it)
+  end
+  Kit.forget(card.guid) -- TTS may have kept an older panel with the card
+  card.VisualUI.setDocument("")
+  draw(it)
+end
+
+-- A card was flipped to its other side, which is another object to TTS.
+function Cardplay.flipped(card, old)
+  local before = live[old]
+  live[old] = nil
+  if not before or not before.x then return end
+  carried[card.guid] = before.x
+end
+
+local function clear(it)
+  if it.x then it.x = nil; save(it) end
+end
+
+-- Takes the panel off and what was added away: the card leaves the table.
+function Cardplay.leave(card)
+  local it = of(card)
+  if not it then return end
+  clear(it)
+  it.shown = false
+  Kit.hide(card.VisualUI, card.guid)
+end
+
+-- A card came out of a deck or bag, where nothing stays added. Its own script may not have started yet.
+function Cardplay.came(card)
+  if card.type ~= "Card" then return end
+  local function tidy() local it = of(card); if it then clear(it); draw(it) end end
+  tidy()
+  Wait.frames(tidy, 3)
+end
+
+local CLEARS = {grave = true, exile = true, deck = true}
+function Cardplay.dropped(card)
+  if not of(card) then return end
+  Wait.condition(function()
+    local it = of(card)
+    if not it then return end
+    local s, p = getState(), card.getPosition()
+    local seats = Layout.compute(s).seats
+    local seat = Layout.seatAt(seats, p.x, p.z)
+    if seat then
+      local lx, lz = Layout.toLocal(seats[seat], p.x, p.z)
+      if CLEARS[SeatPanel.spotAt(lx, lz, s.seats[seat].partner)] then clear(it) end
+    end
+    draw(it)
+  end, function() return card.isDestroyed() or card.resting and not card.held_by_color end, 5)
+end
+
+function Cardplay.entered(zone, card) if zone.type == "Hand" then Cardplay.leave(card) end end
+
+-- Pointing
+
+local function close(colour)
+  local it = open[colour] and live[open[colour].guid]
+  open[colour] = nil
+  if it and not it.card.isDestroyed() then draw(it) end
+end
+
+local function openFor(colour, it)
+  if not it or not it.shown or open[colour] and open[colour].guid == it.card.guid then return end
+  if not Cardplay.may(colour, Player[colour].host, it.card) then return end
+  close(colour)
+  open[colour] = {guid = it.card.guid}
+  draw(it)
+end
+
+local function near(colour, it)
+  local person = Player[colour]
+  local at = person.seated and person.getPointerPosition() or colour == Roles.MASTER and person.getPointerPosition()
+  if not at then return false end
+  local p = it.card.getPosition()
+  return CardPanel.covers({x = p.x, z = p.z, yaw = it.card.getRotation().y, size = it.card.getScale().x}, at.x, at.z)
+end
+
+-- object: what is under their pointer now, or nil. A button beside the card isn't part of the card to TTS.
+function Cardplay.hover(colour, object)
+  local it = object and of(object)
+  over[colour] = it and object.guid or nil
+  local mine = open[colour]
+  if mine then mine.other = nil end
+  -- It may only cross this card on its way to a button of the one that is open
+  if it and mine and live[mine.guid] and mine.guid ~= object.guid and near(colour, live[mine.guid]) then mine.other = Time.time return end
+  openFor(colour, it)
+end
+
+local function watchPointers()
+  for _, colour in ipairs(Kit.VIEWERS) do
+    local mine = open[colour]
+    local it = mine and live[mine.guid]
+    if not it or it.card.isDestroyed() or not it.shown then open[colour] = nil
+    elseif mine.other and Time.time - mine.other >= SWITCH_AFTER - 0.01 then
+      mine.other = nil
+      openFor(colour, live[over[colour] or ""])
+    elseif over[colour] == it.card.guid or near(colour, it) then mine.away = nil
+    else
+      mine.away = mine.away or Time.time
+      if Time.time - mine.away >= CLOSE_AFTER - 0.01 then close(colour) end
+    end
+  end
+end
+
+-- Some changes come without an event, such as a script turning a card over.
+local function sweep()
+  for guid, it in pairs(live) do
+    if it.card.isDestroyed() then live[guid] = nil
+    elseif mayShow(it) ~= (it.shown == true) then draw(it) end
+  end
+end
+
+function Cardplay.start()
+  Wait.time(watchPointers, LOOK_EVERY, -1)
+  Wait.time(sweep, 0.5, -1)
+end
+
+function Cardplay.left(colour) close(colour); over[colour] = nil end
+
+-- Pressing
+
+-- Each gets what was added and what was pressed, and may change the first. Returns true if nothing is to be kept.
+local actions = {
+  boost = function(_, _, x, way) local by = way == "up" and 1 or -1; Extras.boost(x, by, by) end,
+  word = function(_, _, x, i) if x.words[tonumber(i)] then Extras.word(x, x.words[tonumber(i)]) end end,
+  counter = function(a, _, x, i)
+    local c, by = x.counters[tonumber(i)], tonumber(a.value)
+    if c and (by == 0 or by == 1) then Extras.counter(x, c.name, by == 0 and 1 or -1) end
+  end,
+  cost = function(_, it, x, i)
+    local cost = Facts.costs(it.facts.text)[tonumber(i)]
+    if cost and Extras.can(x, cost) then Extras.loyalty(x, Extras.amount(cost)) end
+  end,
+  back = function(a) if open[a.actor] then open[a.actor].list = nil end; return true end,
+}
+
+function Cardplay.action(a)
+  local it = of(a.object)
+  local name, rest = a.id:match("^([^%.]+)%.?(.*)$")
+  if not it or not actions[name] or not allowed(a, it.card) then return end
+  local x = it.x or Extras.new(it.facts)
+  if actions[name](a, it, x, rest) then return draw(it) end
+  Cardplay.write(it.card, x)
+end
+
+return Cardplay

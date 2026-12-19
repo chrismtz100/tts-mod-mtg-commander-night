@@ -120,6 +120,14 @@ test("a keyword is added, and taken away again", function()
   Extras.word(x, "Flying"); eq(x.words, {"Reach"})
 end)
 
+test("the other side keeps what was added, and loyalty only if it has some itself", function()
+  local x = Extras.new({kind = "walker", loyalty = "4"})
+  Extras.loyalty(x, 2); Extras.counter(x, "Burden", 1); Extras.set(x, "p", 7)
+  local same = Extras.carry(x, {kind = "walker", loyalty = "5"})
+  eq({same.loyalty, same.counters[1].n, same.setP}, {6, 1, nil})
+  eq(Extras.carry(x, {kind = "creature", power = "1", toughness = "1"}).loyalty, nil)
+  eq(Extras.carry(Extras.new({kind = "creature"}), {kind = "walker", loyalty = "5"}).loyalty, 5)
+end)
 test("a note is cut at 60 letters, not in the middle of one", function()
   local x = Extras.new(HERO)
   Extras.note(x, ("é"):rep(70)); eq(x.note, ("é"):rep(60))
@@ -127,3 +135,54 @@ test("a note is cut at 60 letters, not in the middle of one", function()
 end)
 
 test("a card that is neither has no number", function() eq(Extras.view({kind = "other"}, Extras.new({kind = "other"})).corner, nil) end)
+
+-- The panel on a card
+
+local CardPanel = require("mtg/panels/card")
+local function panel(facts, x, viewers, listing) return CardPanel.document(facts, x or Extras.new(facts), viewers or {"Red"}, listing or {}).nodes end
+local function says(nodes, id) local n = nodes[id .. ".t"] or nodes[id]; return n and (n.props.text or n.props.label) end
+
+test("a creature shows its numbers, and what was added above them", function()
+  local n = panel(HERO)
+  eq({says(n, "corner"), n.pill, n.damage, n.note}, {"3 / 4"})
+  local x = Extras.new(HERO)
+  Extras.boost(x, 1, 1, true); Extras.damage(x, 2); Extras.word(x, "Flying"); Extras.counter(x, "Burden", 3); Extras.note(x, "Mine")
+  n = panel(HERO, x)
+  eq({says(n, "corner"), says(n, "pill"), says(n, "pill.turn"), says(n, "damage"), says(n, "word.1"), says(n, "counter.1"), says(n, "note")},
+    {"4 / 5", "+1 / +1", "this turn", "Damage 2", "Flying", "Burden 3", "Mine"})
+end)
+
+test("a planeswalker has a button for each cost, grey if it can't be paid", function()
+  local n = panel(ELSPETH)
+  eq({says(n, "cost.1"), says(n, "cost.2"), says(n, "cost.3"), n["boost.up"]}, {"+1", "−3", "−7"})
+  eq({n["cost.1"].props.enabled, n["cost.2"].props.enabled, n["cost.3"].props.enabled}, {true, true, false})
+  eq(panel({kind = "walker", loyalty = "3", text = "−X: A."})["cost.1"].props.enabled, true) -- opens the window
+end)
+
+test("Tokens is there only if the card has something to bring out", function()
+  local other = {kind = "other", parts = {}}
+  eq({panel(other).tokens, panel(other).corner, says(panel(other), "more")}, {nil, nil, "More"})
+  eq(says(panel({kind = "other", parts = {{id = "s", name = "Soldier"}}}), "tokens"), "Tokens")
+  eq(says(panel({kind = "other", parts = {{id = "m", name = "The Monarch", one = true}}}), "tokens"), "The Monarch")
+  eq(says(panel({kind = "other", parts = {{id = "u", name = "Undercity // The Initiative", one = true}}}), "tokens"), "The Initiative")
+  local two = {kind = "other", parts = {{id = "a", name = "Soldier"}, {id = "b", name = "Elf"}}}
+  local n = panel(two, nil, {"Red", "Blue"}, {"Red"})
+  eq({n.side.props.visibleTo, n.list.props.visibleTo, says(n, "part.2")}, {"Blue", "Red", "Elf"})
+end)
+
+test("the panel is higher while someone has its buttons, to be above the cards beside it", function()
+  local facts = {kind = "creature", power = "1", toughness = "1"}
+  local function height(viewers) local _, place = CardPanel.document(facts, Extras.new(facts), viewers, {}); return place.position[2] end
+  eq(height({"Red"}) > height({}), true)
+end)
+test("those who may not press see the numbers and no buttons", function()
+  local n = panel(HERO, nil, {})
+  eq({n.side.props.visible, n.corner.props.visible}, {false})
+  eq(panel(HERO, nil, {"Red"}).side.props.visibleTo, "Red")
+end)
+
+test("the pointer is on a card or its buttons, also when the card is tapped", function()
+  local function over(yaw, x, z) return CardPanel.covers({x = 10, z = 5, yaw = yaw, size = 1.4}, x, z) end
+  eq({over(180, 10, 5), over(180, 13, 6), over(180, 6, 5), over(180, 10, 9)}, {true, true, false, false}) -- the buttons are on its right
+  eq({over(270, 10, 2), over(270, 10, 9), over(0, 7, 5), over(0, 14, 5)}, {true, false, true, false})
+end)

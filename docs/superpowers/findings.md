@@ -31,7 +31,7 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 ## TTS Lua traps found while building
 
 - `player.getHoldingObjects()` returns nil for a spectator, not an empty table.
-- `("...long text..."):match("^%s*(.-)%s*$")` fails with "pattern too complex". Trim with two separate `gsub` calls.
+- `("...long text..."):match("^%s*(.-)%s*$")` fails with "pattern too complex". Trim with two separate `gsub` calls. `gmatch("(.-)\n")` fails the same way from about 100 letters a line; `gmatch("[^\n]+")` works.
 - A text box keeps what was typed while it has focus, whatever the script sets. To clear it, replace it with a box under a new name.
 - VisualUI control names allow letters, digits, dots, underscores and hyphens only.
 - `Tables.setTable("None")` deletes every hand zone and makes ten default ones, even when the table is already None. Cards held in hand then spill out. Only call it when `Tables.getTable()` (which returns `Table_None`) differs.

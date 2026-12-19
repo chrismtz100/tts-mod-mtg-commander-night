@@ -42,6 +42,14 @@ function Extras.note(x, text)
   x.note = text ~= "" and text or nil
 end
 
+-- For the other side of a two-sided card: what was added stays, what stood in for that side's own numbers doesn't.
+function Extras.carry(x, facts)
+  local new = Extras.new(facts)
+  for _, name in ipairs({"p", "t", "tp", "tt", "damage", "words", "counters", "note"}) do new[name] = x[name] end
+  if new.loyalty and x.loyalty then new.loyalty = x.loyalty end
+  return new
+end
+
 -- Returns whether anything ended.
 function Extras.endTurn(x)
   local some = x.tp ~= 0 or x.tt ~= 0 or x.damage ~= 0

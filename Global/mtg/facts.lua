@@ -64,7 +64,7 @@ end
 -- The costs of a planeswalker's abilities, in order: "+1", "−3", "0" or "−X".
 function Facts.costs(text)
   local out = {}
-  for line in ((text or "") .. "\n"):gmatch("(.-)\n") do
+  for line in (text or ""):gmatch("[^\n]+") do -- "(.-)\n" is "too complex" for TTS on a long text
     local sign, n = line:gsub("−", "-"):match("^%[?([%+%-]?)([%dX]+)%]?:")
     if n then out[#out + 1] = (sign == "-" and "−" or sign) .. n end
   end
