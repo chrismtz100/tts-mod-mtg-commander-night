@@ -101,11 +101,12 @@ local function extrasPlace(state)
   return {x = x, z = 0, w = Layout.EXTRAS_W / 2, d = Layout.RECT_HALF_GAP + D, added = true}, left, right
 end
 
--- The community board: the clock, the window with the life graph, the counters for cards, and the dice. It lies flat
+-- The community board: the clock, the window with the life graph, the counters for cards, the dice, and the piles of shared cards. It lies flat
 -- and is one board to look at, but each part is a panel of its own. In pixels, 50 to the inch: each part's
 -- left, top, width and height. hw and hd: half its size in inches.
-local HUB = {w = 1160, h = 830, parts = {
+local HUB = {w = 1578, h = 830, parts = {
   console = {26, 24, 400, 374}, window = {444, 24, 690, 374}, shelf = {26, 412, 918, 394}, dice = {958, 412, 176, 394},
+  piles = {1152, 24, 400, 782},
 }}
 HUB.hw, HUB.hd = HUB.w / 100, HUB.h / 100
 Layout.HUB = HUB
@@ -138,8 +139,8 @@ local function rectSpares(extras)
   local out = {}
   for i = 0, 7 do
     local across, along = i % 4, math.floor(i / 4)
-    out[i + 1] = extras.added and {x = extras.x - 6.9 + 4.6 * across, z = -14.8 - 3.4 * along}
-      or {x = extras.x + 14.6 + 3.6 * along, z = extras.z - 6.9 + 4.6 * across}
+    out[i + 1] = extras.added and {x = extras.x - 6.9 + 4.6 * across, z = -17.5 - 3.4 * along}
+      or {x = extras.x + 17.1 + 3.05 * along, z = extras.z - 6.9 + 4.6 * across}
   end
   return out
 end
@@ -179,7 +180,7 @@ local function round(state)
     spares[k] = {x = x, z = z}
   end
   -- No side has more players than another, so the community board stays still, as large as the middle allows.
-  local scale, middle = r + D + RIM, math.min(1.6, (r - 1.56 * size - 1.2) / 14.4)
+  local scale, middle = r + D + RIM, math.min(1.6, (r - 1.56 * size - 1.2) / 18)
   -- With three, its far corners would come close to two life totals, and there is space on the near side.
   local near = 0
   if n == 3 then middle, near = middle * 1.1, -2.2 end
@@ -314,7 +315,7 @@ end
 -- all mat and strip; board 6: the same with a column on the right for the piles; board 7: the piles closer together; board 8: an empty column on the left;
 -- board 9: as today, with the command zone at the left edge of its column; board 10: at the top of it;
 -- board 11: lower; board 12: with the piles on the right lower too;
--- board 13: at the top of their column; board 14: as today, with a small console and a chest in place of the community board. Call it before the slots are changed to today's.
+-- board 13: at the top of their column; board 14: as today, with a small console and a chest in place of the community board; board 15: as today, with a narrower community board. Call it before the slots are changed to today's.
 local OLD = {
   {half = 15, deep = 12, step = 32, z = 16.2},
   {half = 21.5, deep = 12, step = 45, z = 17},
@@ -324,6 +325,7 @@ local OLD = {
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},

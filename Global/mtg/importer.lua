@@ -230,6 +230,21 @@ function Importer.find(job)
   try(1)
 end
 
+-- All cards of a search on Scryfall, page after page. reply(cards), or reply(nil, why not, in words).
+function Importer.list(url, reply)
+  local cards = {}
+  local function page(address)
+    ask({wanted = function() return true end}, "GET", address, nil, function(data, problem)
+      if not data then return reply(nil, TOKEN_PROBLEMS[problem]) end
+      for _, card in ipairs(data.data or {}) do cards[#cards + 1] = card end
+      Wait.time(function()
+        if data.has_more and data.next_page then page(data.next_page) else reply(cards) end
+      end, PAUSE)
+    end)
+  end
+  page(url)
+end
+
 -- Puts one card face up on a clear part of the mat. job: seat, card, allowed(), done(ok, message).
 function Importer.place(job)
   Mover.whenIdle(function()

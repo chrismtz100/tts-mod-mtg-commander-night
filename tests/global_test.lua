@@ -150,7 +150,9 @@ local function world()
   Hands = {getHands = function() return having(function(o) return o.type == "Hand" end) end}
   JSON = {encode = function(v) return v end, decode = function(v) return v end}
   Global = {}
+  w.forPiles = {} -- what the community board's piles ask on loading: apart, so that tests see their own questions
   WebRequest = {custom = function(url, method, _, body, headers, reply)
+    if url:find("include%3Aextras", 1, true) then w.forPiles[#w.forPiles + 1] = {url = url, reply = reply} return end
     w.asked[#w.asked + 1] = {url = url, method = method, body = body, headers = headers, reply = reply}
   end, get = function(url, reply) w.looked[#w.looked + 1] = {url = url, reply = reply} end}
   Lighting = {ambient_type = 1, setAmbientSkyColor = function() end, setAmbientEquatorColor = function() end,
@@ -920,7 +922,7 @@ play("a deck that lands while its player looks for a card leaves the window open
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 14 do
+  for board = 1, 15 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -932,7 +934,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
     saved.seats.Green.partner, saved.turn = true, "Red"
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
-    local places = board == 14 and {{18.7, 4.02}, {-18.7, 7.7}, {3, 2}}
+    local places = board >= 14 and {{18.7, 4.02}, {-18.7, 7.7}, {3, 2}}
       or board == 12 and {{18.7, 3.8}, {-18.7, 7.7}, {3, 2}}
       or (board == 11 or board == 13) and {{18.7, 4.88}, {-18.7, 7.7}, {3, 2}}
       or board == 10 and {{18.7, 4.88}, {-18.7, 8.7}, {3, 2}}
@@ -969,7 +971,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 15)
+    saved = onSave(); eq(saved.board, 16)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -998,6 +1000,21 @@ play("a token taken from the pile is replaced, also when several go at once", fu
   inside[11] = {Memo = kind}; take(1); w.pass(0.5); eq(#inside, 10) -- one was put back first
   pile.destruct(); onObjectLeaveContainer(pile, out); w.pass(0.5)
   eq(#inside, 10)
+end)
+
+play("a pile is refilled only once nobody looks through it or holds it, or TTS would throw the card out", function(w)
+  local host = table2(w)
+  press(w, host); answer(w, deckOf(1, 3)); answer(w, MADE); answer(w, TOKENS)
+  local pile = piles()[3].o
+  local inside, kind = pile.data.ContainedObjects, pile.getObjects()[1].memo
+  local out = w.object({type = "Card", Memo = kind, name = "Treasure"})
+  local function take() table.remove(inside); onObjectLeaveContainer(pile, out) end
+  onObjectSearchStart(pile, "Red"); onObjectSearchStart(pile, "Blue"); take(); take(); w.pass(1); eq(#inside, 8)
+  onObjectSearchEnd(pile, "Red"); w.pass(1); eq(#inside, 8)
+  onObjectSearchEnd(pile, "Blue"); w.pass(1); eq(#inside, 10)
+  pile.held_by_color = "Red"; take(); w.pass(1); eq(#inside, 9)
+  pile.held_by_color = nil; w.pass(0.05); onObjectSearchStart(pile, "Red"); w.pass(1); eq(#inside, 9) -- opened while the copy was being made
+  onObjectSearchEnd(pile, "Red"); w.pass(1); eq(#inside, 10)
 end)
 
 play("the dice chest keeps one of each, and other containers are left alone", function(w)
@@ -1167,24 +1184,146 @@ play("the counters stay on the community board when it turns, and there is still
   eq(#getObjectsWithTag("mtg-stock"), 30)
 end)
 
-play("the window, the monarch, the initiative and day and night are for everyone with a seat", function(w)
+play("the window is for everyone with a seat", function(w)
   local host, bo = table2(w)
   local s, guest = MTG.state(), w.person("Gus", "Grey")
-  local function press(p, id, button) w.click(p, "mtg-console", id, button, "pointer-down") end
-  press(bo, "monarch", "0"); eq(s.held.monarch, "Blue"); eq(w.panel("mtg-console").doc.nodes["monarch.value"].props.text, "Bo")
-  press(host, "monarch", "0"); eq(s.held.monarch, "Red")
-  press(guest, "monarch", "0"); eq({s.held.monarch, guest.heard[#guest.heard]}, {"Red", "Take a seat first."})
-  press(host, "monarch", "1"); eq(s.held.monarch, nil)
-  press(bo, "initiative", "0"); eq(s.held.initiative, "Blue")
-  local days = {}
-  for i, button in ipairs({"0", "0", "0", "1"}) do press(bo, "day", button); days[i] = s.held.day or "neither" end
-  eq(days, {"Day", "Night", "Day", "neither"})
+  w.click(guest, "mtg-window", "window.count"); eq({s.window.show, guest.heard[#guest.heard]}, {"life", "Take a seat first."})
   w.click(bo, "mtg-window", "window.count"); eq(w.panel("mtg-window").doc.nodes["kind.1"].props.text, "Poison")
   w.click(bo, "mtg-window", "window.life"); w.click(bo, "mtg-window", "step.round"); eq(s.window, {show = "life", step = "round"})
   w.click(bo, "mtg-window", "step.nonsense"); eq(s.window.step, "round")
   w.click(bo, "mtg-console", "clocks"); eq(s.turn, nil) -- still only the host's
   local before = #getObjects()
   w.click(bo, "mtg-dice", "take.d6"); w.click(guest, "mtg-dice", "take.d6"); eq(#getObjects(), before + 1)
+end)
+
+-- The piles of shared cards
+
+local function printed(name, layout, uses, kind)
+  local card = {id = name:gsub("%W", ""), oracle_id = "o-" .. name, name = name, layout = layout or "token", type_line = kind or "Card", all_parts = {}}
+  local front, back = name:match("^(.-) // (.+)$")
+  if front then card.layout, card.card_faces = "double_faced_token", {{name = front, type_line = "Card"}, {name = back, type_line = "Card"}} end
+  for i = 1, uses or 0 do card.all_parts[i] = {} end
+  return card
+end
+local function named()
+  local out = {printed("City's Blessing // Elemental")} -- Scryfall sends this along
+  for _, name in ipairs({"City's Blessing", "Day // Night", "Dungeon of the Mad Mage", "Lost Mine of Phandelver", "Start Your Engines! // Max Speed",
+    "The Monarch", "The Ring // The Ring Tempts You", "Tomb of Annihilation", "Undercity // The Initiative"}) do out[#out + 1] = printed(name) end
+  return out
+end
+local function reply(w, cards, more)
+  local question = table.remove(w.forPiles, 1)
+  question.reply(cards and {response_code = 200, text = {data = cards, has_more = more ~= nil, next_page = more}} or {is_error = true})
+  w.pass(0.5)
+  return question.url
+end
+local function pileOf(key)
+  local found = nil
+  for _, o in ipairs(getObjects()) do if (o.memo or ""):match("^mtg%-pile:(%a+)") == key then eq(found, nil); found = o end end
+  return found
+end
+local function fillPiles(w)
+  reply(w, named())
+  reply(w, {printed("Ajani Emblem"), printed("The Ring // The Ring Tempts You"), printed("Vraska Emblem")})
+  reply(w, {printed("Axe", nil, 1), printed("Clue", nil, 5), printed("Treasure", nil, 9)})
+end
+local function inside(pile) -- nicknames from the top
+  local out = {}
+  for i, card in ipairs(pile.data.ContainedObjects) do out[#pile.data.ContainedObjects + 1 - i] = card.Nickname:match("^[^\n]+") end
+  return out
+end
+local function count(pile, memo)
+  local n = 0
+  for _, card in ipairs(pile.data.ContainedObjects) do if card.Memo == memo then n = n + 1 end end
+  return n
+end
+
+play("the community board gets four piles from Scryfall, once", function(w)
+  table2(w)
+  eq(#w.forPiles, 1); fillPiles(w); eq(#w.forPiles, 0)
+  local status, dungeons = pileOf("status"), pileOf("dungeons")
+  local top = inside(status)
+  eq({#top, top[1], top[2], top[3], top[4], top[5], top[6], top[7]},
+    {15, "The Monarch", "The Initiative", "Day", "City's Blessing", "Start Your Engines!", "The Ring", "City's Blessing"})
+  eq({count(status, "status:one:TheMonarch"), count(status, "status:many:CitysBlessing")}, {1, 4})
+  eq({#inside(dungeons), inside(dungeons)[1], dungeons.data.ContainedObjects[12].States}, {12, "Undercity"}) -- no second Initiative behind it
+  eq({inside(pileOf("emblems"))[1], inside(pileOf("emblems"))[2], inside(pileOf("emblems"))[3]}, {"Vraska Emblem", "Ajani Emblem", "Vraska Emblem"})
+  eq({inside(pileOf("tokens"))[1], inside(pileOf("tokens"))[2], inside(pileOf("tokens"))[3]}, {"Treasure", "Axe", "Clue"})
+  local initiative = status.data.ContainedObjects[14]
+  eq({initiative.Memo, initiative.States["2"].Nickname, initiative.States["2"].Memo}, {"status:one:UndercityTheInitiative", "Undercity\nCard", "status:one:UndercityTheInitiative"})
+  eq({status.locked, MTG.Mover.looseObjects()[1]}, {false})
+  local hub = MTG.Layout.compute(MTG.state()).hub
+  local lx, lz = MTG.Layout.toLocal(hub, status.at.x, status.at.z)
+  eq({lx > 6, lz > 0, lx < MTG.Layout.HUB.hw}, {true, true, true})
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
+  eq(#w.forPiles, 0); eq(pileOf("status") == status, true)
+end)
+
+play("a long answer comes in pages, and a pile that can't be had is asked for again on the next load", function(w)
+  local host = table2(w)
+  reply(w, nil)
+  reply(w, {printed("Ajani Emblem")}, "https://next.page/?include%3Aextras"); eq(#w.forPiles, 1)
+  eq(reply(w, {printed("Vraska Emblem")}), "https://next.page/?include%3Aextras")
+  reply(w, {})
+  eq(#MTG.state().piles.emblems, 2)
+  local last = host.heard[#host.heard]
+  eq({last:find("Game status, Dungeons, Common tokens", 1, true) ~= nil, pileOf("status"), pileOf("emblems") ~= nil}, {true, nil, true})
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  reply(w, named()); eq(pileOf("status") ~= nil, true)
+  eq(w.forPiles[1].url:find("creature", 1, true) ~= nil, true) -- not the emblems again
+end)
+
+play("cards taken from a pile are refilled, but there is only one Monarch, and it can be put back", function(w)
+  table2(w); fillPiles(w)
+  local status = pileOf("status")
+  local cards = status.data.ContainedObjects
+  local function take(memo)
+    for i = #cards, 1, -1 do if cards[i].Memo == memo then
+      table.remove(cards, i)
+      local card = w.object({type = "Card", Memo = memo, Transform = {posX = 0, posY = 1, posZ = 0, rotX = 0, rotY = 0, rotZ = 0, scaleX = 1.1, scaleZ = 1.1}})
+      onObjectLeaveContainer(status, card); w.pass(0.5)
+      return card
+    end end
+  end
+  local monarch, blessing = take("status:one:TheMonarch"), take("status:many:CitysBlessing")
+  eq({count(status, "status:one:TheMonarch"), count(status, "status:many:CitysBlessing")}, {0, 4})
+  eq(monarch.scale.x, 1.4)
+  eq(tryObjectEnterContainer(status, monarch), true)
+  eq(tryObjectEnterContainer(status, blessing), false); w.pass(0.2); eq(blessing.gone, true) -- it has enough of them
+  eq(monarch.gone, nil)
+  local other, treasure = w.object({type = "Card", Memo = "x"}), w.object({type = "Card", Memo = "tokens:many:Treasure"})
+  eq({tryObjectEnterContainer(status, other), tryObjectEnterContainer(status, treasure), tryObjectEnterContainer(status, pileOf("tokens"))}, {false, false, false})
+  eq(tryObjectEnterContainer(w.object({type = "Deck"}), pileOf("tokens")), false)
+  w.pass(0.2); eq({other.gone, treasure.gone}, {})
+  -- someone deletes the whole pile while the Monarch is out: the next one has no Monarch
+  status.destruct(); MTG.Board.sync(MTG.state())
+  eq({count(pileOf("status"), "status:one:TheMonarch"), count(pileOf("status"), "status:one:DayNight")}, {0, 1})
+end)
+
+play("a pile that is moved goes back, a split one stays one, and a new game makes full ones", function(w)
+  local host = table2(w); fillPiles(w)
+  local status = pileOf("status")
+  local x = status.at.x
+  status.at = {x = 0, y = 1, z = 0}; onObjectDrop("Red", status); eq(status.at.x, x)
+  local part = w.object({type = "Deck", Memo = status.memo, ContainedObjects = {}})
+  MTG.Board.sync(MTG.state()); eq({part.memo, pileOf("status") == status}, {"", true})
+  table.remove(status.data.ContainedObjects) -- the Monarch
+  local monarch = w.object({type = "Card", Memo = "status:one:TheMonarch"})
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3)
+  eq({monarch.gone, part.gone, status.gone}, {true, true, true})
+  eq({inside(pileOf("status"))[1], #inside(pileOf("status")), #w.forPiles}, {"The Monarch", 15, 0})
+end)
+
+play("the piles follow the community board when a seat is added", function(w)
+  local host = table2(w); fillPiles(w)
+  w.click(host, "mtg-settings", "players.1"); w.pass(8)
+  local hub = MTG.Layout.compute(MTG.state()).hub
+  for key, side in pairs({status = -1, dungeons = 1}) do
+    local lx = MTG.Layout.toLocal(hub, pileOf(key).at.x, pileOf(key).at.z)
+    near(lx, (1152 + 200 + side * 100 - 789) / 50); eq({pileOf(key).turned.y, pileOf(key).locked}, {180, false})
+  end
 end)
 
 play("the graph gets a point each time a turn is passed", function(w)

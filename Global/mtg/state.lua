@@ -37,7 +37,7 @@ end
 
 function State.new()
   return {
-    board = 15, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 16, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)
@@ -45,7 +45,7 @@ function State.new()
     alarm = {on = false, min = 10, fired = false},
     history = {}, -- everyone's life at the start and after each turn: see history.lua
     window = {show = "life", step = "turn"}, -- what the community board's window shows
-    held = {}, -- monarch and initiative: whose it is. day: "Day" or "Night", once it has been either
+    piles = {}, -- the cards in each pile on the community board, once Scryfall has said: see piles.lua
   }
 end
 
@@ -91,7 +91,6 @@ function State.removeSeat(s, colour)
   s.seats[colour], s.slots[colour] = nil, nil
   for _, seat in pairs(s.seats) do seat.dmg[colour] = nil end
   for _, point in ipairs(s.history) do point.life[colour] = nil end
-  for _, what in ipairs({"monarch", "initiative"}) do if s.held[what] == colour then s.held[what] = nil end end
   syncOrder(s)
 end
 
@@ -157,16 +156,6 @@ function State.worstDamage(seat)
   local most = 0
   for _, pair in pairs(seat.dmg) do most = math.max(most, pair[1] or 0, pair[2] or 0) end
   return most
-end
-
--- The monarch and the initiative: one player at a time, or nobody.
-function State.hold(s, what, colour)
-  if what == "monarch" or what == "initiative" then s.held[what] = colour and s.seats[colour] and colour or nil end
-end
-
--- Day becomes night and night becomes day. Once the game has one it always has one, so back to neither is only a correction.
-function State.turnDay(s, back)
-  if back then s.held.day = nil else s.held.day = s.held.day == "Day" and "Night" or "Day" end
 end
 
 function State.dropCounter(s, colour, i)
@@ -265,7 +254,7 @@ function State.newGame(s)
   end
   s.turn, s.alarm.fired = nil, false
   s.round, s.starter, s.passed = 1, nil, nil
-  s.history, s.held = {}, {}
+  s.history = {}
   s.clocks = {game = 0, turn = 0, running = false}
 end
 
@@ -279,6 +268,7 @@ function State.save(s) return copy(s) end
 function State.load(saved)
   local s = fill(copy(saved or {}), State.new())
   for _, seat in pairs(s.seats) do fill(seat, newSeat(s.startLife)) end
+  s.held = nil -- older saves: who was the monarch and so on. There are cards for that now
   return s
 end
 

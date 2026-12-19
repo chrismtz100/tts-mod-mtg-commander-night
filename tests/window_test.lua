@@ -5,6 +5,7 @@ local Clocks = require("mtg.clocks")
 local Console = require("mtg.panels.console")
 local Shelf = require("mtg/panels/shelf")
 local Chest = require("mtg.panels.chest")
+local PilesPanel = require("mtg/panels/piles")
 
 local function game(n, turns)
   local s = State.new()
@@ -47,7 +48,7 @@ test("everything on the community board fits its part, also with eight players a
       end
     end
   end
-  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(Chest.document(), "dice")
+  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(Chest.document(), "dice"); check(PilesPanel.document(), "piles")
 end)
 
 test("a line runs from each point to the next, and level stretches are one piece", function()

@@ -273,3 +273,14 @@ Checked in TTS, alone:
 | Monarch, day, a d20 from its button | Right; the die landed on the mat of who pressed |
 
 Not checked: dragging a marker with a real mouse and whether a quick real click sends it to your mat, loading a real save from before this round (covered by `tests/`), a rectangle with 8 on screen, pointing at the graph, a point for every board turn in a real game (covered by `tests/`), and another person's screen.
+
+## Piles of shared cards (2026-12-18)
+
+- **A deck or bag that someone is searching or holding takes no cards.** `putObject` then throws the card out above it. The imported token piles had this fault too; `refill.lua` now waits.
+- TTS's Search window lists a deck from the bottom card up. It has a box to filter by name.
+- A card that falls on a deck joins it without a player dropping it, and `tryObjectEnterContainer` is asked first.
+- A card's other state needs a memo of its own, or it loses it when flipped.
+
+Checked in TTS, alone: the three questions to Scryfall and all four piles; the Search window with 89 emblems; cards taken by script and through Search, with the window left open; a two-sided single card and an extra copy put back; a card on the wrong pile; a whole pile dragged away; 2 and 3 players on a rectangle and 3 on a round table; clearing the table for a new game.
+
+Not checked: two people searching at once, how long the pictures take for someone who joins, dragging with a real mouse, and New game from its button (covered by `tests/`).

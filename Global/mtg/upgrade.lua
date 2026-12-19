@@ -10,7 +10,8 @@
 -- board 12: deck, grave and exile are lower, with Import above them.
 -- board 13: those three are back where they were in board 11, with Import below them.
 -- board 14: all four are a little lower, with space above the deck.
--- Today's is board 15: the boards are the same, but the community board takes the place of the console and the chest.
+-- board 15: the boards are the same, but the community board takes the place of the console and the chest.
+-- Today's is board 16: the community board is wider, with piles of cards on its right.
 local Layout = require("mtg.layout")
 local SeatPanel = require("mtg.panels.seat")
 local Room = require("mtg.room")
@@ -56,8 +57,9 @@ local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0, [10] = 0, [11] = 0, [12] 
 local LOWEST = SeatPanel.MAT_BOTTOM + 1.8 -- for the middle of a card on the mat
 local MAT_TOP = Layout.D / 2
 
--- board: 1 to 14; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+-- board: 1 to 15; first: is it one of the very first saves? partner(colour): has that seat two commanders?
 function Upgrade.new(board, first, partner)
+  if board == 15 then return {hand = 0, place = function(_, lx, lz) return lx, lz, 0 end} end -- nothing on the seats has moved since
   local zone, piles, mat = ZONES[board == 1 and first and "first" or board], PILES[board], MATS[board]
   local up = {hand = Layout.D / 2 - DEEP[board]} -- the hand and the mat's top edge are this much further from the board's middle
   function up.place(colour, lx, lz)

@@ -19,6 +19,8 @@ local CannonPanel = require("mtg/panels/cannon") -- new files need slashes in th
 local CountersPanel = require("mtg.panels.counters")
 local Window = require("mtg/panels/window")
 local Shelf = require("mtg/panels/shelf")
+local Piles = require("mtg/piles")
+local PilesPanel = require("mtg/panels/piles")
 local Avatars = require("mtg.avatars")
 local Cannon = require("mtg.cannon")
 local Dice = require("mtg.dice")
@@ -52,6 +54,7 @@ local asking = {}    -- people waiting for the host's answer, first come first
 
 Mover.init(function() return s end, function(new) s = new end)
 Importer.init(function() return s end)
+Piles.init(function() return s end)
 
 local function occupied()
   local out = {}
@@ -114,6 +117,7 @@ local function refresh()
   end
   ChestPanel.update(s)
   Shelf.update(s)
+  PilesPanel.update(s)
   Window.update(s, ctx)
   CountersPanel.update(countering, nameTries)
   CannonPanel.update(aiming, s.seats)
@@ -874,9 +878,6 @@ local hostActions = {
 local sharedActions = {
   window = function(a, what) if Window.TABS[what] then s.window.show = what end end,
   step = function(a, what) if Window.STEPS[what] then s.window.step = what end end,
-  monarch = function(a) if clicked(a) ~= 0 then State.hold(s, "monarch", clicked(a) == 1 and a.actor or nil) end end,
-  initiative = function(a) if clicked(a) ~= 0 then State.hold(s, "initiative", clicked(a) == 1 and a.actor or nil) end end,
-  day = function(a) if clicked(a) ~= 0 then State.turnDay(s, clicked(a) == -1) end end,
   othercounter = function(a) countering[a.actor] = {seat = a.actor, name = "", card = true} end,
   take = function(a, kind) -- a die for their own mat
     if not Dice.isKind(kind) then return end
@@ -922,12 +923,15 @@ function onObjectPickUp(colour, object)
   if object.hasTag(Cannon.SHOT) then object.removeTag(Cannon.SHOT) end -- it is theirs now
 end
 
-function onObjectLeaveContainer(container, object) Refill.left(container, object) end
+function onObjectLeaveContainer(container, object)
+  Refill.left(container, object)
+  Piles.left(container, object)
+end
 
 function onObjectDrop(colour, object)
   if Dice.isDie(object) then return loadCannon(colour, object) end
   if object.hasTag(Marker.TAG) then return markerDropped(colour, object) end
-  if object.type ~= "Card" then return end
+  if Piles.dropped(object) or object.type ~= "Card" then return end
   Wait.condition(function()
     if object.isDestroyed() then return end
     local seat, i, name = Tools.commanderAt(s, object)
@@ -940,6 +944,8 @@ function onObjectDrop(colour, object)
 end
 
 function tryObjectEnterContainer(container, object)
+  local may = Piles.mayEnter(container, object)
+  if may ~= nil then return may end
   return Tools.mayMerge(s, container, object)
 end
 
@@ -961,6 +967,7 @@ local function peopleChanged()
 end
 
 function onPlayerChangeColor(colour)
+  Refill.searching(colour, nil)
   Mover.setSearching(colour, false) -- whoever sat here before may have left mid-search
   peopleChanged()
   Wait.time(function() -- after TTS's own camera reset for a new colour
@@ -972,7 +979,7 @@ function onPlayerConnect(player)
   peopleChanged()
 end
 function onPlayerDisconnect(player)
-  Mover.setSearching(player.color, false)
+  Mover.setSearching(player.color, false); Refill.searching(player.color, nil)
   choosing[player.color], importing[player.color], countering[player.color], aiming[player.color] = nil, nil, nil, nil
   for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
   joining[player.steam_id], choosers[player.steam_id] = nil, nil
@@ -990,8 +997,12 @@ function onObjectSpawn(object)
   end, 2)
 end
 
-function onObjectSearchStart(object, colour) Mover.setSearching(colour, true) end
-function onObjectSearchEnd(object, colour) Mover.setSearching(colour, false) end
+function onObjectSearchStart(object, colour)
+  Mover.setSearching(colour, true); Refill.searching(colour, object)
+end
+function onObjectSearchEnd(object, colour)
+  Mover.setSearching(colour, false); Refill.searching(colour, nil)
+end
 
 function onSave()
   local saved = State.save(s)
@@ -1025,6 +1036,10 @@ function onLoad(saved)
       for _, p in ipairs(Player.getPlayers()) do choosers[p.steam_id] = true end
     end
     peopleChanged()
+    Piles.fetch(function(message)
+      local h = host()
+      if h then tell(h.color, message) end
+    end)
     Wait.time(function()
       if rewound then return end
       for colour in pairs(occupied()) do View.center(s, Player[colour]) end
@@ -1039,7 +1054,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Stock = Stock, Window = Window, Avatars = Avatars, Refill = Refill,
+  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

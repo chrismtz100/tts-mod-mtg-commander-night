@@ -11,15 +11,35 @@ local function holds(container, kind)
   return n
 end
 
+Refill.PILE = "mtg-pile:" -- how the memo of a pile on the community board starts: see piles.lua
 local function keeps(container)
-  return tonumber((container.memo or ""):match("^tokens:(%d+)$")) or container.hasTag("refill") and 1
+  local memo = container.memo or ""
+  return tonumber(memo:match("^tokens:(%d+)$") or memo:match("^mtg%-pile:%a+:(%d+)$")) or container.hasTag("refill") and 1
+end
+
+local function single(kind) return kind:match("^%a+:one:") ~= nil end
+
+-- Has it as many of this kind as it should, counting those on their way?
+function Refill.full(container, kind)
+  return holds(container, kind) + (coming[container.guid .. " " .. kind] or 0) >= (single(kind) and 1 or keeps(container))
+end
+
+local searched = {} -- player colour -> the container they look through
+-- container: nil when they are done, or have left.
+function Refill.searching(colour, container) searched[colour] = container and container.guid or nil end
+
+-- TTS throws a card out again if the container is being searched or held.
+local function ready(container)
+  if container.isDestroyed() then return true end
+  for _, guid in pairs(searched) do if guid == container.guid then return false end end
+  return not container.held_by_color
 end
 
 function Refill.left(container, thing)
   local kind, wanted = thing.memo, keeps(container)
-  if not wanted or not kind or kind == "" then return end
+  if not wanted or not kind or kind == "" or single(kind) then return end
   local data, key = thing.getData(), container.guid .. " " .. kind
-  Wait.frames(function()
+  local function refill()
     if container.isDestroyed() or holds(container, kind) + (coming[key] or 0) >= wanted then return end
     coming[key] = (coming[key] or 0) + 1
     local p, r, t = container.getPosition(), container.getRotation(), data.Transform
@@ -28,8 +48,14 @@ function Refill.left(container, thing)
     data.GUID, data.Locked = nil, false
     spawnObjectData({data = data, callback_function = function(copy)
       coming[key] = coming[key] > 1 and coming[key] - 1 or nil
-      if container.isDestroyed() then copy.destruct() else container.putObject(copy) end
+      if container.isDestroyed() then return copy.destruct() end
+      if ready(container) then return container.putObject(copy) end
+      copy.destruct() -- someone opened or took it meanwhile
+      Wait.condition(refill, function() return ready(container) end)
     end})
+  end
+  Wait.frames(function()
+    if ready(container) then refill() else Wait.condition(refill, function() return ready(container) end) end
   end, 1)
 end
 

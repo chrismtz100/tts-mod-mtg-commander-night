@@ -274,12 +274,11 @@ test("some counters start at one and can't go past a number", function()
   eq({State.count(s, "Red", 2, 9), State.count(s, "Red", 3, 1), State.count(s, "Red", 3, -1), State.count(s, "Red", 9, 1)}, {3, 0, -1, 0})
 end)
 
-test("the monarch's seat going away leaves no monarch, and a new game clears what the table shares", function()
-  local s = State.new()
-  for _ = 1, 3 do State.addSeat(s) end
-  State.hold(s, "monarch", "Blue"); State.hold(s, "initiative", "Red"); State.hold(s, "monarch", "Pink"); eq(s.held.monarch, nil)
-  State.hold(s, "monarch", "Blue"); State.removeSeat(s, "Blue"); eq(s.held, {initiative = "Red"})
-  State.newGame(s); eq(s.held, {})
+test("who was the monarch is dropped from an older save, and a new game keeps the piles' cards", function()
+  local s = State.load({held = {monarch = "Red", day = "Day"}})
+  eq({s.held, s.piles}, {nil, {}})
+  s.piles.status = {{id = "a"}}
+  State.newGame(s); eq(s.piles.status, {{id = "a"}})
 end)
 
 test("older saves get a poison counter, and keep theirs if they have them", function()

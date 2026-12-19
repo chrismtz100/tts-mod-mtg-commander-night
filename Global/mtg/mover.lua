@@ -45,7 +45,9 @@ function Mover.plan(objects, before, after, keep, remap)
 end
 
 -- Part of the table itself, not something players brought or took.
+local function isPile(o) return (o.memo or ""):sub(1, 9) == "mtg-pile:" end -- on the community board: see piles.lua
 local function isOurs(o)
+  if isPile(o) then return true end
   for _, tag in ipairs(o.getTags()) do if tag:sub(1, 4) == "mtg-" then return true end end
   return false
 end
@@ -63,9 +65,10 @@ function Mover.looseObjects()
 end
 
 -- Leaves only the table itself: takes away every card, marker, die and bag, also those in hands.
+-- The piles on the community board go too, so that Board.sync makes full ones.
 function Mover.clearTable()
   for _, o in ipairs(getObjects()) do
-    if o.type ~= "Hand" and not isOurs(o) and not o.isDestroyed() then o.destruct() end
+    if o.type ~= "Hand" and (isPile(o) or not isOurs(o)) and not o.isDestroyed() then o.destruct() end
   end
 end
 

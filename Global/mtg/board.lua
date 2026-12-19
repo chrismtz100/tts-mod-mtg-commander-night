@@ -243,6 +243,7 @@ function Board.sync(s, loading)
   for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
   syncHub(layout.hub)
   if Board.stock then Board.stock(layout.hub) end
+  if Board.piles then Board.piles(layout.hub) end
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
   for _, name in ipairs({"settings", "scores", "join", "picker", "import", "counters", "cannonwin"}) do
@@ -254,7 +255,7 @@ function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
--- name: console, window or shelf (on the community board), settings, scores, join (the seat window), picker (Board Settings),
+-- name: console, window, shelf or piles (on the community board), settings, scores, join (the seat window), picker (Board Settings),
 -- import, counters or cannonwin (the cannon window)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 

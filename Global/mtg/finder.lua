@@ -5,7 +5,7 @@ local Finder = {}
 Finder.MOST = 8 -- suggestions shown at once
 local SEARCH = "https://api.scryfall.com/cards/search?unique=cards&order=edhrec&q=" -- most used in Commander first
 
-local function encode(text)
+function Finder.encode(text)
   return (text:gsub("[^%w%-%._~]", function(c) return string.format("%%%02X", c:byte()) end))
 end
 
@@ -31,7 +31,7 @@ function Finder.urls(text)
   if #table.concat(words(text)) < 2 then return {} end
   local out = {}
   for _, query in ipairs({table.concat(typed, " "), table.concat(starts, " "), first or ""}) do
-    if query ~= "" then out[#out + 1] = SEARCH .. encode(query .. " game:paper") end
+    if query ~= "" then out[#out + 1] = SEARCH .. Finder.encode(query .. " game:paper") end
   end
   return out
 end
