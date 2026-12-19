@@ -44,6 +44,7 @@ function Mover.plan(objects, before, after, keep, remap)
   return plan
 end
 
+-- Part of the table itself, not something players brought or took.
 local function isOurs(o)
   for _, tag in ipairs(o.getTags()) do if tag:sub(1, 4) == "mtg-" then return true end end
   return false
@@ -59,6 +60,13 @@ function Mover.looseObjects()
     if o.type ~= "Hand" and not inHand[o.guid] and not isOurs(o) then out[#out + 1] = o end
   end
   return out
+end
+
+-- Leaves only the table itself: takes away every card, marker, die and bag, also those in hands.
+function Mover.clearTable()
+  for _, o in ipairs(getObjects()) do
+    if o.type ~= "Hand" and not isOurs(o) and not o.isDestroyed() then o.destruct() end
+  end
 end
 
 -- Cards and decks on a seat, plus its hand.

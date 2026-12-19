@@ -1195,7 +1195,7 @@ play("the graph gets a point each time a turn is passed", function(w)
   local h = MTG.state().history
   eq({#h, h[1].life.Blue, h[2].life.Blue, h[2].by, h[3].last}, {3, 40, 39, "Red", true})
   eq(w.panel("mtg-window").doc.nodes["life.2"].props.text, "39")
-  w.click(host, "mtg-settings", "newgame"); w.confirm(); eq(#MTG.state().history, 0)
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3); eq(#MTG.state().history, 0)
 end)
 
 play("the host sets whose turn it is", function(w)
@@ -1308,10 +1308,46 @@ play("Set turn and New game call the roll off, and cannons can't be fired during
   w.click(bo, "mtg-seat", "fire"); w.pass(0.1); eq(fired, {Red = 1, Blue = 1})
   w.click(host, "mtg-console", "setturn"); w.click(host, "mtg-settings", "turn.Blue"); w.pass(5)
   eq(MTG.state().turn, "Blue")
-  w.click(host, "mtg-settings", "newgame"); w.confirm()
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3)
   w.click(host, "mtg-console", "clocks"); w.pass(0.3)
   w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(5)
   eq({MTG.state().turn, MTG.state().clocks.running, clockLabel(w)}, {nil, false, "Start"})
+end)
+
+play("New game takes away everything that wasn't on the table at first, and nothing else", function(w)
+  local host = table2(w)
+  local function ours() local n = 0; for _, o in ipairs(getObjects()) do if o.type == "Hand" or o.getTags()[1] and o.getTags()[1]:sub(1, 4) == "mtg-" then n = n + 1 end end return n end
+  local before = ours()
+  eq(#getObjects(), before)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  local marker = w.object({Tags = {MTG.Marker.TAG}, x = pose.x, z = pose.z})
+  local taken = getObjectsWithTag("mtg-stock")[1]
+  onObjectPickUp("Red", taken); w.pass(1) -- another takes its place
+  local things = {marker, taken, w.object({type = "Card", x = pose.x, z = pose.z}), w.object({type = "Deck", x = pose.x, z = pose.z}),
+    w.object({type = "Dice", x = 0, z = 0}), w.object({type = "Bag", Tags = {"removed-seat"}, x = 70, z = 0})}
+  local inHand = w.object({type = "Card"})
+  local players = Player
+  Player = setmetatable({getPlayers = players.getPlayers}, {__index = function(_, colour)
+    local p = players[colour]
+    return setmetatable({getHandObjects = function() return colour == "Red" and not inHand.gone and {inHand} or {} end}, {__index = p})
+  end})
+  MTG.state().seats.Red.life = 12
+  local stored, store = nil, storeRewindState -- the rewind point must come before anything is gone
+  function storeRewindState(done, ...) stored = not marker.gone and MTG.state().seats.Red.life; return store(done, ...) end
+  w.click(host, "mtg-settings", "newgame")
+  w.pass(1); eq(marker.gone, nil) -- not before the host says yes
+  w.confirm(); w.pass(3)
+  for _, o in ipairs(things) do eq(o.gone, true) end
+  eq({inHand.gone, stored, MTG.state().seats.Red.life}, {true, 12, 40})
+  eq({#getObjects(), #getObjectsWithTag("mtg-stock")}, {before, 30})
+end)
+
+play("New game stops an import that is under way", function(w)
+  local host = table2(w)
+  local stopped, cancel = {}, MTG.Importer.cancel
+  MTG.Importer.cancel = function(colour) stopped[colour] = true; cancel(colour) end
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3)
+  eq(stopped, {Red = true, Blue = true})
 end)
 
 play("End turn counts turns and rounds, and Set turn doesn't", function(w)

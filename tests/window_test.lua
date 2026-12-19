@@ -19,12 +19,15 @@ end
 local ctx = {names = {Red = "Somebody with a long name"}}
 
 local function check(d, name)
-  local root, n = d.nodes.root.style, 0
+  local root, n, cut = d.nodes.root.style, 0, {}
+  for _, node in pairs(d.nodes) do -- what lies in a control that cuts off its content can't stick out
+    if node.style.overflow == "hidden" then for _, id in ipairs(node.children or {}) do cut[id] = true end end
+  end
   for id, node in pairs(d.nodes) do
     n = n + 1
     if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
     local b = node.style
-    if id ~= "root" and not b.rotateZ and (b.left < -0.01 or b.top < -0.01 or b.left + b.width > root.width + 0.01 or b.top + b.height > root.height + 0.01) then
+    if id ~= "root" and not cut[id] and not b.rotateZ and (b.left < -0.01 or b.top < -0.01 or b.left + b.width > root.width + 0.01 or b.top + b.height > root.height + 0.01) then
       error(name .. ": " .. id .. " is outside its panel")
     end
   end

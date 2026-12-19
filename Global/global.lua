@@ -858,8 +858,15 @@ local hostActions = {
   alarm = function(a, on) Clocks.setAlarm(s, on == "on", s.alarm.min) end,
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function()
-    confirmed(true, "Start a new game? Life, tax, damage, commanders and clocks reset. Cards stay where they are.",
-      function() catchUp(); State.newGame(s); rollOff, shots, recent = nil, {}, {}; syncTurns(); refresh() end)
+    confirmed(true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, damage and clocks reset. Seats and playmats stay. Rewind can bring it back.",
+      function()
+        resize(function(new) catchUp(); State.newGame(new) end, nil, function(go) -- after the rewind point is saved
+          for colour in pairs(s.seats) do Importer.cancel(colour) end -- or its deck would still arrive
+          rollOff, shots, recent = nil, {}, {}
+          Mover.clearTable()
+          go()
+        end)
+      end)
   end,
 }
 

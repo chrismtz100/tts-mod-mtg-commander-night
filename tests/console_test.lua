@@ -23,6 +23,38 @@ test("the clock button says what it will do", function()
   eq(console(s).clocks.props.label, "Resume")
 end)
 
+test("the host's buttons have a colour and an icon for what they do", function()
+  local s = game(2)
+  local function look() local b = console(s).clocks; return {b.props.icon, b.style.background, b.style.direction} end
+  eq(look(), {"sword-cross", Console.GREEN, "row-reverse"}) -- the swords are to the right of the word
+  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true)
+  eq(look(), {"pause", Console.RED, "row"})
+  Clocks.setRunning(s, false)
+  eq(look(), {"play", Console.GREEN, "row"})
+  local settings = console(s).settings
+  eq({settings.props.icon, settings.style.background}, {"cog", Console.GREY})
+end)
+
+test("the monarch has a crown, the initiative a flag, and day and night a sun, a moon or half of each", function()
+  local s = game(2)
+  local function shown()
+    local n, out = console(s), {}
+    for _, id in ipairs({"day.sun", "day.moon", "day.halfsun", "day.halfmoon"}) do if n[id].props.visible then out[#out + 1] = id end end
+    return out
+  end
+  eq({console(s)["monarch.icon"].props.icon, console(s)["initiative.icon"].props.icon}, {"crown", "flag"})
+  eq(shown(), {"day.halfsun", "day.halfmoon"})
+  State.turnDay(s); eq({s.held.day, shown()}, {"Day", {"day.sun"}})
+  State.turnDay(s); eq({s.held.day, shown()}, {"Night", {"day.moon"}})
+end)
+
+test("changing between day and night never draws the whole console again", function()
+  local s = game(2)
+  local before = Console.document(s, ctx)
+  State.turnDay(s)
+  eq(Kit.diff(before, Console.document(s, ctx)) ~= nil, true)
+end)
+
 test("the console shows the game clock and whose turn it is", function()
   local s = game(2)
   Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 3700)
