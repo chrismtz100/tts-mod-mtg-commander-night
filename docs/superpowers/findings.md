@@ -284,3 +284,20 @@ Not checked: dragging a marker with a real mouse and whether a quick real click 
 Checked in TTS, alone: the three questions to Scryfall and all four piles; the Search window with 89 emblems; cards taken by script and through Search, with the window left open; a two-sided single card and an extra copy put back; a card on the wrong pile; a whole pile dragged away; 2 and 3 players on a rectangle and 3 on a round table; clearing the table for a new game.
 
 Not checked: two people searching at once, how long the pictures take for someone who joins, dragging with a real mouse, and New game from its button (covered by `tests/`).
+
+## Tenth round: the fun cannon (2026-12-18)
+
+Tried in TTS before building, alone:
+
+| Question | Result |
+|---|---|
+| Colliders | `c.set("enabled", false)` on each collider in `getComponentsInChildren()` works on models and cards, and stays after `setScale` and 5 seconds. A locked model moved through six dice and a deck shifted nothing (0.00002). With its collider on, the same path turned a die by 80 degrees |
+| Hands | A locked card without a collider can lie in a hand zone: the hand doesn't take it |
+| Pointer | `getPointerPosition()` is right to about 0.1 inch while the pointer is over a see-through button. Beside the table it gives a place on the floor |
+| Filling the screen | `space = "screen"`, 4000 x 2400, centred. 800 units are the height of a wide screen |
+| Which panel is on top | The one shown last. The cannon window must be shown again after the aiming layer |
+| Camera | Dragging with the right button on the layer doesn't turn it |
+| Clicks through a panel | A control with a background stops them, also without events. One whose background is `#00000000` lets them through, and text in it too |
+| Fading | Lowering `a` in the tint works with `MaterialIndex` 1 and 3 |
+| 100 cards | Moved and scaled every frame for 3 seconds: about 52 frames a second, the longest 0.1 s |
+| Local files | `MeshURL = "file:////Users/..."` loads, for looking at models before a push |
