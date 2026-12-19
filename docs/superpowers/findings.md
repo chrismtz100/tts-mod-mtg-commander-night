@@ -285,7 +285,7 @@ Checked in TTS, alone: the three questions to Scryfall and all four piles; the S
 
 Not checked: two people searching at once, how long the pictures take for someone who joins, dragging with a real mouse, and New game from its button (covered by `tests/`).
 
-## Tenth round: the fun cannon (2026-12-18)
+## Twelfth round: the fun cannon (2026-12-18)
 
 Tried in TTS before building, alone:
 
@@ -301,3 +301,22 @@ Tried in TTS before building, alone:
 | Fading | Lowering `a` in the tint works with `MaterialIndex` 1 and 3 |
 | 100 cards | Moved and scaled every frame for 3 seconds: about 52 frames a second, the longest 0.1 s |
 | Local files | `MeshURL = "file:////Users/..."` loads, for looking at models before a push |
+
+Found while testing:
+
+- **A custom model gets two colliders, one after the other.** At first it has a stand-in box. The real one comes when the model has loaded, switched on, after `spawning` is already false. The first shot of each kind nudged cards by up to 0.74 inch. Wait until `loading_custom` is false too before switching colliders off.
+- Rewind's arrow goes back one step at once. Its slider shows a picture of each point first, and the point from before a Chaos shot was the third from the right, because TTS had saved points of its own since.
+- Setting `Board.BASE` to a local folder breaks the pictures in panels. To look at models before a push, change it only while `Ghost.spawn` runs.
+
+Checked in TTS, alone, with the models loaded from this computer:
+
+| Check | Result |
+|---|---|
+| 32 Free Aim shots of all kinds into 53 cards, decks and dice | Largest change 0.00003, nothing left behind |
+| Eight real clicks, one for each kind | All landed where the pointer was |
+| Dark orb at 85 things | Board empty; hand, life and the other board unchanged; longest frame 0.15 s |
+| Nuke | Countdown, missile, blast and cloud seen; board empty; hand and the other board unchanged |
+| Rewind after a Dark orb at 36 things | All 36 back, none locked, no effects left |
+| Script check | No errors, and no warnings in the new files |
+
+Not checked: another person's screen, the models loaded from GitHub, a round table on screen, and more than two seats on screen.

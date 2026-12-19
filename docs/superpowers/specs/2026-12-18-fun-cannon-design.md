@@ -61,7 +61,7 @@ Only the chosen tab's part is shown. Targets are all other seats, with the playe
 
 **Dark orb:** the hole opens as a black disc with a turning purple rim and grows to the size of the mat in about 3 seconds. Things spiral in, the nearest first, shrinking as they go, and are removed at the middle. Then the hole closes.
 
-**Nuke:** for 5 seconds everyone's screen has a flashing red border, the word WARNING, the target's name and a large number counting down. The missile then flies a high arc. A white flash, a growing fireball and a mushroom cloud follow. Things are thrown outwards and up and are removed within a second and a half.
+**Nuke:** for 5 seconds everyone's screen has flashing red bars at the top and bottom, the word WARNING, the target's name and a large number counting down. The missile then flies a high arc. A white flash, a growing fireball and a mushroom cloud follow. Things are thrown outwards and up and are removed within a second and a half.
 
 **What goes:** every card, deck, counter, die and loose object whose middle is on the target's board, including both side columns, whoever owns it. An import of theirs that is still arriving is cancelled.
 
@@ -85,13 +85,17 @@ Things in flight have their colliders off as well, so they can't knock over a ne
 ## Builder's calls
 
 - The siren makes no sound. A script can only play sound through the music player, which would cut off what is playing.
-- The sizes, times and limits above are first guesses, to be adjusted by eye in TTS.
+- The sizes, times and limits above were checked by eye in TTS and kept. The exact ones are at the top of `freeaim.lua` and `chaos.lua`.
+- The countdown has bars, not a border on four sides: a script doesn't know how wide a screen is.
+- The cannon turns towards the aim point, and back 1.5 seconds after the last shot.
+- The models of a Chaos shot are loaded before it starts, for at most 8 seconds.
+- Flying cards turn and tilt but never flip, so no face-down card is shown.
 - Empty seats can be targets too, which also makes it possible to test alone.
 - Rewind takes the whole table back, not only the target's board.
 
-## To check first in TTS
+## Checked first in TTS
 
-These decide details and haven't been tried yet:
+All four turned out as hoped (see `findings.md`):
 
 1. `getPointerPosition` gives the point on the table while the pointer is over the see-through layer. If it doesn't, aiming uses a key set in Game Keys, as Space does now.
 2. Switching off a collider on a custom model and on cards and decks works, and doesn't come back by itself.

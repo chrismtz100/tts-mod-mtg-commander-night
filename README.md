@@ -14,6 +14,8 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
 - **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
 - **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. Every shot has a new color. The result shows just below the cannon. On a d10, 0 counts as 10. The chest on the community board has every kind of die, and the buttons below it put one on your mat.
+- **Free Aim.** A tab in the cannon's window. Choose slime, a paper ball, a fireball, an arrow, a rock, a sheep, a cat or a dog, press **Start aiming**, and click anywhere on the table. Shots touch nothing but the table, and fade away 3 seconds after they land.
+- **Chaos Aim.** For when you know you have won. Choose a player, then a **Dark orb**, which opens a dark hole that swallows everything on their board, or a **Nuke**, with a countdown on everyone's screen. Hands, life and other boards are left alone, and TTS's **Rewind** brings the board back.
 - **Turn counters.** Each board shows the turn its player is on. The console shows the **Board turn**, which goes up each time play comes back around to whoever went first.
 - **Mana.** Six symbols in the column left of your mat. Left-click to add one, right-click to take one away.
 - **Life.** Left-click your life to add 1, right-click to take 1 away, or hold either button to keep going. The sum of your changes shows for two seconds: losses on its left, gains on its right. Life turns yellow at half of what you started with, orange at a quarter and red at an eighth, on your board, the scoreboard and the middle of a round table. At 0 or less, a blinking skull takes its place; click it to come back.
@@ -47,6 +49,8 @@ The host presses **Start** on the console with the clock. Every seated player's 
 Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** straightens the cards on your mat, except those on the marked spots.
 
 **Dice:** they land on your mat and can bump your cards. Dropping a die of your own on your cannon fires it, and gives it a new color too. Firing again clears your last shot. **Clear dice**, in the cannon's window, takes away the dice and coins on your board that came out of a cannon, except one someone is holding. Dice you took from the community board stay, unless you fired them.
+
+**Free Aim and Chaos Aim:** while you aim you can't pick things up; **Stop aiming** or closing the window ends it. You can have 12 shots on the table at once. Anyone with a seat can fire a Chaos shot, at any other seat, and nobody is asked to confirm. It takes every card, deck, counter and die on that board, whoever owns it, except what someone is holding. To undo it, open **Rewind** and move its slider left until the picture shows the board as it was. That puts the whole table back, not only that board.
 
 **Counters on cards:** drag a marker from the community board to a card and it travels with the card. Or click it, and it lands on your mat. Press − or +, or point at it and type a number. X/X has power and toughness apart. Keyword counters have no number. **Other...** takes any name.
 
@@ -130,6 +134,8 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/archidekt.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
 | `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
+| `Global/mtg/freeaim.lua`, `chaos.lua` | The shots of Free Aim and Chaos Aim |
+| `Global/mtg/ghost.lua`, `flight.lua` | Things that fly without touching anything, and the paths they take. `flight.lua` makes no TTS calls |
 | `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
 | `Global/mtg/stock.lua` | The markers lying on the community board, and replacing those that are taken |
 | `Global/mtg/history.lua` | Everyone's life after each turn, for the graph. No TTS calls |
@@ -137,12 +143,12 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/avatars.lua` | Steam pictures |
 | `Global/mtg/mats.lua`, `frame.lua` | Playmat gallery and links, and the frame for a picture from your own computer |
 | `Global/mtg/view.lua` | Each player's camera, the Space hotkey, the background and the light |
-| `Global/mtg/panels/` | What each panel shows |
+| `Global/mtg/panels/` | What each panel shows. `alarm.lua` has the two that fill the screen: the aiming layer and the countdown |
 | `tests/global_test.lua` | Runs the whole Global script against a small stand-in for TTS |
 
 ### Still to do
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. A spectator's **Choose a seat** button has also not been seen on screen.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. A spectator's **Choose a seat** button has also not been seen on screen.
 2. **Decide whether to make the Workshop item public.** It is private. The title is **Magic the Gathering: Commander Night** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
 
 Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-commander-night`. So is publishing it as a private Workshop item. **Not approved: Steam Cloud uploads.**
