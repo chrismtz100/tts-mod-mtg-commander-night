@@ -1,10 +1,7 @@
 -- Reads decks from Archidekt. Pure data, no TTS calls.
--- A card is {id, name, type, front, back, backName, backType}; back only if it has a second side.
+-- A card is {id, name, type, front, facts, back, backName, backType, backFacts}; back only if it has a second side.
+local Facts = require("mtg/facts") -- new files need slashes in this save: see findings
 local Archidekt = {}
-
-local TWO_SIDED = {transform = true, modal_dfc = true, double_faced_token = true, reversible_card = true}
-
-function Archidekt.twoSided(layout) return TWO_SIDED[layout] == true end
 
 function Archidekt.deckId(link)
   local rest = tostring(link or ""):lower():gsub("^https?://", ""):gsub("^www%.", "")
@@ -33,11 +30,13 @@ local function readCard(entry)
   local o = list(card.oracleCard)
   local name = o.name or card.displayName or "a custom card"
   if type(card.uid) ~= "string" or not card.uid:find("^%x%x%x%x%x%x%x%x%-") then return nil, name end
-  local out = {id = card.uid, name = name, type = typeLine(o), front = Archidekt.picture(card.uid, "front")}
+  local out = {id = card.uid, name = name, type = typeLine(o), front = Archidekt.picture(card.uid, "front"),
+    facts = Facts.archidekt(card, 1)}
   local faces = list(o.faces)
-  if TWO_SIDED[o.layout] and faces[1] and faces[2] then
+  if Facts.twoSided(o.layout) and faces[1] and faces[2] then
     out.name, out.type = faces[1].name or name, typeLine(faces[1])
     out.back, out.backName, out.backType = Archidekt.picture(card.uid, "back"), faces[2].name or name, typeLine(faces[2])
+    out.backFacts = Facts.archidekt(card, 2)
   end
   for _, sub in ipairs(list(o.subTypes)) do if sub == "Background" then out.background = true end end
   return out

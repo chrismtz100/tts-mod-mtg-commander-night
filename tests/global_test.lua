@@ -4,7 +4,14 @@ local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Gl
   "getObjectsWithTag", "spawnObject", "spawnObjectData", "storeRewindState", "allowRewindStore", "setTurn", "onPlayerTurn",
   "onPanelAction", "onObjectDrop", "onPlayerChangeColor", "onPlayerConnect", "onPlayerDisconnect", "onObjectSpawn",
   "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest", "Lighting",
-  "onObjectPickUp", "onObjectLeaveContainer"}
+  "onObjectPickUp", "onObjectLeaveContainer", "onCardReady", "onCardAction", "onObjectHover", "onObjectEnterZone", "onObjectRotate", "onObjectStateChange"}
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
 
 local ANCHORS = {center = true, ["top-left"] = true, ["top-right"] = true, ["bottom-left"] = true, ["bottom-right"] = true}
 
@@ -48,7 +55,25 @@ local function world()
     function o.removeTag(t) for i, x in ipairs(o.tags) do if x == t then table.remove(o.tags, i) return end end end
     function o.isDestroyed() return o.gone == true end
     function o.destruct() o.gone = true end
-    function o.call(name) o.called = name end
+    o.saved, o.is_face_down, o.zones = data.LuaScriptState, data.Transform ~= nil and data.Transform.rotZ == 180, {}
+    function o.call(name, t)
+      o.called = name
+      if name == "keep" then o.saved = t.saved end
+    end
+    function o.getVar(name) return o[name] end
+    function o.getZones() return o.zones end
+    function o.getStateId() return data.States and 1 or -1 end
+    function o.setState(n) -- as TTS does: the other side is a new object
+      local d = data.States[tostring(n)]
+      d.Transform = {posX = o.at.x, posY = o.at.y, posZ = o.at.z, rotX = 0, rotY = o.turned.y, rotZ = 0, scaleX = 1.4, scaleZ = 1.4}
+      local side = w.object(d)
+      side.getStateId = function() return n end
+      o.gone = true
+      w.jobs[#w.jobs + 1] = {due = w.now + 0.05, fn = function() onObjectStateChange(side, o.guid); onCardReady({card = side}) end}
+      return side
+    end
+    function o.setCustomObject(c) o.face, o.back = c.face, c.back end
+    function o.reload() w.jobs[#w.jobs + 1] = {due = w.now + 0.05, fn = function() onCardReady({card = o}) end}; return o end
     function o.getLuaScript() return o.script end
     function o.getPosition() return o.at end
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
@@ -61,6 +86,7 @@ local function world()
     function o.setName(n) o.name = n end
     function o.setDescription() end
     function o.getCustomObject()
+      if o.type == "Card" then return {face = o.face, back = "a back"} end
       if data.CustomImage then return {image = data.CustomImage.ImageURL} end
       return data.CustomMesh and {diffuse = data.CustomMesh.DiffuseURL, collider = data.CustomMesh.ColliderURL} or {}
     end
@@ -73,6 +99,13 @@ local function world()
       other.gone = true
       data.ContainedObjects[#data.ContainedObjects + 1] = {Nickname = other.name, Memo = other.memo}
     end
+    function o.takeObject(want)
+      local d = table.remove(data.ContainedObjects, want.index + 1)
+      local out = w.object({type = "Card", name = d.Nickname, Memo = d.Memo, LuaScriptState = d.LuaScriptState, Transform = {posX = want.position[1], posY = want.position[2], posZ = want.position[3],
+        rotX = 0, rotY = want.rotation[2], rotZ = 0, scaleX = 1, scaleZ = 1}})
+      onObjectLeaveContainer(o, out)
+      return out
+    end
     function o.setSnapPoints(p) o.snaps = p end
     function o.getComponentsInChildren() return {} end
     function o.getName() return o.name or "" end
@@ -80,7 +113,12 @@ local function world()
     function o.getValue() return o.value end
     function o.setHiddenFrom() end
     function o.isSmoothMoving() return false end
-    function o.getData() if o.broken then error("no data") end return {Name = data.Name, Memo = o.memo, Transform = {}} end
+    function o.getData() if o.broken then error("no data") end
+      return {GUID = o.guid, Name = data.Name, Nickname = o.name, Memo = o.memo, LuaScriptState = copy(o.saved), States = copy(data.States), Transform = {}} end
+    for _, name in ipairs({"getStateId", "getPosition", "getRotation", "getZones", "getScale"}) do -- as TTS does
+      local real = o[name]
+      o[name] = function() if o.gone then error(name .. " of a destroyed object") end return real() end
+    end
     w.objects[#w.objects + 1] = o
     return o
   end
@@ -154,7 +192,7 @@ local function world()
   Turns = {enable = false}
   Tables = {getTable = function() return "Table_None" end}
   Hands = {getHands = function() return having(function(o) return o.type == "Hand" end) end}
-  JSON = {encode = function(v) return v end, decode = function(v) return v end}
+  JSON = {encode = copy, decode = copy}
   Global = {}
   w.forPiles = {} -- what the community board's piles ask on loading: apart, so that tests see their own questions
   WebRequest = {custom = function(url, method, _, body, headers, reply)
@@ -177,6 +215,7 @@ local function world()
   function spawnObject() return w.object({type = "Hand"}) end
   function spawnObjectData(a)
     local o = w.object(a.data)
+    if a.data.LuaScriptState then at(0.05, function() if not o.gone then onCardReady({card = o}) end end) end -- as its own script does
     if a.callback_function then at(0.05, function() a.callback_function(o) end) end
     return o
   end
@@ -2129,4 +2168,657 @@ play("loading lets TTS save rewind points again, in case Rewind was used during 
   w.jobs = {}; loadGlobal()
   allowRewindStore = function() allowed = allowed + 1 end
   start(w, saved); eq(allowed, 1)
+end)
+
+-- Cards with controls
+
+local HERO = {id = "hero", oracle = "o-hero", name = "Hero", kind = "creature", power = "3", toughness = "4", parts = {}}
+-- Puts a card on this seat's mat, as an import does.
+local function lay(w, seat, facts, dx, down)
+  local pose = MTG.Layout.compute(MTG.state()).seats[seat]
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = facts.name, front = "f", facts = facts}}, "",
+    {x = pose.x + (dx or 0), y = 1.3, z = pose.z + 5, yaw = (pose.yaw + 180) % 360, down = down})})
+  w.pass(0.6)
+  return o
+end
+local function shows(o, id) local n = o.doc and (o.doc.nodes[id .. ".t"] or o.doc.nodes[id]); return n and (n.props.text or n.props.label) end
+local function press(p, o, id, button)
+  onCardAction({object = o, actor = p.color, steam = p.steam_id, host = p.host, id = id, event = button and "pointer-down" or "activate", value = button})
+end
+local function side(o) local n = o.doc.nodes.side; return n.props.visible and n.props.visibleTo or "" end
+local function two(w)
+  local red, blue = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w)
+  return red, blue
+end
+
+play("plus one on your own card changes its number, and is kept in the card", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  eq(shows(o, "corner"), "3/4")
+  press(red, o, "boost.up")
+  eq({shows(o, "corner"), shows(o, "pill"), o.saved.x.p, o.saved.facts.name}, {"4/5", "+1 / +1", 1, "Hero"})
+  press(red, o, "boost.down"); eq({shows(o, "corner"), shows(o, "pill")}, {"3/4"})
+end)
+
+play("nobody else can press a card's buttons, but the host can", function(w)
+  local red, blue = two(w)
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  press(blue, hers, "boost.up"); eq(shows(hers, "corner"), "3/4"); eq(blue.heard[#blue.heard], "Only Red or the host can change that.")
+  press(red, his, "boost.up"); eq(shows(his, "corner"), "4/5")
+  onObjectHover("Blue", hers); eq(side(hers), ""); onObjectHover("Red", hers); eq(side(hers), "Red")
+end)
+
+play("a face-down card and a card in a hand show nothing, and one turned up does", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO, 0, true)
+  eq(o.doc, nil)
+  o.is_face_down = false; onObjectRotate(o, 180, 0, "Red"); w.pass(0.6)
+  eq(shows(o, "corner"), "3/4")
+  press(red, o, "boost.up")
+  o.zones = {{type = "Hand"}}; onObjectEnterZone(o.zones[1], o)
+  eq({o.doc, o.saved.x}, {}) -- hidden at once, and what was added is gone
+  o.zones = {}; o.held_by_color = "Red"; w.pass(2); eq(o.doc, nil) -- not while it is being carried out of the hand
+  o.held_by_color = nil; onObjectDrop("Red", o); w.pass(0.6); eq(shows(o, "corner"), "3/4")
+end)
+
+play("a card on its way to a hand shows nothing", function(w)
+  two(w)
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = "Hero", front = "f", facts = HERO}}, "", {x = 0, y = 3, z = 0, yaw = 180})})
+  o.resting = false; w.pass(2); eq(o.doc, nil)
+  o.resting = true; w.pass(1); eq(shows(o, "corner"), "3/4")
+end)
+
+play("the buttons stay while the pointer goes from the card to a button, and close after it leaves", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  local p = o.getPosition()
+  red.pointer = p; onObjectHover("Red", o); eq(side(o), "Red")
+  onObjectHover("Red", nil); red.pointer = {x = p.x + 3, y = 1, z = p.z + 1}; w.pass(2); eq(side(o), "Red")
+  red.pointer = {x = p.x + 9, y = 1, z = p.z}; w.pass(0.2); eq(side(o), "Red")
+  w.pass(0.6); eq(side(o), "")
+end)
+
+play("a card beside it doesn't take over while the pointer crosses it on the way to a button", function(w)
+  local red = two(w)
+  local o, beside = lay(w, "Red", HERO), lay(w, "Red", HERO, 3)
+  local p = o.getPosition()
+  red.pointer = p; onObjectHover("Red", o)
+  red.pointer = {x = p.x + 1.8, y = 1, z = p.z}; onObjectHover("Red", beside); w.pass(0.1); eq({side(o), side(beside)}, {"Red", ""})
+  onObjectHover("Red", nil); w.pass(1); eq({side(o), side(beside)}, {"Red", ""}) -- on the button by now
+  red.pointer = beside.getPosition(); onObjectHover("Red", beside); w.pass(0.5); eq({side(o), side(beside)}, {"", "Red"})
+end)
+
+play("what was added goes when the card goes to a deck or the graveyard", function(w)
+  local red = two(w)
+  local o, under = lay(w, "Red", HERO), lay(w, "Red", HERO, 6)
+  press(red, o, "boost.up"); tryObjectEnterContainer(under, o); eq({o.saved.x, o.doc}, {})
+  local other = lay(w, "Red", HERO, -6)
+  press(red, other, "boost.up")
+  onObjectLeaveContainer({getObjects = function() return {} end, memo = "", hasTag = function() return false end}, other); eq(other.saved.x, nil)
+  press(red, under, "boost.up")
+  local pose, spot = MTG.Layout.compute(MTG.state()).seats.Red, MTG.SeatPanel.SPOTS.grave
+  local x, z = MTG.Layout.toWorld(pose, spot.lx, spot.lz)
+  under.setPosition({x, 1, z}); onObjectDrop("Red", under); w.pass(0.6)
+  eq({under.saved.x, shows(under, "corner")}, {nil, "3/4"})
+end)
+
+play("a card that isn't let into a deck keeps what was added", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up")
+  eq(tryObjectEnterContainer({type = "Deck", memo = "mtg-pile:tokens:1", getObjects = function() return {} end, guid = "x"}, o), false)
+  eq(shows(o, "corner"), "4/5")
+end)
+
+play("a card without data is left alone", function(w)
+  local red = two(w)
+  local o = w.object({type = "Card", x = 0, z = 0})
+  onObjectSpawn(o); onObjectHover("Red", o); onObjectRotate(o, 180, 0, "Red"); onObjectDrop("Red", o); w.pass(1)
+  eq(o.doc, nil)
+  onCardReady({card = w.object({Name = "Card", LuaScriptState = ""})}); press(red, o, "boost.up"); w.pass(1)
+end)
+
+play("flipping a two-sided card keeps its counters and shows the other side's numbers", function(w)
+  local red = two(w)
+  local front = lay(w, "Red", HERO)
+  press(red, front, "boost.up")
+  local back = w.object(MTG.Cards.pile({{name = "Back", front = "b", facts = {name = "Back", kind = "creature", power = "6", toughness = "6"}}}, "", {x = front.at.x, y = 1, z = front.at.z, yaw = 180}))
+  front.gone = true
+  onObjectStateChange(back, front.guid); w.pass(0.05); onCardReady({card = back}); w.pass(0.6)
+  eq({shows(back, "corner"), back.saved.x.p}, {"7/7", 1})
+end)
+
+play("a planeswalker's buttons change its loyalty, and only if it has enough", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", {name = "Elspeth", kind = "walker", loyalty = "4", text = "+1: A.\n−3: B.\n−7: C.", parts = {}})
+  press(red, o, "cost.1"); eq(shows(o, "corner"), "5"); press(red, o, "cost.3"); eq(shows(o, "corner"), "5")
+  press(red, o, "cost.2"); eq(shows(o, "corner"), "2")
+end)
+
+play("an added keyword goes with a click; a counter goes up and down", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  o.saved.x = {p = 0, t = 0, tp = 0, tt = 0, damage = 0, words = {"Flying"}, counters = {{name = "Burden", n = 1}}}
+  onCardReady({card = o}); w.pass(0.6)
+  press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 2")
+  press(red, o, "counter.1", "1"); press(red, o, "counter.1", "1"); eq(shows(o, "counter.1"), nil)
+  press(red, o, "word.1"); eq(shows(o, "word.1"), nil)
+end)
+
+-- What cards bring out
+
+local function soldier(id, name)
+  return {id = id, oracle_id = "o-" .. id, name = name, layout = "token", type_line = "Token Creature — Soldier", power = "1", toughness = "1",
+    all_parts = {{id = id, component = "token", name = name, type_line = "Token Creature"}, {id = "hero", component = "combo_piece", name = "Hero", type_line = "Creature"}}}
+end
+local function data(...) return {response_code = 200, text = {data = {...}}} end
+local function named2(name) -- the cards with this name, in the open
+  local out = {}
+  for _, o in ipairs(getObjects()) do if o.type == "Card" and (o.name or ""):match("^[^\n]+") == name then out[#out + 1] = o end end
+  return out
+end
+local function making(...) local f = copy(HERO); f.parts = {...}; return f end
+local SOLDIER, ANGEL = {id = "s", name = "Soldier"}, {id = "a", name = "Angel"}
+local MONARCH = {id = "another printing", name = "The Monarch", one = true}
+local function seatWith(o) return MTG.Cardplay.seatOf(o) end
+
+play("one kind of token: a click puts it on your mat, with its own numbers", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER))
+  press(red, o, "tokens")
+  eq(w.asked[1].body, {identifiers = {{id = "s"}}}); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  local made = named2("Soldier")
+  eq({#made, seatWith(made[1]), shows(made[1], "corner")}, {1, "Red", "1/1"})
+  local p, q = o.getPosition(), made[1].getPosition()
+  eq(math.abs(p.x - q.x) + math.abs(p.z - q.z) < 6.5, true) -- beside the card that made it
+  press(red, o, "tokens"); w.pass(1) -- known by now: nothing is asked
+  eq({#w.asked, #named2("Soldier")}, {0, 2})
+end)
+
+play("several kinds: a click lists them, and clicking one puts it down", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER, ANGEL))
+  onObjectHover("Red", o); press(red, o, "tokens")
+  eq({o.doc.nodes.list.props.visibleTo, side(o), #w.asked}, {"Red", "", 0})
+  press(red, o, "part.2"); eq(w.asked[1].body.identifiers[1].id, "a"); answer(w, data(soldier("a", "Angel"))); w.pass(1)
+  eq(#named2("Angel"), 1)
+  press(red, o, "back"); eq(side(o), "Red")
+end)
+
+play("a token from a card on Blue's board lands on Blue's mat, also when the host presses", function(w)
+  local red = two(w)
+  local o = lay(w, "Blue", making(SOLDIER))
+  press(red, o, "tokens"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq(seatWith(named2("Soldier")[1]), "Blue")
+end)
+
+play("the Monarch comes from its pile, and from another mat, and there is never a second", function(w)
+  local red, blue = two(w); fillPiles(w)
+  local hers, his = lay(w, "Red", making(MONARCH)), lay(w, "Blue", making(MONARCH))
+  eq(shows(hers, "tokens"), "The Monarch")
+  press(red, hers, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), seatWith(named2("The Monarch")[1]), count(pileOf("status"), "status:one:TheMonarch")}, {1, "Red", 0})
+  press(blue, his, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), seatWith(named2("The Monarch")[1]), #w.asked}, {1, "Blue", 0})
+  named2("The Monarch")[1].destruct() -- someone deleted it
+  press(red, hers, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), named2("The Monarch")[1].memo}, {1, "status:one:TheMonarch"})
+end)
+
+play("the Monarch in a hand stays there, and the player is told", function(w)
+  local red = two(w); fillPiles(w)
+  local o = lay(w, "Red", making(MONARCH))
+  press(red, o, "tokens"); w.pass(1)
+  local monarch = named2("The Monarch")[1]
+  monarch.zones = {{type = "Hand"}}; monarch.setPosition({0, 5, -60})
+  press(red, o, "tokens"); w.pass(1)
+  eq({monarch.at.z, red.heard[#red.heard]}, {-60, "Someone has The Monarch in their hand."})
+end)
+
+play("without the pile the player is told, and nothing is made", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(MONARCH))
+  press(red, o, "tokens"); w.pass(1)
+  eq({#named2("The Monarch"), #w.asked, red.heard[#red.heard]}, {0, 0, "The Game status pile isn't on the table yet."})
+end)
+
+play("a deck imported without tokens looks up a card's parts once, when it is first pointed at", function(w)
+  local red = two(w)
+  local facts = copy(HERO); facts.parts = nil
+  local o, same = lay(w, "Red", facts), lay(w, "Red", facts, 8)
+  eq({#w.asked, shows(o, "tokens")}, {0})
+  onObjectHover("Red", o); eq(#w.asked, 1)
+  onObjectHover("Red", same); eq(#w.asked, 1)
+  answer(w, data({id = "hero", name = "Hero", all_parts = {{id = "s", component = "token", name = "Soldier", type_line = "Token"}}}))
+  eq({shows(o, "tokens"), shows(same, "tokens"), o.saved.facts.parts[1].name}, {"Tokens", "Tokens", "Soldier"})
+  eq(shows(lay(w, "Red", facts, -8), "tokens"), nil)
+  onObjectHover("Red", nil); w.pass(1); onObjectHover("Red", o); eq(#w.asked, 0)
+end)
+
+play("tokens that can't be had say why, and a full mat says so", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER))
+  press(red, o, "tokens"); answer(w, SILENT); w.pass(1)
+  eq(red.heard[#red.heard], "Scryfall couldn't be reached. The host may need to allow it.")
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  w.object({type = "Deck", x = pose.x, z = pose.z, ContainedObjects = {}}).size = {x = 40, y = 1, z = 40}
+  press(red, o, "tokens"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq({#named2("Soldier"), red.heard[#red.heard]}, {0, "There's no room on your mat. Clear some space, then try again."})
+end)
+
+play("an import with tokens tells each card what it brings out", function(w)
+  local red = two(w)
+  w.click(red, "mtg-importer", "open")
+  local job = {seat = "Red", link = "https://archidekt.com/decks/1/x", tokens = true, allowed = function() return true end, say = function() end, done = function() end}
+  MTG.Importer.run(job)
+  local deck = deckOf(1, 1); answer(w, deck)
+  local ids = w.asked[1].body.identifiers
+  local found = {}
+  for i, one in ipairs(ids) do found[i] = {id = one.id, name = "x", all_parts = {{id = "t", component = "token", name = "Clue", type_line = "Token"}}} end
+  answer(w, data((table.unpack or unpack)(found))); answer(w, SILENT); w.pass(2)
+  local some = 0
+  for _, o in ipairs(getObjects()) do if o.saved and o.saved.facts and o.saved.facts.parts and o.saved.facts.parts[1].name == "Clue" then some = some + 1 end end
+  eq(some, 2)
+end)
+
+-- The window of a card
+
+local function win(w, colour)
+  for _, o in ipairs(getObjectsWithTag("mtg-cardwindow")) do if o.memo == colour then return o end end
+end
+local function tap(w, p, id, value, whose) -- presses something in a card's window
+  onPanelAction({object = win(w, whose or p.color), actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value, event = value and "change" or "activate"})
+end
+
+play("More opens the window for who pressed it only, and on another card moves it there", function(w)
+  local red = two(w)
+  local his = copy(HERO); his.name = "Other"
+  local o, other = lay(w, "Red", HERO), lay(w, "Blue", his)
+  press(red, o, "more"); eq({win(w, "Red").doc.nodes["win.name"].props.text, win(w, "Blue").doc}, {"Hero"})
+  press(red, other, "more"); eq(win(w, "Red").doc.nodes["win.name"].props.text, "Other")
+  tap(w, red, "win.close"); eq(win(w, "Red").doc, nil)
+end)
+
+play("the window changes the card, and the switch makes the next boosts end with the turn", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more")
+  tap(w, red, "win.both.up"); tap(w, red, "win.p.up"); tap(w, red, "win.t.down"); eq(shows(o, "corner"), "5/4")
+  tap(w, red, "win.turn.on"); tap(w, red, "win.both.up")
+  eq({shows(o, "corner"), shows(o, "pill.turn"), o.saved.x.tp, o.saved.x.p}, {"6/5", "this turn", 1, 2})
+  tap(w, red, "win.word.1"); eq(shows(o, "word.1"), "Flying"); tap(w, red, "win.word.1"); eq(shows(o, "word.1"), nil)
+  eq(win(w, "Red").doc.nodes["win.setp.Red"].props.value, "6")
+end)
+
+play("typing a number gives a * creature its power, and nothing typed gives back the printed one", function(w)
+  local red = two(w)
+  local goyf = copy(HERO); goyf.power, goyf.toughness = "*", "1+*"
+  local o = lay(w, "Red", goyf)
+  press(red, o, "more"); tap(w, red, "win.both.up")
+  tap(w, red, "win.setp.Red", " 4 "); eq(shows(o, "corner"), "4/1+*+1")
+  w.pass(0.5); eq(w.renewed[#w.renewed], "win.setp.Red")
+  tap(w, red, "win.setp.Red", "cat"); eq(shows(o, "corner"), "4/1+*+1")
+  tap(w, red, "win.setp.Red", ""); eq(shows(o, "corner"), "*+1/1+*+1")
+end)
+
+play("tokens come from the window too, several at once", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", making(SOLDIER, MONARCH))
+  press(red, o, "more"); tap(w, red, "win.part.1.3"); answer(w, data(soldier("s", "Soldier"))); w.pass(1)
+  eq(#named2("Soldier"), 3)
+end)
+
+play("a planeswalker's −X opens the window, where its loyalty can be typed", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", {name = "Ugin", kind = "walker", loyalty = "7", text = "+2: a\n−X: b", parts = {}})
+  press(red, o, "cost.1"); eq({shows(o, "corner"), win(w, "Red").doc}, {"9"})
+  press(red, o, "cost.2"); eq(win(w, "Red").doc.nodes["win.name"].props.text, "Ugin")
+  tap(w, red, "win.setl.Red", "3"); eq(shows(o, "corner"), "3")
+  tap(w, red, "win.loyal.up"); tap(w, red, "win.cost.1"); eq(shows(o, "corner"), "6")
+end)
+
+play("the window closes when its card goes into a deck or a hand, or is removed", function(w)
+  local red = two(w)
+  local a, b, c = lay(w, "Red", HERO), lay(w, "Red", HERO, 6), lay(w, "Red", HERO, -6)
+  press(red, a, "more"); onObjectEnterZone({type = "Hand"}, a); eq(win(w, "Red").doc, nil)
+  press(red, b, "more"); tryObjectEnterContainer(c, b); eq(win(w, "Red").doc, nil)
+  press(red, c, "more"); c.destruct(); w.pass(0.6); eq(win(w, "Red").doc, nil)
+  tap(w, red, "win.p.up") -- pressed just before it closed: nothing happens
+end)
+
+play("someone who may no longer press the card can't change it from an open window", function(w)
+  local _, blue = two(w)
+  local o = lay(w, "Blue", HERO)
+  press(blue, o, "more")
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  o.setPosition({pose.x, 1, pose.z})
+  tap(w, blue, "win.p.up"); eq({shows(o, "corner"), blue.heard[#blue.heard]}, {"3/4", "Only Red or the host can change that."})
+  o.setPosition({0, 1, 0}); tap(w, blue, "win.p.up"); eq(shows(o, "corner"), "4/4")
+end)
+
+play("a window closes with its player, and is closed after loading", function(w)
+  local red, blue = two(w)
+  local o = lay(w, "Blue", HERO)
+  press(blue, o, "more"); table.remove(w.people); onPlayerDisconnect(blue); w.pass(0.5); eq(win(w, "Blue").doc, nil)
+  press(red, o, "more")
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved); eq(win(w, "Red").doc, nil)
+end)
+
+-- Printings
+
+local function prints(total, from, to)
+  local out = {}
+  for i = from, to do out[#out + 1] = {id = "p" .. i, name = "Hero", set_name = "Set " .. i, released_at = "2018-04-27", layout = "normal"} end
+  return {response_code = 200, text = {total_cards = total, has_more = to < total, data = out}}
+end
+local function page(w, colour) return win(w, colour).doc.nodes end
+
+play("opening the window asks Scryfall for nothing; View Printings asks once, newest first", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); w.pass(1); eq(#w.asked, 0)
+  tap(w, red, "win.page.prints"); eq(page(w, "Red")["printsnote"].props.text, "Looking up the printings...")
+  local url = w.asked[1].url
+  eq({url:find("order=released&dir=desc&page=1&q=oracleid%3Ao-hero%20game%3Apaper", 1, true) ~= nil or url, #w.asked}, {true, 1})
+  answer(w, prints(12, 1, 12))
+  eq({page(w, "Red")["win.print.1"].props.label, page(w, "Red")["printspage"].props.text}, {"Set 1 2018", "Page 1 of 2"})
+  tap(w, red, "win.back"); tap(w, red, "win.page.prints"); eq({#w.asked, page(w, "Red")["win.print.1"] ~= nil}, {0, true})
+end)
+
+play("Older and Newer turn pages, and the next batch is asked for only when a page needs it", function(w)
+  local red = two(w)
+  press(red, lay(w, "Red", HERO), "more"); tap(w, red, "win.page.prints"); answer(w, prints(300, 1, 175))
+  for _ = 2, 19 do tap(w, red, "win.prints.older") end
+  eq({page(w, "Red")["win.print.9"].props.label, #w.asked}, {"Set 171 2018", 0})
+  tap(w, red, "win.prints.older"); eq(w.asked[1].url:find("page=2", 1, true) ~= nil, true)
+  answer(w, prints(300, 176, 300))
+  eq({page(w, "Red")["win.print.1"].props.label, page(w, "Red")["win.print.9"].props.label}, {"Set 172 2018", "Set 180 2018"})
+  tap(w, red, "win.prints.newer"); eq(page(w, "Red")["win.print.9"].props.label, "Set 171 2018")
+end)
+
+play("an answer for a window that was closed or shows another card is dropped", function(w)
+  local red = two(w)
+  local his = copy(HERO); his.name, his.oracle = "Other", "o-other"
+  local o, other = lay(w, "Red", HERO), lay(w, "Red", his, 8)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); press(red, other, "more")
+  answer(w, prints(3, 1, 3)); eq({page(w, "Red")["win.name"].props.text, page(w, "Red")["win.print.1"]}, {"Other"})
+  tap(w, red, "win.page.prints"); tap(w, red, "win.close"); answer(w, prints(3, 1, 3)); eq(win(w, "Red").doc, nil)
+end)
+
+play("picking a printing keeps the counters, and the gold border moves", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.page.prints"); answer(w, prints(3, 1, 3))
+  tap(w, red, "win.print.2"); w.pass(1)
+  eq(o.back, "a back") -- TTS forgets it otherwise
+  eq({o.face, o.saved.facts.id, o.saved.x.p, shows(o, "corner")}, {MTG.Archidekt.picture("p2", "front"), "p2", 1, "4/5"})
+  eq(page(w, "Red")["print.2"].style.borderColor ~= page(w, "Red")["print.1"].style.borderColor, true)
+end)
+
+play("the other side of a card gets the new printing when it is turned to", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); answer(w, prints(3, 1, 3)); tap(w, red, "win.print.2"); w.pass(1)
+  local back = w.object({type = "Card", LuaScriptState = {facts = {id = "hero", oracle = "o-hero", side = "back", name = "Back", kind = "creature", power = "1", toughness = "1", parts = {}}}})
+  onObjectStateChange(back, o.guid); o.gone = true; onCardReady({card = back}); w.pass(1)
+  eq({back.face, back.saved.facts.id, page(w, "Red")["win.name"] ~= nil}, {MTG.Archidekt.picture("p2", "back"), "p2", true})
+end)
+
+play("Scryfall refused: the importer's message, and pressing again retries", function(w)
+  local red = two(w)
+  press(red, lay(w, "Red", HERO), "more"); tap(w, red, "win.page.prints"); answer(w, SILENT)
+  eq(page(w, "Red")["printsnote"].props.text, "Scryfall couldn't be reached. The host may need to allow it.")
+  tap(w, red, "win.prints.again"); answer(w, prints(3, 1, 3)); eq(page(w, "Red")["win.print.3"] ~= nil, true)
+end)
+
+play("a card that doesn't know its oracle id looks it up first", function(w)
+  local red = two(w)
+  local facts = copy(HERO); facts.oracle = nil
+  press(red, lay(w, "Red", facts), "more"); tap(w, red, "win.page.prints")
+  eq(w.asked[1].body, {identifiers = {{id = "hero"}}})
+  local card = soldier("hero", "Hero"); card.oracle_id = "o-found"
+  answer(w, data(card)); eq(w.asked[1].url:find("o-found", 1, true) ~= nil, true)
+end)
+
+-- The other pages of the window
+
+local function open_(w, p, o, name) press(p, o, "more"); tap(w, p, "win.page." .. name) end
+
+play("a boost and damage for the turn end when the turn passes, on every board, also on a card being carried", function(w)
+  local red = two(w)
+  setTurn("Red")
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  for _, o in ipairs({hers, his}) do
+    press(red, o, "more"); tap(w, red, "win.turn.on"); tap(w, red, "win.both.up"); tap(w, red, "win.turn.off"); tap(w, red, "win.p.up")
+    tap(w, red, "win.page.damage"); tap(w, red, "win.hurt.up"); tap(w, red, "win.hurt.up")
+    eq({shows(o, "corner"), shows(o, "damage")}, {"5/5", "Damage 2"})
+  end
+  his.held_by_color, his.resting = "Blue", false
+  setTurn("Red"); eq(shows(hers, "corner"), "5/5") -- still the same turn
+  setTurn("Blue", true)
+  eq({shows(hers, "corner"), shows(his, "corner"), shows(hers, "damage"), his.saved.x.tp, his.saved.x.damage}, {"4/4", "4/4", nil, 0, 0})
+end)
+
+play("boost all reaches every face-up creature on that board, and nothing else", function(w)
+  local red = two(w)
+  local land = copy(HERO); land.kind = "other"
+  local a, b, down = lay(w, "Red", HERO), lay(w, "Red", HERO, 4), lay(w, "Red", HERO, -4, true)
+  local l, his, cmdr = lay(w, "Red", land, 8), lay(w, "Blue", HERO), lay(w, "Red", HERO, -8)
+  local pose, spot = MTG.Layout.compute(MTG.state()).seats.Red, MTG.SeatPanel.SPOTS.cmdr1
+  local x, z = MTG.Layout.toWorld(pose, spot.lx, spot.lz); cmdr.setPosition({x, 1, z})
+  open_(w, red, a, "boost"); tap(w, red, "win.turn.on"); tap(w, red, "win.ap.up"); tap(w, red, "win.all")
+  eq({shows(a, "corner"), shows(b, "corner"), shows(his, "corner"), shows(cmdr, "corner"), down.saved.x, l.saved.x}, {"5/5", "5/5", "3/4", "3/4"})
+  eq({a.saved.x.tp, a.saved.x.tt, page(w, "Red")["allnote"].props.text}, {2, 1, "2 creatures got +2/+1."})
+end)
+
+play("other counters: a kind, one of your own, and at most eight; clicks on the card change them", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  open_(w, red, o, "counter"); eq(page(w, "Red")["win.kind.1"].props.label, "Burden")
+  for _, node in pairs(page(w, "Red")) do eq(node.props.label == "+1/+1", false) end
+  tap(w, red, "win.kind.1"); tap(w, red, "win.kind.1"); eq(shows(o, "counter.1"), "Burden 2")
+  press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 3")
+  press(red, o, "counter.1", "1"); tap(w, red, "win.count.1.down"); eq(shows(o, "counter.1"), "Burden 1")
+  tap(w, red, "win.own.Red", " My thing "); eq(shows(o, "counter.2"), "My thing 1")
+  for i = 2, 7 do tap(w, red, "win.kind." .. i) end
+  tap(w, red, "win.kind.8"); eq({#o.saved.x.counters, red.heard[#red.heard]}, {8, "A card can have eight kinds of counters."})
+  tap(w, red, "win.count.1.down"); eq(shows(o, "counter.1"), "My thing 1")
+end)
+
+play("a copy has the same printing and side, and no counters", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.copy"); w.pass(1)
+  local all = named2("Hero")
+  eq({#all, all[2].saved.facts.id, all[2].saved.x, shows(all[2], "corner"), all[2].data.GUID, seatWith(all[2])}, {2, "hero", nil, "3/4", nil, "Red"})
+  eq(o.saved.x.p, 1)
+end)
+
+play("there is no copy of the Monarch", function(w)
+  local red = two(w); fillPiles(w)
+  press(red, lay(w, "Red", making(MONARCH)), "tokens"); w.pass(1)
+  local monarch = named2("The Monarch")[1]
+  monarch.saved = {facts = {id = "m", name = "The Monarch", kind = "other", parts = {}}}; onCardReady({card = monarch})
+  press(red, monarch, "more"); tap(w, red, "win.copy"); w.pass(1)
+  eq({#named2("The Monarch"), red.heard[#red.heard]}, {1, "There is only one of this card on the table."})
+end)
+
+play("Flip shows the other side and keeps the window open on it, with the counters", function(w)
+  local red = two(w)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = "Kuja", front = "f", facts = {id = "k", name = "Kuja", kind = "creature", power = "3", toughness = "4", parts = {}},
+    back = "b", backName = "Trance Kuja", backFacts = {id = "k", side = "back", name = "Trance Kuja", kind = "creature", power = "4", toughness = "6", parts = {}}}}, "",
+    {x = pose.x, y = 1.3, z = pose.z + 5, yaw = 180})})
+  w.pass(0.6)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.flip"); w.pass(1)
+  local back = named2("Trance Kuja")[1]
+  eq({shows(back, "corner"), page(w, "Red")["win.name"].props.text}, {"5/7", "Trance Kuja"})
+end)
+
+play("a note shows on the card, cut at 60 letters, and nothing typed takes it away", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  open_(w, red, o, "note"); tap(w, red, "win.say.Red", ("x"):rep(70)); eq(#shows(o, "note"), 60)
+  w.pass(0.5); eq(w.renewed[#w.renewed], "win.say.Red")
+  tap(w, red, "win.say.Red", "  "); eq(shows(o, "note"), nil)
+end)
+
+play("oracle text is read from the card, and rulings from Scryfall", function(w)
+  local red = two(w)
+  local said = copy(HERO); said.text = "Battle cry"
+  local o = lay(w, "Red", said)
+  open_(w, red, o, "oracle"); eq({page(w, "Red")["oracle"].props.text, #w.asked}, {"Battle cry", 0})
+  tap(w, red, "win.back"); tap(w, red, "win.page.rulings")
+  eq(w.asked[1].url, "https://api.scryfall.com/cards/hero/rulings")
+  answer(w, data({published_at = "2025-06-06", comment = "First."}, {published_at = "2025-07-01", comment = "Second."}))
+  eq({page(w, "Red")["ruling.1"].props.text, page(w, "Red")["ruling.2"].props.text}, {"2025-06-06\nFirst.", "2025-07-01\nSecond."})
+  local other = copy(HERO); other.id = "plain"
+  open_(w, red, lay(w, "Red", other, 6), "rulings"); answer(w, data()); eq(page(w, "Red")["rulingsnote"].props.text, "There are no rulings for this card.")
+end)
+
+-- What the review found
+
+play("a cost in the window can be pressed again once there is enough loyalty", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", {name = "Elspeth", kind = "walker", loyalty = "3", text = "+1: A.\n−3: B.", parts = {}})
+  press(red, o, "more"); tap(w, red, "win.cost.2")
+  local function button() local n = page(w, "Red")["win.cost.2"]; return {n.props.enabled, n.style.opacity} end
+  eq(button(), {false, 0.45})
+  for _ = 1, 3 do tap(w, red, "win.loyal.up") end
+  eq(button(), {true, 1})
+end)
+
+play("a card carried across a hand keeps what was added, and loses it only if it is left there", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  local hand = {type = "Hand"}
+  press(red, o, "boost.up"); press(red, o, "more")
+  o.held_by_color, o.resting, o.zones = "Red", false, {hand}; onObjectEnterZone(hand, o)
+  eq({o.doc, win(w, "Red").doc}, {}) -- hidden at once all the same
+  w.pass(1); o.zones = {}; w.pass(7)
+  o.held_by_color, o.resting = nil, true; onObjectDrop("Red", o); w.pass(0.6)
+  eq({shows(o, "corner"), o.saved.x.p}, {"4/5", 1})
+  o.held_by_color, o.zones = "Red", {hand}; onObjectEnterZone(hand, o); w.pass(1); eq(o.saved.x.p, 1)
+  o.held_by_color = nil; w.pass(0.6); eq({o.saved.x, o.doc}, {})
+end)
+
+play("a late answer about a card's tokens keeps what was added since", function(w)
+  local red = two(w)
+  local facts = copy(HERO); facts.parts = nil
+  local o = lay(w, "Red", facts)
+  onObjectHover("Red", o)
+  local late = table.remove(w.asked, 1)
+  MTG.Cardplay.reprint(o, {id = "p2"}); w.pass(1)
+  press(red, o, "boost.up")
+  late.reply(data({id = "hero", name = "Hero", all_parts = {{id = "s", component = "token", name = "Soldier", type_line = "Token"}}}))
+  eq({shows(o, "corner"), o.saved.x.p, o.saved.facts.id, shows(o, "tokens")}, {"4/5", 1, "p2", "Tokens"})
+end)
+
+local function kuja(w)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = "Kuja", front = "f", facts = {id = "k", oracle = "o-k", name = "Kuja", kind = "creature", power = "3", toughness = "4", parts = {}},
+    back = "b", backName = "Trance Kuja", backFacts = {id = "k", oracle = "o-k", side = "back", name = "Trance Kuja", kind = "creature", power = "4", toughness = "6", parts = {}}}}, "",
+    {x = pose.x, y = 1.3, z = pose.z + 5, yaw = 180})})
+  w.pass(0.6)
+  return o
+end
+
+play("printings that arrive after the card was flipped are shown", function(w)
+  local red = two(w)
+  local o = kuja(w)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); o.setState(2); w.pass(1)
+  answer(w, prints(3, 1, 3))
+  eq(page(w, "Red")["win.print.3"] ~= nil, true)
+end)
+
+play("an answer just after its card was deleted does no harm", function(w)
+  local red = two(w)
+  for _, name in ipairs({"prints", "rulings"}) do
+    local o = lay(w, "Red", HERO)
+    open_(w, red, o, name); o.destruct()
+    answer(w, name == "prints" and prints(3, 1, 3) or data()); w.pass(1)
+    eq(win(w, "Red").doc, nil)
+  end
+  local o = lay(w, "Red", HERO)
+  open_(w, red, o, "note"); tap(w, red, "win.say.Red", "x"); o.destruct(); w.pass(0.35)
+  local under = lay(w, "Red", HERO)
+  onObjectHover("Red", under); under.destruct(); onObjectHover("Red", lay(w, "Red", HERO, 8)); w.pass(1)
+end)
+
+play("buttons come up on a card that comes to rest under the pointer", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  o.zones = {{type = "Hand"}}; onObjectEnterZone(o.zones[1], o); o.zones, o.resting = {}, false
+  red.pointer = o.getPosition(); onObjectHover("Red", o); w.pass(0.5); eq(o.doc, nil)
+  o.resting = true; w.pass(0.8); eq(side(o), "Red")
+end)
+
+play("a face-down card isn't copied", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); o.is_face_down = true; onObjectRotate(o, 180, 0, "Red"); tap(w, red, "win.copy"); w.pass(1)
+  eq({#named2("Hero"), red.heard[#red.heard]}, {1, "Turn the card face up first."})
+end)
+
+play("a printing or a flip waits while boards are moving", function(w)
+  local red = two(w)
+  local o = kuja(w)
+  press(red, o, "more"); tap(w, red, "win.page.prints"); answer(w, prints(3, 1, 3))
+  local real, waiting = MTG.Mover.whenIdle, {}
+  MTG.Mover.whenIdle = function(fn) waiting[#waiting + 1] = fn end
+  tap(w, red, "win.print.2"); eq({o.saved.facts.id, #waiting}, {"k", 1}); waiting[1](); w.pass(1); eq(o.saved.facts.id, "p2")
+  tap(w, red, "win.back"); tap(w, red, "win.flip"); eq({o.gone, #waiting}, {nil, 2})
+  MTG.Mover.whenIdle = real
+  waiting[2](); w.pass(1); eq({o.gone, page(w, "Red")["win.name"].props.text}, {true, "Trance Kuja"})
+end)
+
+-- Clicking the numbers on the card
+
+play("a click on power, toughness or loyalty adds 1, and a right-click takes 1 away", function(w)
+  local red, blue = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "stat.p", "0"); eq(shows(o, "corner"), "4/4")
+  press(red, o, "stat.t", "1"); press(red, o, "stat.t", "1"); eq({shows(o, "corner"), shows(o, "pill")}, {"4/2", "+1 / −2"})
+  press(red, o, "stat.p", "2"); press(blue, o, "stat.p", "0"); eq(shows(o, "corner"), "4/2") -- the middle button, and someone else
+  local elspeth = lay(w, "Red", {name = "Elspeth", kind = "walker", loyalty = "1", parts = {}}, 6)
+  press(red, elspeth, "stat.l", "0"); eq(shows(elspeth, "corner"), "2")
+  for _ = 1, 3 do press(red, elspeth, "stat.l", "1") end
+  eq(shows(elspeth, "corner"), "0")
+end)
+
+play("View More shows the rest of the keywords, and View less hides them", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "more"); eq(page(w, "Red")["win.word.9"], nil)
+  tap(w, red, "win.words.all"); tap(w, red, "win.word.15"); eq(shows(o, "word.1"), "Decayed")
+  eq(page(w, "Red")["win.word.15"] ~= nil, true)
+  tap(w, red, "win.words.few"); eq({page(w, "Red")["win.word.15"], page(w, "Red")["win.words.all"] ~= nil}, {nil, true})
+end)
+
+play("a land takes +1/+1 counters, and boost all reaches it once it was given a power", function(w)
+  local red = two(w)
+  local land = lay(w, "Red", {id = "l", name = "Forest", kind = "other", parts = {}})
+  eq(shows(land, "corner"), nil)
+  onObjectHover("Red", land); press(red, land, "boost.up"); eq(shows(land, "corner"), "1/1")
+  open_(w, red, land, "boost"); tap(w, red, "win.all"); eq(shows(land, "corner"), "1/1")
+  tap(w, red, "win.back"); tap(w, red, "win.setp.Red", "4"); eq(shows(land, "corner"), "4/1")
+  tap(w, red, "win.page.boost"); tap(w, red, "win.all"); eq(shows(land, "corner"), "5/2")
+end)
+
+play("Board Settings can turn the overlay off for one board, and nothing is lost", function(w)
+  local red, blue = two(w)
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  press(red, hers, "boost.up")
+  local function button(id) return w.panel("mtg-picker").doc.nodes[id].props.visible end
+  w.click(red, "mtg-seat", "board"); w.click(red, "mtg-picker", "tab.cards"); eq({button("overlay.off"), button("overlay.on")}, {true, false})
+  w.click(red, "mtg-picker", "overlay.off")
+  eq({hers.doc, shows(his, "corner"), button("overlay.off"), button("overlay.on")}, {nil, "3/4", false, true})
+  onObjectHover("Red", hers); onObjectDrop("Red", hers); w.pass(1); eq(hers.doc, nil)
+  MTG.State.newGame(MTG.state()); eq(MTG.state().seats.Red.overlay, false) -- like the playmat
+  local home = hers.getPosition()
+  hers.setPosition({0, 1, 0}); w.pass(1); eq(shows(hers, "corner"), "4/5") -- off her board
+  hers.setPosition({home.x, 1, home.z}); w.pass(1); eq(hers.doc, nil)
+  w.click(red, "mtg-picker", "overlay.on"); eq({shows(hers, "corner"), hers.saved.x.p}, {"4/5", 1})
 end)

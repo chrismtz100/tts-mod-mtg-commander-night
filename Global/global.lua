@@ -35,6 +35,7 @@ local Stock = require("mtg/stock")
 local Refill = require("mtg.refill")
 local Importer = require("mtg.importer")
 local Cards = require("mtg.cards")
+local Cardplay = require("mtg/cardplay")
 local Mats = require("mtg.mats")
 local Frame = require("mtg/frame") -- a slash, as for the other new files
 local View = require("mtg.view")
@@ -118,7 +119,7 @@ local function refresh()
   Scores.update(s, ctx)
   Seats.update(s, ctx)
   Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end,
-    function(c) return s.seats[c] and s.seats[c].mat end)
+    function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
   ImportPanel.update(importing, importView)
 end
 
@@ -127,6 +128,7 @@ local function tell(colour, message)
     if p.color == colour then p.print(message, {r = 1, g = 0.9, b = 0.6}) end
   end
 end
+Cardplay.init(function() return s end, tell)
 
 -- TTS's own turn control follows ours: only people at seats, in our order.
 local function syncTurns()
@@ -161,6 +163,7 @@ function setTurn(colour, passed)
   if not s.seats[colour] then return end
   catchUp()
   rollOff = nil
+  if passed or s.turn ~= colour then Cardplay.endTurn() end
   if not s.turn then Clocks.setRunning(s, true) end
   Clocks.startTurn(s, colour, passed)
   syncTurns()
@@ -787,6 +790,11 @@ local screenActions = {
   ringreset = function(a) setRing(a, "") end,
   ringcustom = customRing,
   scores = function(a, what) collapsed[a.actor] = what == "hide" or nil end,
+  overlay = function(a, way)
+    if not choosing[a.actor] then return end
+    State.setOverlay(s, choosing[a.actor].seat, way == "on")
+    Cardplay.redraw()
+  end,
   close = function(a) choosing[a.actor] = nil end,
   tab = function(a, key) if choosing[a.actor] and Picker.isTab(key) then choosing[a.actor].tab = key end end,
   mat = setMat,
@@ -871,6 +879,7 @@ local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice"}
 
 function onPanelAction(a)
   if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
+  if a.object.hasTag("mtg-cardwindow") then return Cardplay.action(a) end
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)
@@ -914,12 +923,22 @@ end
 function onObjectLeaveContainer(container, object)
   Refill.left(container, object)
   Piles.left(container, object)
+  Cardplay.came(object)
 end
+
+-- Cards with controls: see cardplay.lua. The first two are called by the cards' own script.
+function onCardReady(t) Cardplay.ready(t.card) end
+function onCardAction(a) Cardplay.action(a) end
+function onObjectHover(colour, object) Cardplay.hover(colour, object) end
+function onObjectEnterZone(zone, object) Cardplay.entered(zone, object) end
+function onObjectRotate(object) Wait.frames(function() Cardplay.refresh(object) end, 2) end
+function onObjectStateChange(object, old) Cardplay.flipped(object, old) end
 
 function onObjectDrop(colour, object)
   if Dice.isDie(object) then return loadCannon(colour, object) end
   if object.hasTag(Marker.TAG) then return markerDropped(colour, object) end
   if Piles.dropped(object) or object.type ~= "Card" then return end
+  Cardplay.dropped(object)
   Wait.condition(function()
     if object.isDestroyed() then return end
     local seat, i, name = Tools.commanderAt(s, object)
@@ -933,15 +952,16 @@ end
 
 function tryObjectEnterContainer(container, object)
   local may = Piles.mayEnter(container, object)
-  if may ~= nil then return may end
-  return Tools.mayMerge(s, container, object)
+  if may == nil then may = Tools.mayMerge(s, container, object) end
+  if may then Cardplay.leave(object); Cardplay.leave(container) end -- two cards make a deck
+  return may
 end
 
 -- Forgets open windows of people who have left their colour.
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
-  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then Cardplay.left(colour); choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
 end
 
 local function peopleChanged()
@@ -965,6 +985,7 @@ function onPlayerConnect(player)
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false); Refill.searching(player.color, nil)
+  Cardplay.left(player.color)
   choosing[player.color], importing[player.color], countering[player.color], aiming[player.color] = nil, nil, nil, nil
   Seating.left(player)
   peopleChanged()
@@ -1038,10 +1059,11 @@ function onLoad(saved)
   View.light()
   Wait.time(tick, 1, -1)
   Wait.time(blinkSkulls, 0.5, -1)
+  Cardplay.start()
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
+MTG = {State = State, Cardplay = Cardplay, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   View = View, Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

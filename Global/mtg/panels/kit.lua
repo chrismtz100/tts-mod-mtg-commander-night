@@ -103,7 +103,7 @@ local times = {} -- owner key -> how often a whole document was sent
 function Kit.timesDrawn(key) return times[key] or 0 end
 
 function Kit.show(ui, key, doc, placement)
-  local size = table.concat({placement.units_per_pixel or 0, placement.y or 0, placement.height or 0}, ",") -- what can change without a new layout
+  local size = table.concat({placement.units_per_pixel or 0, placement.y or 0, placement.height or 0, placement.position and placement.position[2] or 0}, ",") -- what can change without a new layout
   local same = shown[key] and scales[key] == size
   local edits = same and Kit.diff(shown[key], doc)
   if not edits then
@@ -122,6 +122,9 @@ end
 function Kit.hide(ui, key)
   if shown[key] then ui.setDocument(""); shown[key] = nil end
 end
+
+-- What was shown for this key is gone, or may be.
+function Kit.forget(key) shown[key] = nil end
 
 function Kit.flat(width, height, scale)
   return {space = "object", width = width, height = height, position = {0, 0.61, 0}, rotation = {90, 0, 0},

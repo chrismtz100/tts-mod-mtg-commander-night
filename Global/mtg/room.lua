@@ -36,7 +36,8 @@ local function nearest(things, lx, lz)
 end
 
 -- things: what lies on the board, as {lx, lz, hx, hz} (centre and half size).
--- want: {deck = bool, commanders = 0 to 2, zone = may the command zone be used, tokens = bool}
+-- want: {deck = bool, commanders = 0 to 2, zone = may the command zone be used, tokens = bool,
+-- near = {lx, lz}, where new cards should be close to; the deck spot if not given}
 -- Returns {deck, commanders, tokens, zone} with places {lx, lz}, or nil if something has no room.
 function Room.plan(things, want)
   local taken, spots = {}, SeatPanel.SPOTS
@@ -50,7 +51,7 @@ function Room.plan(things, want)
 
   local plan = {commanders = {}, zone = want.zone and want.commanders > 0 and clear(things, spots.cmdr1.lx, spots.cmdr1.lz)
     and (want.commanders < 2 or clear(things, spots.cmdr2.lx, spots.cmdr2.lz))}
-  local centre = spots.deck
+  local centre = want.near or spots.deck
   if want.deck then
     plan.deck = take(clear(taken, centre.lx, centre.lz, SNUG) and at(centre) or nearest(taken, centre.lx, centre.lz))
     if not plan.deck then return nil end

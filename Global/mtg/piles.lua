@@ -105,6 +105,24 @@ end
 
 local function memoOf(key, card) return key .. (card.one and ":one:" or ":many:") .. card.id end
 
+-- A card of a pile as Cards.pile wants it.
+local function printed(card)
+  local function side(name, kind, which)
+    return {name = name, kind = kind, url = Archidekt.picture(card.id, which), facts = {id = card.id, side = which == "back" and which or nil, name = name, kind = "other", parts = {}}}
+  end
+  local sides = {side(card.name, card.type, "front"), card.backName and side(card.backName, card.backType, "back") or nil}
+  if card.turned then sides[1], sides[2] = sides[2], sides[1] end
+  local back = sides[2] or {}
+  return {name = sides[1].name, type = sides[1].kind, front = sides[1].url, facts = sides[1].facts,
+    back = back.url, backName = back.name, backType = back.kind, backFacts = back.facts}
+end
+
+local function remember(data, memo)
+  data.Memo = memo
+  if data.States then data.States["2"].Memo = memo end -- its other side is another object to TTS
+  return data
+end
+
 -- The deck TTS is to make of these cards. taken: memos of cards of which the only one is somewhere on the table.
 function Piles.data(key, label, cards, at, taken)
   local many = 0
@@ -114,20 +132,13 @@ function Piles.data(key, label, cards, at, taken)
     for i = #cards, 1, -1 do
       local card, memo = cards[i], memoOf(key, cards[i])
       if not card.one or round == 1 and not taken[memo] then
-        local sides = {{name = card.name, kind = card.type, url = Archidekt.picture(card.id, "front")},
-          card.backName and {name = card.backName, kind = card.backType, url = Archidekt.picture(card.id, "back")} or nil}
-        if card.turned then sides[1], sides[2] = sides[2], sides[1] end
-        local back = sides[2] or {}
-        list[#list + 1] = {name = sides[1].name, type = sides[1].kind, front = sides[1].url, back = back.url, backName = back.name, backType = back.kind}
+        list[#list + 1] = printed(card)
         memos[#memos + 1] = memo
       end
     end
   end
   local pile = Cards.pile(list, "", at)
-  for i, card in ipairs(pile.ContainedObjects) do
-    card.Memo = memos[i]
-    if card.States then card.States["2"].Memo = memos[i] end -- its other side is another object to TTS
-  end
+  for i, card in ipairs(pile.ContainedObjects) do remember(card, memos[i]) end
   pile.Nickname, pile.Memo = label, Refill.PILE .. key .. ":" .. copies
   pile.Description = "Drag the top card off, or right-click and Search to pick one."
   return pile
@@ -150,6 +161,32 @@ local function taken()
     end
   end
   return out
+end
+
+-- The Monarch, the Initiative or Day/Night, by its full name. The card's own idea of its id is of no use: that may
+-- be another printing. Returns "missing" if the pile isn't known yet; otherwise where it is and
+-- move(at): puts it face up there. where: "table", "hand", "pile" (or another deck or bag), or "gone".
+function Piles.one(name)
+  local card = nil
+  for i, want in ipairs(NAMED.status) do if want.one and want.name == name then card = (getState().piles.status or {})[i] end end
+  if not card then return "missing" end
+  local memo = memoOf("status", card)
+  for _, o in ipairs(getObjects()) do
+    if not o.isDestroyed() then
+      if o.type == "Card" and o.memo == memo then
+        for _, zone in ipairs(o.getZones()) do if zone.type == "Hand" then return "hand", nil, o end end
+        return "table", function(at) o.setPosition({at.x, at.y, at.z}); o.setRotation({0, at.yaw, 0}) end, o
+      end
+      if o.type == "Deck" or o.type == "Bag" then
+        for i, inside in ipairs(o.getObjects()) do
+          if inside.memo == memo then
+            return "pile", function(at) o.takeObject({index = i - 1, position = {at.x, at.y, at.z}, rotation = {0, at.yaw, 0}, smooth = false}) end, o
+          end
+        end
+      end
+    end
+  end
+  return "gone", function(at) spawnObjectData({data = remember(Cards.pile({printed(card)}, "", at), memo)}) end
 end
 
 local HEIGHT = Board.SURFACE_Y + 0.3

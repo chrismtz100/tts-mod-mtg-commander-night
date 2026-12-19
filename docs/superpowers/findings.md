@@ -31,7 +31,7 @@ Run in a singleplayer scratch table with `Tables.setTable("None")` and a flat lo
 ## TTS Lua traps found while building
 
 - `player.getHoldingObjects()` returns nil for a spectator, not an empty table.
-- `("...long text..."):match("^%s*(.-)%s*$")` fails with "pattern too complex". Trim with two separate `gsub` calls.
+- `("...long text..."):match("^%s*(.-)%s*$")` fails with "pattern too complex". Trim with two separate `gsub` calls. `gmatch("(.-)\n")` fails the same way from about 100 letters a line; `gmatch("[^\n]+")` works.
 - A text box keeps what was typed while it has focus, whatever the script sets. To clear it, replace it with a box under a new name.
 - VisualUI control names allow letters, digits, dots, underscores and hyphens only.
 - `Tables.setTable("None")` deletes every hand zone and makes ten default ones, even when the table is already None. Cards held in hand then spill out. Only call it when `Tables.getTable()` (which returns `Table_None`) differs.
@@ -341,3 +341,65 @@ Checked in TTS, alone:
 | Steam IDs through saving and loading | Unchanged |
 
 Not checked: two real people swapping, a Game Master who isn't the host, and how soon the camera moves on someone else's computer.
+
+## Card controls (2026-12-19)
+
+Tried in TTS before building, alone:
+
+| Question | Result |
+|---|---|
+| A panel on a card | Drawn at a height of 0.3 in the card's own units; at 0.12 it is under the face. `rotation = {90, 180, 0}`. Under a face-down card it can't be seen |
+| Presses | Arrive, also on a tapped card. While the pointer is on a button beside the card, `getHoverObject` is nil: the panel's `pointer-enter` and `pointer-exit` say it is still there |
+| Into a deck and out | The script and its state stay, and `onLoad` runs again. Panels must be drawn anew |
+| `setCustomObject({face = ...})` and `reload()` | The card keeps its GUID, state, place and turn. The back must be given too, or TTS forgets it and logs "Malformed URL" |
+| Two-sided cards | Each state has a script and state of its own. `onObjectStateChange(object, old guid)` fires, and the first side has its old GUID again when flipped back |
+| Hands | `onObjectEnterZone` and `onObjectLeaveZone` fire for hand zones, and `getZones()` lists them |
+| Turning face down | `flip()` fires `onObjectRotate`; `setRotation` fires nothing |
+| 160 cards with panels | 60 frames a second, longest frame 0.02 s, as without |
+
+- **`object.call(name)` gives nothing back** across scripts here. `getVar` does, for texts and numbers.
+
+Tried after building, alone on one computer, with two real decks on the table (98 cards and 6 tokens, 103 cards without tokens):
+
+| Done when | Result |
+|---|---|
+| A deck imported | 2.5 seconds. Cards and tokens have controls |
+| Creature, `*` creature, planeswalker, token | Numbers right. +1/+1 and ability buttons pressed with the mouse |
+| Two-sided cards | Kuja and Westvale Abbey kept their counters when flipped, and the window followed. Elesh Norn's back, a saga, shows no numbers |
+| One picture, two names | Emeritus of Woe, through Find a card, has the creature's 5/4 |
+| Counters | Left-click added 1, right-click took 1 away |
+| Tapped, stacked | Shown, and the buttons work |
+| Face down, in hand | Nothing shows, seen from its owner's seat |
+| Through a deck | What was added is gone |
+| Monarch, Initiative | The only one moved from its pile. From another mat: only in `tests/` |
+| Printings | Newest first, pages 1 and 2 of Sol Ring's 16, picture changed, both sides of Kuja follow |
+| Turn passed | "This turn only" boosts and damage went away |
+| Changed shape, saved and loaded | Counters, keywords, note, set power, printing and side all stayed |
+| Rewind | Went back to a stored point: the counter was 2 again, the note stayed, and a card added later was gone |
+| A table saved on 2026-12-18 | Loads without errors. Cards already in its piles have no controls |
+| Speed | About 57 frames a second over 8 seconds, longest frame 0.094 s |
+| Log and script checker | No errors. The checker warns that `getState`, `tell` and `it` can be nil: they are set in `init` or checked first |
+
+- **TTS works slowly in the background**, so a screenshot can show an older moment. Wait, take another, and only then call it a bug.
+
+Not checked: anyone else's screen. That includes a hidden card seen from another seat, buttons only for the person pointing, and a drag by hand. Eight players with full boards, and a real table where the host refuses Scryfall.
+
+Tried after the review, alone, with the smaller numbers:
+
+| Question | Result |
+|---|---|
+| Numbers on the card | Cover the printed ones on a 2015 frame, a 2003 frame and a planeswalker |
+| Clicks on them | Power +1 with the left button, toughness −1 with the right, loyalty +1. Both halves can be hit |
+| Keywords | Eight and View More, then all fifteen and View less |
+| A card carried across a hand | While held it is in the zone (`getZones()`). It keeps what was added, also once dropped on the mat, and loses it when dropped in the hand |
+
+- **`project.save-and-play` can bring back an older table.** With `savedToDisk: false`, cards put down since the table was loaded are gone. Save the table first. The autosaves in `Saves` had them.
+
+Tried with stats on every card and the overlay switch, alone:
+
+| Question | Result |
+|---|---|
+| Vehicle, land, planeswalker | Copter shows 3/3. A Forest with a +1/+1 counter shows 1/1. Liliana with two shows 2/2 above her loyalty |
+| Overlay off, with the mouse | Every card on the board was bare, also under the pointer. On again: all back |
+
+- **A window 84 from the top has room for about 820.** A taller one is moved up, under TTS's menu, which hid the card's name. A test holds the first page of More to that.
