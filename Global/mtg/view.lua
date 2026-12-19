@@ -3,7 +3,8 @@ local Layout = require("mtg.layout")
 local Board = require("mtg.board")
 local View = {}
 
-View.FIREPLACE = Board.BASE .. "fireplace.jpg"
+View.TAVERN = Board.BASE .. "tavern.jpg"
+local FIREPLACE = Board.BASE .. "fireplace.jpg" -- the background before it, still in older saves
 
 -- Points a player's camera at their own seat. Spectators are left where they are.
 function View.center(s, player)
@@ -21,11 +22,12 @@ function View.addHotkey(getState)
   end)
 end
 
--- Only replaces the background this table used to come with, never one the host has picked.
+-- Only replaces the backgrounds this table used to come with, never one the host has picked.
 function View.background()
   local custom = Backgrounds.getCustomURL()
-  if (custom == nil or custom == "") and Backgrounds.getBackground() == "Sky_Sunset" then
-    Backgrounds.setCustomURL(View.FIREPLACE)
+  local none = custom == nil or custom == ""
+  if custom == FIREPLACE or (none and Backgrounds.getBackground() == "Sky_Sunset") then
+    Backgrounds.setCustomURL(View.TAVERN)
   end
 end
 

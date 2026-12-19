@@ -614,10 +614,11 @@ play("the camera follows a seat that moves, and leaves the others alone", functi
   eq(host.view, MTG.Layout.view(MTG.state(), "Red"))
 end)
 
-play("the fireplace replaces the old background but not one the host picked", function(w)
+play("the tavern replaces the backgrounds this table came with but not one the host picked", function(w)
   w.person("Host", "Red", true)
   start(w)
-  eq(w.room:find("fireplace.jpg") ~= nil, true)
+  eq(w.room:find("tavern.jpg", 1, true) ~= nil, true)
+  w.room = MTG.Board.BASE .. "fireplace.jpg"; w.jobs = {}; loadGlobal(); start(w); eq(w.room, MTG.Board.BASE .. "tavern.jpg")
   w.room = "http://my/room.png"; w.jobs = {}; loadGlobal(); start(w); eq(w.room, "http://my/room.png")
   w.room, w.sky = nil, "Sky_Forest"; w.jobs = {}; loadGlobal(); start(w); eq(w.room, nil)
 end)
