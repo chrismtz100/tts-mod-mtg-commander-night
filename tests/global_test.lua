@@ -194,7 +194,7 @@ local function world()
   Hands = {getHands = function() return having(function(o) return o.type == "Hand" end) end}
   JSON = {encode = copy, decode = copy}
   Global = {}
-  w.forPiles = {} -- what the community board's piles ask on loading: apart, so that tests see their own questions
+  w.forPiles = {} -- what the community board's piles ask: apart, so that tests see their own questions
   WebRequest = {custom = function(url, method, _, body, headers, reply)
     if url:find("include%3Aextras", 1, true) then w.forPiles[#w.forPiles + 1] = {url = url, reply = reply} return end
     w.asked[#w.asked + 1] = {url = url, method = method, body = body, headers = headers, reply = reply}
@@ -1221,6 +1221,65 @@ play("a deck that lands while its player looks for a card leaves the window open
   eq(w.panel("mtg-import").doc ~= nil, true); eq(#host.heard, 1); eq(w.seen["Red.importlink.Red.value"], "")
 end)
 
+-- Prebuilt decks
+
+-- Decks from..to of a list with this many pages, as Moxfield sends them.
+local function shelfOf(from, to, pages)
+  local data = {}
+  for i = from, to do data[#data + 1] = {publicId = "id" .. i, name = "Deck " .. i .. (i > 9 and " (Late" or " (Early") .. " Commander Precon Decklist)"} end
+  return {response_code = 200, text = {totalPages = pages, data = data}}
+end
+local function prebuilts(w, p)
+  w.click(p, "mtg-importer", "import"); w.click(p, "mtg-import", "importtab.prebuilt"); w.pass(0.1)
+end
+local FLEET = {response_code = 200, text = {name = "Fleet", boards = {commanders = {cards = {a = {quantity = 1, card = {scryfall_id = uid(1),
+  name = "Picard", layout = "normal", type_line = "Creature"}}}}, mainboard = {cards = {b = {quantity = 2, card = {scryfall_id = uid(2),
+  name = "Riker", layout = "normal", type_line = "Creature"}}}}}}}
+
+play("prebuilt decks are asked for once, then searched, paged through and imported", function(w)
+  local host, bo = table2(w)
+  prebuilts(w, host); prebuilts(w, bo)
+  eq(#w.asked, 1); eq(w.seen["Red.prestatus.text"]:find("Getting the list") ~= nil, true)
+  eq(answer(w, shelfOf(1, 10, 2)).url, MTG.Prebuilts.url(1)); eq(w.seen["Red.prerow.1.visible"], false)
+  eq(answer(w, shelfOf(10, 20, 2)).url, MTG.Prebuilts.url(2)); eq(#w.asked, 0) -- deck 10 came twice
+  eq({w.seen["Blue.prename.1.text"], w.seen["Blue.preset.1.text"], w.seen["Blue.prestatus.text"], w.seen["Blue.prepages.text"]},
+    {"Deck 1", "Early", "20 decks, newest first.", "Page 1 of 3"})
+  for _ = 1, 4 do w.click(host, "mtg-import", "prepage.next") end
+  eq({w.seen["Red.prename.1.text"], w.seen["Red.prerow.5.visible"], w.seen["Red.prepages.text"], w.seen["Red.prepage.next.enabled"]},
+    {"Deck 17", false, "Page 3 of 3", false})
+  eq(w.seen["Blue.prename.1.text"], "Deck 1")
+  w.click(host, "mtg-import", "prefind", " late "); w.click(host, "mtg-import", "preimport.1") -- the click that left the box
+  eq(#w.asked, 0); w.pass(0.4)
+  eq({w.seen["Red.prename.1.text"], w.seen["Red.prepages.text"]}, {"Deck 10", "Page 1 of 2"})
+  w.click(host, "mtg-import", "prepage.next"); w.click(host, "mtg-import", "preimport.2"); w.pass(0.1)
+  eq(w.seen["Red.preimport.1.enabled"], false)
+  eq(answer(w, FLEET).url, "https://api2.moxfield.com/v3/decks/all/id19"); answer(w, SILENT)
+  eq({piles()[1].spot, piles()[2].spot, piles()[2].n}, {"cmdr1", "deck", 2})
+  eq(w.panel("mtg-import").doc.nodes.root.props.visibleTo, "Blue") -- the host's is closed
+end)
+
+play("a prebuilt list that fails can be asked for again, and no match says so", function(w)
+  local host = table2(w)
+  prebuilts(w, host); answer(w, shelfOf(1, 10, 2)); answer(w, SILENT)
+  eq({w.seen["Red.prestatus.text"], w.seen["Red.prerow.1.visible"]}, {"Couldn't reach Moxfield. The host may need to allow it.", false})
+  w.click(host, "mtg-import", "prepage.next"); w.click(host, "mtg-import", "preimport.1"); eq(#w.asked, 0)
+  w.click(host, "mtg-import", "prego"); answer(w, shelfOf(1, 3, 1)); eq(w.seen["Red.prename.3.text"], "Deck 3")
+  w.click(host, "mtg-import", "prefind", "zzz"); w.pass(0.4)
+  eq({w.seen["Red.prestatus.text"], w.seen["Red.prepages.text"]}, {"No prebuilt deck has that in its name or set.", ""})
+  w.click(host, "mtg-import", "prepage.next"); w.click(host, "mtg-import", "prefind", ""); w.pass(0.4)
+  eq(w.seen["Red.prename.1.text"], "Deck 1")
+end)
+
+play("a prebuilt deck that can't be opened says so in its tab, and browsing goes on while a link's deck lands", function(w)
+  local host = table2(w)
+  prebuilts(w, host); answer(w, shelfOf(1, 3, 1))
+  w.click(host, "mtg-import", "preimport.1"); answer(w, {response_code = 404, text = "x"})
+  eq(w.seen["Red.prestatus.text"], "Moxfield can't open that deck. Check that it isn't private."); eq(#host.heard, 0)
+  w.click(host, "mtg-import", "importtab.deck"); press(w, host); w.click(host, "mtg-import", "importtab.prebuilt")
+  answer(w, deckOf(1, 5)); answer(w, SILENT)
+  eq(w.panel("mtg-import").doc ~= nil, true); eq({#host.heard, w.seen["Red.prename.1.text"]}, {1, "Deck 1"})
+end)
+
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
   for board = 1, 16 do
     w.people, w.objects, w.jobs = {}, {}, {}
@@ -1561,8 +1620,10 @@ local function pileOf(key)
   for _, o in ipairs(getObjects()) do if (o.memo or ""):match("^mtg%-pile:(%a+)") == key then eq(found, nil); found = o end end
   return found
 end
+local function loadPile(w, key, p) w.click(p or w.people[1], "mtg-piles", "load." .. key) end
 local function fillPiles(w)
-  reply(w, named())
+  for _, key in ipairs({"status", "dungeons", "emblems", "tokens"}) do loadPile(w, key) end
+  reply(w, named()); reply(w, named())
   reply(w, {printed("Ajani Emblem"), printed("The Ring // The Ring Tempts You"), printed("Vraska Emblem")})
   reply(w, {printed("Axe", nil, 1), printed("Clue", nil, 5), printed("Treasure", nil, 9)})
 end
@@ -1577,9 +1638,24 @@ local function count(pile, memo)
   return n
 end
 
-play("the community board gets four piles from Scryfall, once", function(w)
+play("a pile loads only when someone clicks its place, and the others stay away", function(w)
+  local _, bo = table2(w)
+  local function nodes() return w.panel("mtg-piles").doc.nodes end
+  w.pass(5); eq({#w.forPiles, nodes()["load.status"].props.label, nodes()["load.tokens"].props.label}, {0, "Click to load", "Click to load"})
+  loadPile(w, "emblems", bo); loadPile(w, "emblems", bo)
+  eq({#w.forPiles, nodes()["load.emblems"], nodes()["loading.emblems"].props.text}, {1, nil, "Loading…"})
+  reply(w, {printed("Ajani Emblem")})
+  eq({pileOf("emblems") ~= nil, pileOf("status"), pileOf("dungeons"), pileOf("tokens"), #w.forPiles}, {true, nil, nil, nil, 0})
+  eq({nodes()["load.emblems"], nodes()["loading.emblems"], nodes()["load.status"] ~= nil}, {nil, nil, true})
+  loadPile(w, "emblems"); loadPile(w, "nonsense"); eq(#w.forPiles, 0)
+  loadPile(w, "status", w.person("Cy", "Grey")); eq(#w.forPiles, 0) -- only for those with a seat
+  loadPile(w, "status"); loadPile(w, "tokens"); eq(#w.forPiles, 1) -- one question at a time
+  reply(w, named()); eq({pileOf("status") ~= nil, pileOf("dungeons"), #w.forPiles}, {true, nil, 1})
+end)
+
+play("loaded piles come back from a save without asking Scryfall", function(w)
   table2(w)
-  eq(#w.forPiles, 1); fillPiles(w); eq(#w.forPiles, 0)
+  eq(#w.forPiles, 0); fillPiles(w); eq(#w.forPiles, 0)
   local status, dungeons = pileOf("status"), pileOf("dungeons")
   local top = inside(status)
   eq({#top, top[1], top[2], top[3], top[4], top[5], top[6], top[7]},
@@ -1599,19 +1675,16 @@ play("the community board gets four piles from Scryfall, once", function(w)
   eq(#w.forPiles, 0); eq(pileOf("status") == status, true)
 end)
 
-play("a long answer comes in pages, and a pile that can't be had is asked for again on the next load", function(w)
-  local host = table2(w)
-  reply(w, nil)
+play("a long answer comes in pages, and a pile that can't be had can be clicked again", function(w)
+  local host, bo = table2(w)
+  loadPile(w, "status", bo); reply(w, nil)
+  eq({bo.heard[#bo.heard]:find("Game status", 1, true) ~= nil, #host.heard, pileOf("status")}, {true, 0})
+  eq(w.panel("mtg-piles").doc.nodes["load.status"].props.label, "Click to load")
+  loadPile(w, "emblems")
   reply(w, {printed("Ajani Emblem")}, "https://next.page/?include%3Aextras"); eq(#w.forPiles, 1)
   eq(reply(w, {printed("Vraska Emblem")}), "https://next.page/?include%3Aextras")
-  reply(w, {})
   eq(#MTG.state().piles.emblems, 2)
-  local last = host.heard[#host.heard]
-  eq({last:find("Game status, Dungeons, Common tokens", 1, true) ~= nil, pileOf("status"), pileOf("emblems") ~= nil}, {true, nil, true})
-  local saved = onSave()
-  w.jobs = {}; loadGlobal(); start(w, saved)
-  reply(w, named()); eq(pileOf("status") ~= nil, true)
-  eq(w.forPiles[1].url:find("creature", 1, true) ~= nil, true) -- not the emblems again
+  loadPile(w, "status", bo); reply(w, named()); eq(pileOf("status") ~= nil, true)
 end)
 
 play("cards taken from a pile are refilled, but there is only one Monarch, and it can be put back", function(w)
@@ -2399,7 +2472,7 @@ play("without the pile the player is told, and nothing is made", function(w)
   local red = two(w)
   local o = lay(w, "Red", making(MONARCH))
   press(red, o, "tokens"); w.pass(1)
-  eq({#named2("The Monarch"), #w.asked, red.heard[#red.heard]}, {0, 0, "The Game status pile isn't on the table yet."})
+  eq({#named2("The Monarch"), #w.asked, red.heard[#red.heard]}, {0, 0, "Load Game status on the community board first: click its place there."})
 end)
 
 play("a deck imported without tokens looks up a card's parts once, when it is first pointed at", function(w)

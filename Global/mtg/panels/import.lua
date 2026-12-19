@@ -1,16 +1,18 @@
--- The Import window, with a tab for a deck (a link, a card back and whether to bring tokens) and one to
--- find a card by its name. Only the people who opened it see it, and each sees their own.
+-- The Import window, with a tab for a deck (a link, a card back and whether to bring tokens), one to find a
+-- card by its name, and one with the decks Wizards has sold. Only the people who opened it see it, and each sees their own.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Cards = require("mtg.cards")
 local Finder = require("mtg/finder") -- new files need slashes in this save: see findings
+local Prebuilts = require("mtg/prebuilts")
 local ImportPanel = {}
 
 local BORDER = 5
 local WIDTH = 680 + 2 * BORDER -- positions count from inside the border
 local PAGE_TOP, PAGE_W = 100, 620
 local DIM, TAB_ON = "#d3c7b5", "#4f6f3a"
-local TABS = {{key = "deck", label = "Import a deck"}, {key = "card", label = "Find a card"}}
+local TABS = {{key = "deck", label = "Import a deck"}, {key = "card", label = "Find a card"}, {key = "prebuilt", label = "Prebuilts"}}
+local ROW_H = 50
 local COLS, GAP = 4, 12
 local CARD_W = (PAGE_W - (COLS - 1) * GAP) / COLS
 local CARD_H = math.floor(CARD_W * Cards.D / Cards.W)
@@ -68,9 +70,32 @@ function pages.card(d)
   return 90 + math.ceil(Finder.MOST / COLS) * CELL_H - 10
 end
 
--- windows = {[colour of the person importing] = {tab = "deck" or "card"}}. The window is as tall as the tallest tab in use.
+function pages.prebuilt(d)
+  field(d, "prefind", 0, 480, "A deck or set, for example: Tarkir")
+  Kit.button(d, "prego", 492, 0, 128, 46, "Search", 20, {background = "#4f6f3a"})
+  local status = Kit.text(d, "prestatus", 0, 52, 620, 44, "", 16, {color = DIM})
+  status.style.top, status.style.height, status.style.whiteSpace = 52, 44, "wrap"
+  for i = 1, Prebuilts.MOST do
+    local row = Kit.box(d, "prerow." .. i, 0, 100 + (i - 1) * ROW_H, PAGE_W, ROW_H - 4, "#1a1512", {radius = 8})
+    row.props.visible = false -- until there is a deck for it
+    d.parent = "prerow." .. i
+    for _, text in ipairs({Kit.text(d, "prename." .. i, 12, 2, 490, 24, "", 17), Kit.text(d, "preset." .. i, 12, 25, 490, 18, "", 13, {color = DIM})}) do
+      text.style.textOverflow, text.style.overflow = "ellipsis", "hidden"
+    end
+    Kit.button(d, "preimport." .. i, 514, 5, 100, 36, "Import", 17, {background = "#4f6f3a"})
+    d.parent = "page.prebuilt"
+  end
+  local y = 100 + Prebuilts.MOST * ROW_H + 4
+  Kit.button(d, "prepage.back", 0, y, 120, 40, "Back", 18)
+  Kit.text(d, "prepages", 240, y, 200, 40, "", 17, {color = DIM})
+  Kit.button(d, "prepage.next", 500, y, 120, 40, "Next", 18)
+  return y + 40
+end
+
+-- windows = {[colour of the person importing] = {tab = the key of one of TABS}}. The window is as tall as the tallest tab in use.
 function ImportPanel.document(windows)
-  local open, on, off = {}, {deck = {}, card = {}}, {deck = {}, card = {}}
+  local open, on, off = {}, {}, {}
+  for _, t in ipairs(TABS) do on[t.key], off[t.key] = {}, {} end
   for _, c in ipairs(Kit.VIEWERS) do
     if windows[c] then
       open[#open + 1] = c
@@ -83,9 +108,9 @@ function ImportPanel.document(windows)
   local d = Kit.new("import", WIDTH, 0, {background = "#241d18", radius = 16, borderWidth = BORDER, borderColor = "#6a4a34"})
   Kit.only(d.nodes.root, open)
   for i, t in ipairs(TABS) do
-    local x = 30 + (i - 1) * 210
-    Kit.only(Kit.button(d, "importtab." .. t.key, x, 20, 200, 46, t.label, 22), off[t.key])
-    Kit.only(Kit.button(d, "importtab." .. t.key .. ".on", x, 20, 200, 46, t.label, 22, {background = TAB_ON, fontStyle = "bold"}), on[t.key])
+    local x = 30 + (i - 1) * 168
+    Kit.only(Kit.button(d, "importtab." .. t.key, x, 20, 160, 46, t.label, 20), off[t.key])
+    Kit.only(Kit.button(d, "importtab." .. t.key .. ".on", x, 20, 160, 46, t.label, 20, {background = TAB_ON, fontStyle = "bold"}), on[t.key])
   end
   Kit.button(d, "importclose", 550, 22, 100, 42, "Close", 20)
   Kit.box(d, "line", 30, 80, PAGE_W, 2, "#4a3d33")
@@ -101,7 +126,8 @@ function ImportPanel.document(windows)
   return d
 end
 
--- view(window) gives what that person sees: {link, back, preview, tokens, status, busy, find, found, findNote}
+-- view(window) gives what that person sees: {link, back, preview, tokens, status, busy, find, found, findNote, pre}. pre is the
+-- Prebuilts tab: {find, note, decks (those on this page), page, pages}
 function ImportPanel.update(windows, view)
   local o = Board.panelObject("import")
   if not o then return end
@@ -122,16 +148,25 @@ function ImportPanel.update(windows, view)
       set("findpic." .. i, "image", card and card.front or "")
       set("findpick." .. i, "label", card and card.name or "")
     end
+    set("prefind." .. colour, "value", v.pre.find); set("prestatus", "text", v.pre.note)
+    for i = 1, Prebuilts.MOST do
+      local deck = v.pre.decks[i]
+      set("prerow." .. i, "visible", deck ~= nil)
+      set("prename." .. i, "text", deck and deck.name or ""); set("preset." .. i, "text", deck and deck.set or "")
+      set("preimport." .. i, "enabled", not v.busy)
+    end
+    set("prepages", "text", v.pre.pages > 0 and "Page " .. v.pre.page .. " of " .. v.pre.pages or "")
+    set("prepage.back", "enabled", v.pre.page > 1); set("prepage.next", "enabled", v.pre.page < v.pre.pages)
   end
 end
 
 -- After Enter, TTS never lets the same text box be typed in again (tested 2026-12-18). Putting it in anew
--- does, without drawing the rest of the window again. field: "importlink", "importback" or "findname".
+-- does, without drawing the rest of the window again. field: a key of PAGE_OF.
+local PAGE_OF = {importlink = "page.deck", importback = "page.deck", findname = "page.card", prefind = "page.prebuilt"}
 function ImportPanel.renew(windows, field, colour)
   local o, id = Board.panelObject("import"), field .. "." .. colour
   if not o or not windows[colour] then return end
-  local page = field == "findname" and "page.card" or "page.deck"
-  o.VisualUI.edit({{op = "remove", id = id}, {op = "add", id = id, parent = page, value = ImportPanel.document(windows).nodes[id]}})
+  o.VisualUI.edit({{op = "remove", id = id}, {op = "add", id = id, parent = PAGE_OF[field], value = ImportPanel.document(windows).nodes[id]}})
 end
 
 return ImportPanel

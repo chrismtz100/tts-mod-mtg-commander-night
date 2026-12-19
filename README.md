@@ -9,7 +9,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the community board is at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
 - **Community board.** One board for the whole table, with the clock, the settings, a window, the counters for cards and the dice. It lies flat and faces the side with the most players: with three, the two who sit together. With as many on each side, it is turned to the end of the table, so nobody has it upside down. On a round table it is in the middle and stays still.
 - **Life graph.** The window on the community board shows everyone's life over the game, with a point after every turn or after every board turn. Point at it to read who gained or lost what. **Counters** switches it to everyone's poison, energy and so on. It is the same for everyone, and anyone seated can switch it.
-- **Shared cards.** Four piles on the right of the community board, for anyone to take from: **Game status** (the Monarch, the Initiative, Day and Night, City's Blessing, speed and the Ring), **Dungeons**, **Emblems** and **Common tokens** such as Treasure and Clue. Drag the top card off, or right-click and Search to pick one. There is one Monarch, one Initiative and one Day and Night: pass them on, or drop them on their pile when nobody has them. The rest never run out. They come from Scryfall the first time a table is loaded, so the host may be asked to allow it.
+- **Shared cards.** Four places for piles on the right of the community board. They start empty, so that the table opens quickly: click **Click to load** on one to get its cards, for everyone. They are **Game status** (the Monarch, the Initiative, Day and Night, City's Blessing, speed and the Ring), **Dungeons**, **Emblems** and **Common tokens** such as Treasure and Clue. Drag the top card off, or right-click and Search to pick one. There is one Monarch, one Initiative and one Day and Night: pass them on, or drop them on their pile when nobody has them. The rest never run out. A loaded pile stays with the table, also in a save and after New game. The cards come from Scryfall, so the host may be asked to allow it.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) or [Moxfield](https://moxfield.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
@@ -55,6 +55,10 @@ Press **Import**, paste the link to a public Archidekt or Moxfield deck and pres
 ## Finding a card
 
 Press **Import**, choose **Find a card**, type part of a name and press Enter or **Search**. The best guess comes first: an exact name, then the cards most used in Commander. Small typing mistakes are fine. Click a card and it lands face up on a clear part of your mat, with your card back; click again for another copy. Suggestions can't appear while you type, because TTS only passes on what is in the box once you press Enter or leave it. This uses `api.scryfall.com`, which the host must allow.
+
+## Prebuilt decks
+
+Press **Import** and choose **Prebuilts** for the Commander precons that Moxfield lists under [WizardsOfTheCoast](https://moxfield.com/users/WizardsOfTheCoast), newest first. Search by deck or set, then press **Import** beside a deck. It lands as it does from a link, with your card back and the **Include tokens** choice from the first tab. The list is fetched the first time someone opens the tab and kept until the table is loaded again, so new precons appear by themselves. This uses `api2.moxfield.com`, which the host must allow.
 
 ## Card controls
 
@@ -187,6 +191,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/cardplay.lua` | The controls on cards: when they show, what their buttons do, and what each card keeps |
 | `Global/mtg/facts.lua`, `extras.lua` | What a card is, read from Archidekt, Moxfield or Scryfall, and the rules for what is added to it. No TTS calls |
 | `Global/mtg/piles.lua` | The four shared piles, and finding the only Monarch, Initiative and Day and Night |
+| `Global/mtg/prebuilts.lua` | The list of prebuilt decks: where it is, reading it and searching it. No TTS calls |
 | `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
 | `Global/mtg/freeaim.lua`, `chaos.lua` | The shots of Free Aim and Chaos Aim |

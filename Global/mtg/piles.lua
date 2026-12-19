@@ -1,5 +1,6 @@
 -- The piles of shared cards on the community board: game status, dungeons, emblems and common tokens. Anyone can
--- take a card from them. Scryfall says which cards there are, once for each table; the save keeps the answer.
+-- take a card from them. Each is loaded when someone clicks its place, as so many cards make a table slow to open.
+-- Scryfall says which cards there are, once for each table; the save keeps the answer.
 -- A pile is an ordinary deck, known by its memo, "mtg-pile:<pile>:<copies>". Each card's memo is
 -- "<pile>:one:<id>" or "<pile>:many:<id>": of the first there is one on the table, the others are refilled
 -- (see refill.lua). Tags would not do: TTS keeps cards without a tag out of a deck that has one.
@@ -44,23 +45,20 @@ local function place(hub, i)
   return Layout.onHub(hub, PART[1] + x + Piles.W / 2, PART[2] + y + Piles.H / 2)
 end
 
--- What to ask Scryfall. Each question is for one or two piles.
+-- What to ask Scryfall for each pile.
 local function search(query, order)
   return "https://api.scryfall.com/cards/search?unique=cards&order=" .. order .. "&q=" .. Finder.encode(query .. " include:extras game:paper -layout:art_series")
 end
-local function names()
-  local out, seen = {}, {}
-  for _, key in ipairs({"status", "dungeons"}) do
-    for _, want in ipairs(NAMED[key]) do
-      if not seen[want.name] then seen[want.name] = true; out[#out + 1] = '!"' .. want.name .. '"' end
-    end
-  end
+local function names(key)
+  local out = {}
+  for i, want in ipairs(NAMED[key]) do out[i] = '!"' .. want.name .. '"' end
   return "(" .. table.concat(out, " or ") .. ")"
 end
 Piles.QUESTIONS = {
-  {keys = {"status", "dungeons"}, url = search(names(), "name")},
-  {keys = {"emblems"}, url = search("t:emblem", "name")},
-  {keys = {"tokens"}, url = search("t:token -t:creature -t:emblem", "name")},
+  status = search(names("status"), "name"),
+  dungeons = search(names("dungeons"), "name"),
+  emblems = search("t:emblem", "name"),
+  tokens = search("t:token -t:creature -t:emblem", "name"),
 }
 
 -- The cards of a pile, from the top, out of Scryfall's answer. Nil if one that should be there isn't.
@@ -249,39 +247,36 @@ function Piles.left(container, object)
   end, 1)
 end
 
-local asking = false
--- Asks Scryfall for the piles this table doesn't have yet. tell(message) is called if some can't be had.
-function Piles.fetch(tell)
-  if asking then return end
-  asking = true
-  local failed, problem = {}, nil
-  local function nextOne(n)
-    local question = Piles.QUESTIONS[n]
-    if not question then
-      asking = false
-      if #failed > 0 then
-        tell("The community board is missing some piles: " .. table.concat(failed, ", ") .. ". " .. problem .. " Load the table again to retry.")
-      end
-      return
-    end
-    local missing = false
-    for _, key in ipairs(question.keys) do if not getState().piles[key] then missing = true end end
-    if not missing then return nextOne(n + 1) end
-    Importer.list(question.url, function(found, why)
-      for _, pile in ipairs(Piles.LIST) do
-        for _, key in ipairs(question.keys) do
-          if pile.key == key then
-            local cards = found and Piles.pick(key, found)
-            if cards then getState().piles[key] = cards
-            else failed[#failed + 1], problem = pile.label, why or "Scryfall's answer didn't have the cards." end
-          end
-        end
-      end
+local queue = {} -- {key, done} of the piles being loaded: one question to Scryfall at a time
+function Piles.loading(key)
+  for _, job in ipairs(queue) do if job.key == key then return true end end
+  return false
+end
+
+local function askNext()
+  local job = queue[1]
+  if not job then return end
+  Importer.list(Piles.QUESTIONS[job.key], function(found, why)
+    local cards = found and Piles.pick(job.key, found)
+    table.remove(queue, 1)
+    if cards then
+      getState().piles[job.key] = cards
       Mover.whenIdle(function() Piles.sync(Layout.compute(getState()).hub) end)
-      nextOne(n + 1)
-    end)
-  end
-  nextOne(1)
+      job.done()
+    else
+      local label = nil
+      for _, pile in ipairs(Piles.LIST) do if pile.key == job.key then label = pile.label end end
+      job.done(label .. " couldn't be loaded. " .. (why or "Scryfall's answer didn't have the cards.") .. " Click it to try again.")
+    end
+    askNext()
+  end)
+end
+
+-- Gets a pile this table doesn't have yet. done(problem) is called after; without a problem, it is there.
+function Piles.load(key, done)
+  if not Piles.QUESTIONS[key] or getState().piles[key] or Piles.loading(key) then return end
+  queue[#queue + 1] = {key = key, done = done}
+  if #queue == 1 then askNext() end
 end
 
 return Piles

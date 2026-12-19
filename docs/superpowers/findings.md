@@ -426,3 +426,18 @@ Not checked in TTS: a private deck, and a player who isn't the host.
 - `project.save-and-play` dropped the commander, deck and token pile again (`savedToDisk: false`). Loading the save made just before it brought them back and ran the new scripts.
 
 Checked in TTS, alone: a board 16 table with a commander, a deck and a token pile (only the tokens moved), and left and right clicks on symbols and numbers. Not checked: another person's screen.
+
+## Prebuilt decks (2026-12-19)
+
+- Moxfield's deck search answers TTS: `https://api2.moxfield.com/v2/decks/search` with `authorUserNames` and `fmt`. `v2/users/<name>/decks` gives 404. It sends at most 100 decks at a time, whatever `pageSize` says.
+- `fmt=commanderPrecons` leaves 208 of the 2,177 decks of `WizardsOfTheCoast`, in three answers of up to 140 KB. Getting them took 10 to 20 seconds just after the table loaded.
+- Its `filter` also matches what is inside a deck, not only the name.
+- The list doesn't name the commanders: `commanders` is empty.
+
+Checked in TTS, alone: the list, a search for "tarkir" (5 decks), and importing Temur Roar (commander on its spot, 99 cards, 8 tokens). The buttons were called from Lua, not clicked with the mouse. Not checked: paging, and someone who isn't the host.
+
+## Shared piles load on a click (2026-12-19)
+
+The four shared piles made a new table slow to open, so each is now loaded by **Click to load** in its place. A table that already has piles keeps them.
+
+Checked in TTS, alone: an empty table, with Game status and Common tokens loaded while the other two stayed buttons. The buttons were called from Lua, not clicked with the mouse. Not checked: another person's screen, and how much faster a new table opens.

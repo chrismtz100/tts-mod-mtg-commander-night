@@ -8,6 +8,7 @@ local Finder = require("mtg/finder")
 local Layout = require("mtg.layout")
 local Mover = require("mtg.mover")
 local Moxfield = require("mtg/moxfield")
+local Prebuilts = require("mtg/prebuilts")
 local Room = require("mtg.room")
 local State = require("mtg.state")
 local Tokens = require("mtg.tokens")
@@ -289,6 +290,37 @@ function Importer.run(job)
     say(job, "Looking up its tokens. The host may need to allow Scryfall...")
     findTokens(job, deck, ready)
   end)
+end
+
+local LIST_PROBLEMS = {silent = DECK_PROBLEMS.silent, busy = DECK_PROBLEMS.busy, broken = DECK_PROBLEMS.broken,
+  missing = "%s wouldn't send the list. Try again later.", refused = "%s wouldn't send the list. Try again later."}
+local prebuilts = {known = nil, waiting = nil}
+
+-- The prebuilt decks, newest first, or nil if they haven't been asked for.
+function Importer.prebuiltList() return prebuilts.known end
+
+-- Asks for them, once for everyone while the table is open. reply(decks), or reply(nil, why not, in words).
+function Importer.prebuilts(reply)
+  if prebuilts.known then return reply(prebuilts.known) end
+  if prebuilts.waiting then prebuilts.waiting[#prebuilts.waiting + 1] = reply return end
+  prebuilts.waiting = {reply}
+  local all, seen = {}, {}
+  local function over(decks, problem)
+    local list = prebuilts.waiting
+    prebuilts.known, prebuilts.waiting = decks, nil
+    for _, each in ipairs(list) do each(decks, problem and LIST_PROBLEMS[problem]:format(Moxfield.NAME)) end
+  end
+  local function page(n)
+    ask({wanted = always}, "GET", Prebuilts.url(n), nil, function(data, problem)
+      local decks, pages = Prebuilts.read(data)
+      if not decks then return over(nil, problem or "broken") end
+      for _, deck in ipairs(decks) do -- one can come twice, if a deck is added in between
+        if not seen[deck.id] then seen[deck.id], all[#all + 1] = true, deck end
+      end
+      if n < pages then Wait.time(function() page(n + 1) end, PAUSE) else over(all) end
+    end)
+  end
+  page(1)
 end
 
 -- Looks for cards by part of a name. job: text, wanted() (is anyone still waiting?), and

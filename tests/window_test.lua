@@ -48,7 +48,7 @@ test("everything on the community board fits its part, also with eight players a
       end
     end
   end
-  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(Chest.document(), "dice"); check(PilesPanel.document(), "piles")
+  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(Chest.document(), "dice"); check(PilesPanel.document(State.new()), "piles")
 end)
 
 test("a line runs from each point to the next, and level stretches are one piece", function()

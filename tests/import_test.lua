@@ -1,6 +1,7 @@
 -- Reading decks and tokens, building cards, and finding room on a mat.
 local Archidekt = require("mtg.archidekt")
 local Moxfield = require("mtg/moxfield")
+local Prebuilts = require("mtg/prebuilts")
 local Tokens = require("mtg.tokens")
 local Cards = require("mtg.cards")
 local Room = require("mtg.room")
@@ -141,6 +142,27 @@ end)
 
 test("something that isn't a Moxfield deck reads as nothing", function()
   eq(Moxfield.read(nil), nil); eq(Moxfield.read("x"), nil); eq(Moxfield.read({title = "Not Found"}), nil)
+end)
+
+test("prebuilt decks are read with their set, and found by words of either", function()
+  local data = {totalPages = 3, data = {}}
+  for i, name in ipairs({"Temur Roar (Tarkir Dragonstorm Commander Precon Decklist)", "Klingon Fury (Star Trek Collector's Edition Commander Decklist)",
+    "Blood Rites  (The Lost Caverns of Ixalan Commander Precon Decklist)", "Merciless Rage (Commander 2019 Precon Decklist)", "No set"}) do
+    data.data[i] = {publicId = "id" .. i, name = name}
+  end
+  data.data[6] = {name = "No id"}
+  local decks, pages = Prebuilts.read(data)
+  local seen = {}
+  for i, d in ipairs(decks) do seen[i] = d.name .. "/" .. d.set end
+  eq({seen, pages}, {{"Temur Roar/Tarkir Dragonstorm", "Klingon Fury/Star Trek Collector's Edition", "Blood Rites/The Lost Caverns of Ixalan",
+    "Merciless Rage/Commander 2019", "No set/"}, 3})
+  eq(names(Prebuilts.search(decks, " TARKIR roar")), {"Temur Roar"}); eq(names(Prebuilts.search(decks, "collectors")), {"Klingon Fury"})
+  eq({#Prebuilts.search(decks, ""), #Prebuilts.search(decks, "%w zzz")}, {5, 0})
+  eq(Moxfield.deckId(Prebuilts.link({id = "RT6Ka5-_9"})), "RT6Ka5-_9")
+end)
+
+test("something that isn't a list of decks reads as nothing", function()
+  eq(Prebuilts.read(nil), nil); eq(Prebuilts.read({title = "x"}), nil)
 end)
 
 test("cards are asked about once each, 75 at a time", function()

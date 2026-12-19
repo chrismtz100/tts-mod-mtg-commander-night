@@ -174,6 +174,7 @@ test("every window leaves as much room on the right as on the left, and some bel
     settings = {settings.document(s, {names = {}, host = "Red"}), "root"},
     import = {require("mtg.panels.import").document({Red = {}}), "root"},
     find = {require("mtg.panels.import").document({Red = {tab = "card"}}), "root"},
+    prebuilt = {require("mtg.panels.import").document({Red = {tab = "prebuilt"}}), "root"},
     removing = {settings.document(s, {names = {}, host = "Red", removing = true}), "root"},
   }) do
     local nodes, box = c[1].nodes, c[1].nodes[c[2]]

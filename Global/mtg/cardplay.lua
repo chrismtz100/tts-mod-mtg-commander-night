@@ -353,7 +353,7 @@ function Cardplay.bring(a, card, part, count)
     if not still() or not getState().seats[colour] then return end
     local name = CardPanel.partName(part)
     local where, move, object = Piles.one(part.name)
-    if where == "missing" then return done(false, "The Game status pile isn't on the table yet.") end
+    if where == "missing" then return done(false, "Load Game status on the community board first: click its place there.") end
     if where == "hand" then return done(false, "Someone has " .. name .. " in their hand.") end
     if where == "table" and Cardplay.seatOf(object) == colour then return done(false, name .. " is already on this mat.") end
     local spots, problem = Importer.spots(colour, 1, card)

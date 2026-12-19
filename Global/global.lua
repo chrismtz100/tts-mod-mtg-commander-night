@@ -34,6 +34,7 @@ local Marker = require("mtg.marker")
 local Stock = require("mtg/stock")
 local Refill = require("mtg.refill")
 local Importer = require("mtg.importer")
+local Prebuilts = require("mtg/prebuilts") -- new files need slashes in this save: see findings
 local Cards = require("mtg.cards")
 local Cardplay = require("mtg/cardplay")
 local Mats = require("mtg.mats")
@@ -48,7 +49,7 @@ local removing, turning = false, false -- the settings window is asking which se
 local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
-local importing = {} -- colour -> {seat, link, tokens, note, tab, find, found, findNote, search} while their Import window is open
+local importing = {} -- colour -> {seat, link, tokens, note, tab, find, found, findNote, search, preFind, prePage, preProblem, preFresh} while their Import window is open
 local countering, nameTries = {}, 0 -- colour -> {seat, name, card = true if it is for a card} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
@@ -91,11 +92,29 @@ end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
 
+-- The prebuilt decks someone has searched for, and how many pages they fill.
+local function prebuiltsFor(window)
+  local found = Prebuilts.search(Importer.prebuiltList() or {}, window.preFind)
+  return found, math.ceil(#found / Prebuilts.MOST)
+end
+
+local function prebuiltView(window, status)
+  local known, found, pages = Importer.prebuiltList(), prebuiltsFor(window)
+  local note = #found .. (#found == 1 and " deck" or " decks") .. ", newest first."
+  if not known then note = window.preProblem or "Getting the list. The host may need to allow Moxfield..."
+  elseif #found == 0 then note = "No prebuilt deck has that in its name or set." end
+  if status or window.note ~= "" then note = status or window.note end
+  local decks = {}
+  for i = 1, Prebuilts.MOST do decks[i] = found[(window.prePage - 1) * Prebuilts.MOST + i] end
+  return {find = window.preFind, note = note, decks = decks, page = window.prePage, pages = pages}
+end
+
 -- What someone sees in their Import window.
 local function importView(window)
   local back, status = s.seats[window.seat].back, Importer.status(window.seat)
   return {link = window.link, back = back, preview = back ~= "" and back or Cards.BACK, tokens = window.tokens,
-    status = status or window.note, busy = status ~= nil, find = window.find, found = window.found, findNote = window.findNote}
+    status = status or window.note, busy = status ~= nil, find = window.find, found = window.found, findNote = window.findNote,
+    pre = prebuiltView(window, status)}
 end
 
 local function refresh()
@@ -339,7 +358,8 @@ local seatActions = {
   board = function(a, c) choosing[a.actor] = {seat = c, page = Picker.pageOf(s.seats[c].mat, c)} end,
   ["import"] = function(a, c)
     if importing[a.actor] and importing[a.actor].seat == c then return end
-    importing[a.actor] = {seat = c, link = "", tokens = true, note = "", tab = "deck", find = "", found = {}, findNote = ImportPanel.HINT}
+    importing[a.actor] = {seat = c, link = "", tokens = true, note = "", tab = "deck", find = "", found = {}, findNote = ImportPanel.HINT,
+      preFind = "", prePage = 1}
   end,
   endturn = endTurn,
 }
@@ -548,22 +568,23 @@ local function watch(steam, seat)
   end
 end
 
-local function startImport(a)
+-- link: a prebuilt deck's. Without one, what is in the box.
+local function startImport(a, link)
   local window = importing[a.actor]
   if not window or Importer.status(window.seat) then return end
-  local seat = window.seat
+  local seat, tab = window.seat, window.tab
   local person, allowed = watch(a.steam, seat)
   if not allowed() then return tell(a.actor, "Only " .. seat .. " or the host can change that.") end
   window.note = ""
-  Importer.run({seat = seat, link = window.link, tokens = window.tokens, allowed = allowed, say = refresh,
+  Importer.run({seat = seat, link = link or window.link, tokens = window.tokens, allowed = allowed, say = refresh,
     done = function(ok, message)
       local p, shown = person(), false
       for colour, w in pairs(importing) do
         if w.seat == seat then
           if not ok then w.note = message or ""
-          elseif w.tab == "deck" then importing[colour] = nil
-          else w.link, w.note = "", "" end -- they are looking for a card by now
-          shown = shown or (not ok and w.tab == "deck" and p ~= nil and p.color == colour)
+          elseif w.tab == tab then importing[colour] = nil
+          else w.link, w.note = "", "" end -- they are doing something else by now
+          shown = shown or (not ok and w.tab ~= "card" and p ~= nil and p.color == colour)
         end
       end
       if p and message and not shown then p.print(message, {r = 1, g = 0.9, b = 0.6}) end
@@ -601,6 +622,47 @@ local function pickCard(a, i)
     window.findNote = message or ""
     refresh()
   end})
+end
+
+-- Prebuilt decks
+
+local function loadPrebuilts(window)
+  if Importer.prebuiltList() then return end
+  window.preProblem = nil
+  Importer.prebuilts(function(_, problem)
+    window.preProblem = problem
+    refresh()
+  end)
+end
+
+local function openTab(a, key)
+  local window = importing[a.actor]
+  if not window or not ImportPanel.isTab(key) then return end
+  window.tab = key
+  if key == "prebuilt" then window.note = ""; loadPrebuilts(window) end
+end
+
+local function findPrebuilt(a)
+  local window, text = importing[a.actor], Mats.trim(a.value)
+  if text == window.preFind then return end
+  window.preFind, window.prePage, window.note = text, 1, ""
+  local fresh = {} -- the click that left the box was meant for the decks shown before
+  window.preFresh = fresh
+  Wait.time(function() if window.preFresh == fresh then window.preFresh = nil end end, 0.3)
+end
+
+local function pickPrebuilt(a, i)
+  local window = importing[a.actor]
+  if not window or window.preFresh then return end
+  local deck = prebuiltsFor(window)[(window.prePage - 1) * Prebuilts.MOST + (tonumber(i) or 0)]
+  if deck then startImport(a, Prebuilts.link(deck)) end
+end
+
+local function turnPrebuilts(a, way)
+  local window = importing[a.actor]
+  if not window or window.preFresh then return end
+  local _, pages = prebuiltsFor(window)
+  window.prePage = math.max(1, math.min(pages, window.prePage + (way == "next" and 1 or -1)))
 end
 
 local function setBack(a)
@@ -778,8 +840,9 @@ local screenActions = {
   importlink = typed("importlink", function(a) importing[a.actor].link = Mats.trim(a.value) end),
   importback = typed("importback", setBack),
   importtokens = function(a) if importing[a.actor] then importing[a.actor].tokens = tostring(a.value):lower() == "true" end end,
-  importgo = startImport,
-  importtab = function(a, key) if importing[a.actor] and ImportPanel.isTab(key) then importing[a.actor].tab = key end end,
+  importgo = function(a) startImport(a) end, importtab = openTab,
+  prefind = typed("prefind", findPrebuilt), prego = function(a) if importing[a.actor] then loadPrebuilts(importing[a.actor]) end end,
+  preimport = pickPrebuilt, prepage = turnPrebuilts,
   findname = typed("findname", findCard), findgo = function(a) findCard(a, true) end, findpick = pickCard,
   changeseat = function(a)
     choosing[a.actor] = nil
@@ -868,6 +931,12 @@ local sharedActions = {
   window = function(a, what) if Window.TABS[what] then s.window.show = what end end,
   step = function(a, what) if Window.STEPS[what] then s.window.step = what end end,
   othercounter = function(a) countering[a.actor] = {seat = takerSeat(a.actor), name = "", card = true} end,
+  load = function(a, key) -- a pile of shared cards
+    Piles.load(key, function(problem)
+      if problem then tell(a.actor, problem) end
+      refresh()
+    end)
+  end,
   take = function(a, kind) -- a die for their own mat
     if not Dice.isKind(kind) then return end
     local x, z = Layout.target(s, takerSeat(a.actor))
@@ -875,7 +944,7 @@ local sharedActions = {
   end,
 }
 local CANNON = {cannon = true, die = true, dice = true, fire = true, cleardice = true} -- of seatActions
-local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice"}
+local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice", "mtg-piles"}
 
 function onPanelAction(a)
   if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
@@ -1045,10 +1114,6 @@ function onLoad(saved)
     rewound = rewound and (Roles.locked(s) or Mover.gameInProgress())
     Seating.loaded(rewound)
     peopleChanged()
-    Piles.fetch(function(message)
-      local h = host()
-      if h then tell(h.color, message) end
-    end)
     Wait.time(function()
       if rewound then return end
       for colour in pairs(occupied()) do View.center(s, Player[colour]) end
@@ -1064,7 +1129,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Cardplay = Cardplay, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  View = View, Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
+  View = View, Importer = Importer, Prebuilts = Prebuilts, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}
