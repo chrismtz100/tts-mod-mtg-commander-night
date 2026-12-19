@@ -81,7 +81,7 @@ Every Magic card the table brings in has them: from a deck, from **Find a card**
 - **Boost all my creatures** boosts every face-up creature on that board, except on the marked spots. That includes a land or other card whose power or toughness you typed. Vehicles count only then.
 - **Oracle text**, **Rulings**, **Flip**, **Copy** and **Note**, which everyone can read.
 
-**Turning it off.** The gear on your seat, then **Cards**, then **Overlay: on** hides all of this on your board, for everyone, buttons included. What you added is kept and comes back when you turn it on.
+**Turning it off.** For one card, point at it and click the faint eye at its top left. That hides its overlay for everyone; point at the card and click the eye again to bring it back. For all your cards, the gear on your seat, then **Cards**, then **Overlay: on** hides all of this on your board, for everyone, buttons included. Either way, what you added is kept and comes back when you turn it on.
 
 Nothing shows while a card is face down or in a hand. Going to a hand, a deck, the graveyard or exile takes away everything you added; only the printing stays. Flipping, changing the table, saving and Rewind keep it all.
 

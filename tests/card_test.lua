@@ -269,6 +269,22 @@ test("the pointer is on a card or its buttons, also when the card is tapped", fu
   eq({over(270, 10, 2), over(270, 10, 9), over(0, 7, 5), over(0, 14, 5)}, {true, false, true, false})
 end)
 
+test("a faint button left of the card hides its overlay; then only that button is left, for who points at it", function()
+  local x = Extras.new(HERO); x.note = "Hi"
+  local eye = panel(HERO, x, {"Red"}).overlay
+  eq({eye.props.visibleTo, eye.style.opacity < 0.5, eye.props.help}, {"Red", true, "Hide the overlay of this card"})
+  eq(panel(HERO, x, {}).overlay.props.visible, false)
+  x.hidden = true
+  local n, count = panel(HERO, x, {"Red"}, {"Red"}), 0
+  for _ in pairs(n) do count = count + 1 end
+  eq({count, n.overlay.props.visibleTo, n.overlay.props.help}, {2, "Red", "Show the overlay of this card"}) -- and the root
+  eq(panel(HERO, x, {}).overlay.props.visible, false)
+end)
+test("the pointer is still on the card's controls on the way to that button", function()
+  local function over(x) return CardPanel.covers({x = 0, z = 0, yaw = 180, size = 1}, x, 1.3) end
+  eq({over(-1.3), over(-1.5), over(-2)}, {true, true, false})
+end)
+
 -- The window
 local BEAR = {kind = "creature", name = "Bear", power = "2", toughness = "2", parts = {{id = "t", name = "Cub"}, {id = "m", name = "The Monarch", one = true}}}
 

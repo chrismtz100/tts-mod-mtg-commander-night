@@ -58,6 +58,7 @@ The [mockup](https://claude.ai/artifact/6SfSCy7rWrSVpACLPWq3U1) shows it; the fi
 
 - Every card shows the numbers Scryfall or Archidekt gives for it, whatever its type: power / toughness, loyalty, defense. Any other card shows power / toughness once someone gives it some. With both, loyalty is in the corner and power / toughness above it.
 - The player can turn all of it off for the cards on their board, in Board Settings under **Cards**. Nothing is lost.
+- One card's overlay can be turned off on the card: a faint button (35% opacity) just off its top left corner, for those who see the other buttons, while they point at it. It hides the numbers, labels, note and side buttons for everyone; only the faint button is left, to bring them back. It is kept with what was added, so flipping, saving and Rewind keep it, and a hand, a deck, the graveyard or exile end it. With the board's overlay off, this button is hidden too. Chosen over a button in the window (a bare card would have no way back) and one that always shows (a mark on every card).
 - The numbers are about the size of the printed ones and lie over them. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away.
 - Keywords that were added are small labels at the top left. Click one to remove it.
 - Other counters are small labels under those, such as "Burden 3". **[call]** Click adds 1, right-click takes 1 away, as elsewhere on the table. At 0 it goes away.

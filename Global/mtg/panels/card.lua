@@ -12,6 +12,7 @@ local SIDE, GAP, TALL, NEXT = 170, 6, 54, 59
 local WIDTH, HEIGHT = CARD_W + 2 * (GAP + SIDE), CARD_H + 2 * 60
 local LEFT, TOP = GAP + SIDE, 60 -- of the card
 local RIGHT, BOTTOM = LEFT + CARD_W, TOP + CARD_H
+local EYE = 34 -- the button left of the card
 -- Higher while the buttons are there: they must be above the cards beside this one.
 local function place(high)
   return {space = "object", width = WIDTH, height = HEIGHT, position = {0, high and 1.2 or 0.3, 0}, rotation = {90, 180, 0}, units_per_pixel = 0.01}
@@ -48,6 +49,13 @@ local function tokensLabel(parts) return #parts == 1 and parts[1].one and CardPa
 -- viewers: the colours who see the buttons. listing: those of them who see the list of tokens in their place.
 function CardPanel.document(facts, x, viewers, listing)
   local d, view = Kit.new("card", WIDTH, HEIGHT), Extras.view(facts, x)
+  -- Faint, as it is seldom needed. On a card whose overlay is hidden it is all there is.
+  local eye = Kit.button(d, "overlay", LEFT - GAP - EYE, TOP, EYE, EYE, x.hidden and "Show" or "Hide", 20, {background = DARK, opacity = 0.35},
+    (x.hidden and "Show" or "Hide") .. " the overlay of this card")
+  eye.props.icon, eye.props.iconOnly = x.hidden and "eye" or "eye-off", true
+  eye.parts = {icon = {style = {width = 24, height = 24, fontSize = 24, color = "#ffffff"}}}
+  Kit.only(eye, viewers)
+  if x.hidden then return d, place(#viewers > 0) end
   if view.corner then
     local right, y = RIGHT - 9, BOTTOM - 37
     -- What takes the clicks is see-through, and a little larger than what it lies on
@@ -145,7 +153,7 @@ local EDGE = 0.2
 function CardPanel.covers(card, x, z)
   local lx, lz = Layout.toLocal({x = card.x, z = card.z, yaw = (card.yaw + 180) % 360}, x, z)
   local half = CARD_W / 200 * card.size
-  return lx > -half - EDGE and lx < half + (GAP + SIDE) / 100 * card.size + EDGE and math.abs(lz) < CARD_H / 200 * card.size + EDGE
+  return lx > -half - (GAP + EYE) / 100 * card.size - EDGE and lx < half + (GAP + SIDE) / 100 * card.size + EDGE and math.abs(lz) < CARD_H / 200 * card.size + EDGE
 end
 
 return CardPanel

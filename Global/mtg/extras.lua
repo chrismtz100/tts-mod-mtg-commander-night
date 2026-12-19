@@ -1,6 +1,6 @@
 -- What players add to a card, and the numbers that gives. Pure data, no TTS calls.
--- Extras are {p, t, tp, tt, loyalty, damage, words, counters = {{name, n}}, note, setP, setT}: tp, tt and damage end
--- with the turn; setP and setT stand in for a printed "*".
+-- Extras are {p, t, tp, tt, loyalty, damage, words, counters = {{name, n}}, note, setP, setT, hidden}: tp, tt and damage end
+-- with the turn; setP and setT stand in for a printed "*". hidden: none of it shows on the card.
 local State = require("mtg.state")
 local Extras = {}
 
@@ -52,7 +52,7 @@ end
 -- was: the kind of the side it had. A battle's defense isn't the loyalty of what it turns into.
 function Extras.carry(x, facts, was)
   local new = Extras.new(facts)
-  for _, name in ipairs({"p", "t", "tp", "tt", "damage", "words", "counters", "note"}) do new[name] = x[name] end
+  for _, name in ipairs({"p", "t", "tp", "tt", "damage", "words", "counters", "note", "hidden"}) do new[name] = x[name] end
   if new.loyalty and x.loyalty and facts.kind == was then new.loyalty = x.loyalty end
   return new
 end

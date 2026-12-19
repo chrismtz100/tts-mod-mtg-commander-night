@@ -2841,3 +2841,26 @@ play("Board Settings can turn the overlay off for one board, and nothing is lost
   hers.setPosition({home.x, 1, home.z}); w.pass(1); eq(hers.doc, nil)
   w.click(red, "mtg-picker", "overlay.on"); eq({shows(hers, "corner"), hers.saved.x.p}, {"4/5", 1})
 end)
+
+play("one card's overlay can be turned off on the card, and nothing is lost", function(w)
+  local red, blue = two(w)
+  local o, other = lay(w, "Red", HERO), lay(w, "Red", HERO, 8)
+  press(red, o, "boost.up")
+  press(blue, o, "overlay"); eq(shows(o, "corner"), "4/5") -- not his
+  onObjectHover("Red", o); press(red, o, "overlay")
+  eq({shows(o, "corner"), o.doc.nodes.side, o.doc.nodes.overlay.props.visibleTo, shows(other, "corner")}, {nil, nil, "Red", "3/4"})
+  onObjectHover("Red", nil); red.pointer = {x = 90, y = 1, z = 90}; w.pass(1); eq(o.doc.nodes.overlay.props.visible, false)
+  onObjectHover("Red", o); eq(o.doc.nodes.overlay.props.visibleTo, "Red")
+  eq({o.saved.x.hidden, o.saved.x.p}, {true, 1}) -- saved with the card
+  press(red, o, "overlay"); eq({shows(o, "corner"), side(o), o.saved.x.hidden}, {"4/5", "Red"})
+end)
+
+play("a hidden overlay stays hidden when the card is flipped, and is back after a hand", function(w)
+  local x = require("mtg/extras").new(HERO); x.hidden = true
+  eq(require("mtg/extras").carry(x, HERO, "creature").hidden, true)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "overlay"); eq(shows(o, "corner"), nil)
+  o.zones = {{type = "Hand"}}; onObjectEnterZone(o.zones[1], o); eq({o.doc, o.saved.x}, {})
+  o.zones = {}; onObjectDrop("Red", o); w.pass(1); eq(shows(o, "corner"), "3/4")
+end)

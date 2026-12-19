@@ -479,6 +479,10 @@ local actions = {
     if part then Cardplay.bring(a, it.card, part, 1) end
     return true
   end,
+  overlay = function(a, _, x)
+    x.hidden = not x.hidden or nil
+    if open[a.actor] then open[a.actor].list = nil end
+  end,
   back = function(a) if open[a.actor] then open[a.actor].list = nil end; return true end,
   more = function(a, it, _, all)
     openWindow(a, it)
