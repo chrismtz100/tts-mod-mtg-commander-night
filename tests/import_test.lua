@@ -4,6 +4,7 @@ local Tokens = require("mtg.tokens")
 local Cards = require("mtg.cards")
 local Room = require("mtg.room")
 local Layout = require("mtg.layout")
+JSON = {encode = function(v) return v end} -- TTS's, enough to look inside
 
 local function uid(n) return string.format("ab%06d-1111-2222-3333-444444444444", n) end
 local function entry(n, name, category, more)
@@ -141,6 +142,24 @@ end)
 test("one card is a card, face up unless asked", function()
   local d = Cards.pile(sample(1), "", {x = 0, y = 1, z = 0, yaw = 0})
   eq({d.Name, d.Transform.rotZ, d.CustomDeck["1"].BackURL}, {"Card", 0, Cards.BACK})
+end)
+
+test("a card carries its facts, and its other side its own", function()
+  local o = Cards.pile({{id = "a", name = "Kuja", front = "f", back = "b", backName = "Trance Kuja", facts = {name = "Kuja"}, backFacts = {name = "Trance Kuja"}}}, "", AT)
+  eq({o.LuaScript, o.LuaScriptState.facts.name, o.States["2"].LuaScript, o.States["2"].LuaScriptState.facts.name}, {Cards.SCRIPT, "Kuja", Cards.SCRIPT, "Trance Kuja"})
+  local old = Cards.pile({{name = "Old", front = "f"}}, "", AT)
+  eq({old.LuaScript, old.LuaScriptState}, {}) -- nothing is known about it
+end)
+
+test("a card's script keeps what it is given, and passes presses on", function()
+  local sent, me, later = {}, {}, {}
+  local card = {self = me, Wait = {frames = function(fn) later[#later + 1] = fn end}, Global = {call = function(name, t) sent[#sent + 1] = {name, t} end}}
+  load(Cards.SCRIPT, "card", "t", card)()
+  card.onLoad("one"); eq(card.onSave(), "one"); eq(#sent, 0)
+  later[1](); eq(sent[1], {"onCardReady", {card = me}})
+  card.keep({saved = "two"}); eq({card.onSave(), me.script_state, card.saved}, {"two", "two", "two"})
+  card.act({color = "Red", steam_id = "1", host = true}, {id = "more", event = "activate"})
+  eq(sent[2], {"onCardAction", {object = me, actor = "Red", steam = "1", host = true, id = "more", event = "activate"}})
 end)
 
 test("shuffling keeps every card", function()

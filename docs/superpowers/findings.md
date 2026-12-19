@@ -341,3 +341,20 @@ Checked in TTS, alone:
 | Steam IDs through saving and loading | Unchanged |
 
 Not checked: two real people swapping, a Game Master who isn't the host, and how soon the camera moves on someone else's computer.
+
+## Card controls (2026-12-19)
+
+Tried in TTS before building, alone:
+
+| Question | Result |
+|---|---|
+| A panel on a card | Drawn at a height of 0.3 in the card's own units; at 0.12 it is under the face. `rotation = {90, 180, 0}`. Under a face-down card it can't be seen |
+| Presses | Arrive, also on a tapped card. While the pointer is on a button beside the card, `getHoverObject` is nil: the panel's `pointer-enter` and `pointer-exit` say it is still there |
+| Into a deck and out | The script and its state stay, and `onLoad` runs again. Panels must be drawn anew |
+| `setCustomObject({face = ...})` and `reload()` | The card keeps its GUID, state, place and turn |
+| Two-sided cards | Each state has a script and state of its own. `onObjectStateChange(object, old guid)` fires, and the first side has its old GUID again when flipped back |
+| Hands | `onObjectEnterZone` and `onObjectLeaveZone` fire for hand zones, and `getZones()` lists them |
+| Turning face down | `flip()` fires `onObjectRotate`; `setRotation` fires nothing |
+| 160 cards with panels | 60 frames a second, longest frame 0.02 s, as without |
+
+- **`object.call(name)` gives nothing back** across scripts here. `getVar` does, for texts and numbers.

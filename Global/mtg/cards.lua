@@ -1,4 +1,4 @@
--- Turns cards into the data TTS spawns objects from. Pure data, no TTS calls.
+-- Turns cards into the data TTS spawns objects from. Pure data; of TTS it uses only JSON.
 local Cards = {}
 
 Cards.SCALE = 1.4 -- TTS's own size is 1; next to the 32 inch mat, a card looks as it does on a real 24 inch one
@@ -7,6 +7,21 @@ Cards.W, Cards.D = 2.2 * Cards.SCALE, 3.06 * Cards.SCALE -- a card's width and l
 
 -- The official Magic card back (from Scryfall), kept here because Scryfall refuses TTS's picture requests
 Cards.BACK = "https://raw.githubusercontent.com/chrismtz100/tts-mod-mtg-commander-night/main/assets/mtg-cardback.jpg"
+
+-- On every card: it keeps the card's facts and what players added (see cardplay.lua), and passes presses on.
+-- Other scripts read `saved` with getVar: call gives nothing back.
+Cards.SCRIPT = [[
+saved = ""
+function onLoad(state)
+  saved = state or ""
+  Wait.frames(function() Global.call("onCardReady", {card = self}) end, 1)
+end
+function onSave() return saved end
+function keep(t) saved = t.saved; self.script_state = saved end
+function act(player, event)
+  Global.call("onCardAction", {object = self, actor = player.color, steam = player.steam_id, host = player.host,
+    id = event.id, event = event.event, value = event.value})
+end]]
 
 function Cards.shuffle(list)
   for i = #list, 2, -1 do
@@ -23,8 +38,8 @@ local function transform(at, size)
 end
 
 -- Every picture needs a number of its own within the pile.
-local function single(n, name, kind, face, back, at)
-  return {Name = "Card", Nickname = name .. (kind ~= "" and "\n" .. kind or ""), Transform = transform(at), CardID = n * 100,
+local function single(n, name, kind, face, back, at, facts)
+  return {LuaScript = facts and Cards.SCRIPT, LuaScriptState = facts and JSON.encode({facts = facts}), Name = "Card", Nickname = name .. (kind ~= "" and "\n" .. kind or ""), Transform = transform(at), CardID = n * 100,
     Hands = true, SidewaysCard = false, CustomDeck = {[tostring(n)] = {FaceURL = face, BackURL = back, NumWidth = 1, NumHeight = 1,
       BackIsHidden = true, UniqueBack = false, Type = 0}}}
 end
@@ -36,11 +51,11 @@ function Cards.pile(cards, back, at)
   local contents, ids, pictures, n = {}, {}, {}, 0
   for i, card in ipairs(cards) do
     n = n + 1
-    local o = single(n, card.name, card.type or "", card.front, back, at)
+    local o = single(n, card.name, card.type or "", card.front, back, at, card.facts)
     ids[i], pictures[tostring(n)] = o.CardID, o.CustomDeck[tostring(n)]
     if card.back then
       n = n + 1
-      o.States = {["2"] = single(n, card.backName, card.backType or "", card.back, back, at)}
+      o.States = {["2"] = single(n, card.backName, card.backType or "", card.back, back, at, card.backFacts)}
     end
     contents[i] = o
   end
