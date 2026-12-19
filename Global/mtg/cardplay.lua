@@ -25,7 +25,7 @@ local live = {}    -- guid -> {card, facts, x, shown} for every card with contro
 local open = {}    -- colour -> {guid, away = since when the pointer is elsewhere, list = true for the list of tokens}
 local over = {}    -- colour -> guid of the card under their pointer
 local windows = {} -- colour -> what they see in their window: {guid, page, turnOnly, and what the pages keep}
-local carried = {} -- guid of the side a card was flipped to -> {x = what was added, id = its printing}
+local carried = {} -- guid of the side a card was flipped to -> {x = what was added, id = its printing, kind}
 
 function Cardplay.init(get, say) getState, tell = get, say end
 
@@ -56,6 +56,12 @@ local function allowed(a, card)
   local may, seat = Cardplay.may(a.actor, a.host, card)
   if not may then tell(a.actor, seat and "Only " .. seat .. " or the host can change that." or "Take a seat first.") end
   return may
+end
+
+-- The card with this guid, or nil. One that was just deleted is in live until the next sweep.
+local function alive(guid)
+  local it = live[guid or ""]
+  return it and not it.card.isDestroyed() and it or nil
 end
 
 local function viewOf(colour)
@@ -132,7 +138,7 @@ function Cardplay.ready(card)
   local from = carried[card.guid]
   carried[card.guid] = nil
   if from then
-    it.x = from.x and Extras.carry(from.x, it.facts)
+    it.x = from.x and Extras.carry(from.x, it.facts, from.kind)
     save(it)
     if from.id ~= it.facts.id then return Cardplay.reprint(card, {id = from.id}) end -- the other side was given another printing
   end
@@ -146,18 +152,21 @@ function Cardplay.flipped(card, old)
   local before = live[old]
   live[old] = nil
   for _, window in pairs(windows) do if window.guid == old then window.guid = card.guid end end
-  if before then carried[card.guid] = {x = before.x, id = before.facts.id} end
+  if before then carried[card.guid] = {x = before.x, id = before.facts.id, kind = before.facts.kind} end
 end
 
 -- Gives a card the picture of another of its printings. It stays where and as it is. Its other side, if it has one,
--- follows when the card is turned to it: see ready.
-function Cardplay.reprint(card, printing)
-  local it = of(card)
-  if not it then return end
-  it.facts.id = printing.id
-  save(it)
-  card.setCustomObject({face = Archidekt.picture(printing.id, it.facts.side or "front"), back = card.getCustomObject().back})
-  it.card = card.reload() -- its script starts anew, and calls ready
+-- follows when the card is turned to it: see ready. It is a new object then, so not while boards are moving: the
+-- mover would unlock the old one. still(): may they do it, also by the time it happens?
+function Cardplay.reprint(card, printing, still)
+  Mover.whenIdle(function()
+    local it = of(card)
+    if not it or still and not still() then return end
+    it.facts.id = printing.id
+    save(it)
+    card.setCustomObject({face = Archidekt.picture(printing.id, it.facts.side or "front"), back = card.getCustomObject().back})
+    it.card = card.reload() -- its script starts anew, and calls ready
+  end)
 end
 
 local function clear(it)
@@ -171,14 +180,18 @@ function Cardplay.endTurn()
   end
 end
 
+local function conceal(it)
+  closeWindowsOf(it.card.guid)
+  it.shown = false
+  Kit.hide(it.card.VisualUI, it.card.guid)
+end
+
 -- Takes the panel off and what was added away: the card leaves the table.
 function Cardplay.leave(card)
   local it = of(card)
   if not it then return end
   clear(it)
-  closeWindowsOf(card.guid)
-  it.shown = false
-  Kit.hide(card.VisualUI, card.guid)
+  conceal(it)
 end
 
 -- A card came out of a deck or bag, where nothing stays added. Its own script may not have started yet.
@@ -206,7 +219,15 @@ function Cardplay.dropped(card)
   end, function() return card.isDestroyed() or card.resting and not card.held_by_color end, 5)
 end
 
-function Cardplay.entered(zone, card) if zone.type == "Hand" then Cardplay.leave(card) end end
+-- A hand hides a card at once, but one that is only carried across it keeps what was added.
+function Cardplay.entered(zone, card)
+  local it = zone.type == "Hand" and of(card)
+  if not it then return end
+  if not card.held_by_color then return Cardplay.leave(card) end
+  conceal(it)
+  Wait.condition(function() if of(card) and inHand(card) then Cardplay.leave(card) end end,
+    function() return card.isDestroyed() or not card.held_by_color end)
+end
 
 -- Pointing
 
@@ -224,10 +245,11 @@ local function openFor(colour, it)
   draw(it)
   if it.facts.parts or not it.facts.id then return end
   Importer.parts(it.facts.id, function(parts) -- its deck was imported without tokens
-    if not parts or not of(it.card) then return end
-    it.facts.parts = parts
-    save(it)
-    draw(it)
+    local now = of(it.card) -- another printing may have been chosen since
+    if not parts or not now then return end
+    now.facts.parts = parts
+    save(now)
+    draw(now)
   end)
 end
 
@@ -246,7 +268,7 @@ function Cardplay.hover(colour, object)
   local mine = open[colour]
   if mine then mine.other = nil end
   -- It may only cross this card on its way to a button of the one that is open
-  if it and mine and live[mine.guid] and mine.guid ~= object.guid and near(colour, live[mine.guid]) then mine.other = Time.time return end
+  if it and mine and alive(mine.guid) and mine.guid ~= object.guid and near(colour, live[mine.guid]) then mine.other = Time.time return end
   openFor(colour, it)
 end
 
@@ -254,10 +276,12 @@ local function watchPointers()
   for _, colour in ipairs(Kit.VIEWERS) do
     local mine = open[colour]
     local it = mine and live[mine.guid]
-    if not it or it.card.isDestroyed() or not it.shown then open[colour] = nil
+    if not it or it.card.isDestroyed() or not it.shown then
+      open[colour] = nil
+      openFor(colour, alive(over[colour])) -- it may have come to rest under the pointer
     elseif mine.other and Time.time - mine.other >= SWITCH_AFTER - 0.01 then
       mine.other = nil
-      openFor(colour, live[over[colour] or ""])
+      openFor(colour, alive(over[colour]))
     elseif over[colour] == it.card.guid or near(colour, it) then mine.away = nil
     else
       mine.away = mine.away or Time.time
@@ -287,12 +311,17 @@ end
 
 -- Bringing out what a card makes
 
+-- still(): may they do it, also by the time it happens?
+local function stillMay(a, card)
+  return function() return Player[a.actor].steam_id == a.steam and not card.isDestroyed() and Cardplay.may(a.actor, Player[a.actor].host, card) end
+end
+
 -- The board something new goes to: the one the card lies on; off the boards, the presser's own. Nil, and they are
--- told, if there is none. still(): may they do it, also by the time it happens?
+-- told, if there is none. And still, as above.
 local function target(a, card)
   local colour = Cardplay.seatOf(card) or a.actor
   if not getState().seats[colour] then tell(a.actor, "Put the card on a board first.") return nil end
-  return colour, function() return Player[a.actor].steam_id == a.steam and not card.isDestroyed() and Cardplay.may(a.actor, Player[a.actor].host, card) end
+  return colour, stillMay(a, card)
 end
 
 function Cardplay.bring(a, card, part, count)
@@ -325,6 +354,7 @@ function Cardplay.copy(a, card)
   if not colour then return end
   Mover.whenIdle(function()
     if not still() or not getState().seats[colour] then return end
+    if card.is_face_down then return tell(a.actor, "Turn the card face up first.") end -- the copy would show what it is
     local spots, problem = Importer.spots(colour, 1, card)
     if not spots then return tell(a.actor, problem) end
     spawnObjectData({data = Cards.copy(card.getData(), spots[1])})
@@ -369,14 +399,13 @@ end
 -- if they still wait for them then.
 local function showPrints(colour)
   local window, at = windows[colour], windows[colour].at
-  local guid = window.guid
-  local function shown() return windows[colour] == window and window.guid == guid and window.page == "prints" and window.at == at end
+  local function shown() return windows[colour] == window and window.page == "prints" and window.at == at end
   local function show(found, note, failed)
     window.found, window.note, window.failed = found, note, failed
-    if live[guid] then CardWindow.update(viewOf(colour)) end
+    if alive(window.guid) then CardWindow.update(viewOf(colour)) end
   end
   show(nil, "Looking up the printings...")
-  local facts = live[guid].facts
+  local facts = live[window.guid].facts
   local function look(oracle)
     local batches, lists = CardWindow.batchOf(at, window.total), {}
     local function nextOne()
@@ -416,6 +445,11 @@ local actions = {
     local c, by = x.counters[tonumber(i)], tonumber(a.value)
     if c and (by == 0 or by == 1) then Extras.counter(x, c.name, by == 0 and 1 or -1) end
   end,
+  stat = function(a, _, x, which)
+    local by = ({[0] = 1, [1] = -1})[tonumber(a.value)]
+    if not by then return true end
+    if which == "l" then Extras.loyalty(x, by) else Extras.boost(x, which == "p" and by or 0, which == "t" and by or 0) end
+  end,
   cost = function(a, it, x, i)
     local what = cost(it, x, i)
     if what and not Extras.amount(what) then openWindow(a, it) return true end -- "−X"
@@ -450,7 +484,7 @@ local function written(act) -- act(x, text, a)
     local id, actor = a.id, a.actor
     act(x, Mats.trim(a.value or ""), a)
     -- A fresh box, so that it can be typed in again. Not at once: the click that left it must reach its button first.
-    Wait.time(function() if windows[actor] == window and live[window.guid] then CardWindow.renew(viewOf(actor), id) end end, 0.3)
+    Wait.time(function() if windows[actor] == window and alive(window.guid) then CardWindow.renew(viewOf(actor), id) end end, 0.3)
   end
 end
 local function typed(act) -- act(x, number), without a number if the box is empty
@@ -479,7 +513,7 @@ local function showRulings(colour, id)
   window.rulings, window.note = nil, "Looking up the rulings..."
   Importer.rulings(id, function(list, problem)
     window.rulings, window.note = list, problem
-    if windows[colour] == window and window.page == "rulings" and live[window.guid] then CardWindow.update(viewOf(colour)) end
+    if windows[colour] == window and window.page == "rulings" and alive(window.guid) then CardWindow.update(viewOf(colour)) end
   end)
 end
 local windowActions = {
@@ -495,6 +529,7 @@ local windowActions = {
     return true
   end,
   word = function(_, _, x, i) if Marker.KEYWORDS[tonumber(i)] then Extras.word(x, Marker.KEYWORDS[tonumber(i)]) end end,
+  words = function(_, _, _, which, _, window) window.words = which == "all"; return true end,
   page = function(a, it, _, name, _, window)
     window.page = CardWindow.PAGES[name] and name or nil
     window.said = nil
@@ -509,9 +544,9 @@ local windowActions = {
     showPrints(a.actor)
     return true
   end,
-  print = function(_, it, _, i, _, window)
+  print = function(a, it, _, i, _, window)
     local printing = window.page == "prints" and (window.found or {})[tonumber(i)]
-    if printing and printing.id ~= it.facts.id then Cardplay.reprint(it.card, printing) return "reloading" end
+    if printing and printing.id ~= it.facts.id then Cardplay.reprint(it.card, printing, stillMay(a, it.card)) return "reloading" end
     return true
   end,
   back = function(_, _, _, _, _, window) window.page = nil; return true end,
@@ -533,10 +568,11 @@ local windowActions = {
     return true
   end,
   copy = function(a, it) Cardplay.copy(a, it.card) return true end,
-  flip = function(_, it)
-    local side = it.card.getStateId()
+  flip = function(a, it)
+    local card, still = it.card, stillMay(a, it.card)
+    local side = card.getStateId()
     if side == -1 then return true end
-    it.card.setState(side == 1 and 2 or 1) -- a new object: see flipped
+    Mover.whenIdle(function() if still() then card.setState(side == 1 and 2 or 1) end end) -- a new object: see flipped, and reprint
     return "reloading"
   end,
 }

@@ -57,6 +57,7 @@ The [mockup](https://claude.ai/artifact/6SfSCy7rWrSVpACLPWq3U1) shows it; the fi
 ```
 
 - Creatures show power / toughness. Planeswalkers show loyalty. **[call]** Battles show defense the same way.
+- The numbers are about the size of the printed ones and lie over them. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away.
 - Keywords that were added are small labels at the top left. Click one to remove it.
 - Other counters are small labels under those, such as "Burden 3". **[call]** Click adds 1, right-click takes 1 away, as elsewhere on the table. At 0 it goes away.
 - A power of `*` shows as `*` until someone types a number in the window.
@@ -89,7 +90,7 @@ From the top:
 1. The card's name, and **Close**.
 2. Power and toughness, each with − and + and a box to type in. **−1/−1**, **+1/+1**, and a switch between **Until removed** and **This turn only**. For a planeswalker: loyalty, and the ability costs.
 3. **Tokens and markers**: each with ×1, ×2, ×3. What there is only one of has ×1.
-4. **Keywords**: all fifteen that the community board has. Press to add or remove.
+4. **Keywords**: the first eight of the fifteen that the community board has, then **View More** for the rest. Press to add or remove.
 5. **View Printings**.
 6. **Other counter**, **Damage this turn**, **Boost all my creatures**, **Oracle text**, **Rulings**, **Flip** (only for two-sided cards), **Copy**, **Note**.
 

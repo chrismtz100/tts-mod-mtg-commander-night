@@ -31,7 +31,7 @@ function CardWindow.row(d, y, h, list, size)
   local w = (W - gap * (#list - 1)) / #list
   for i, b in ipairs(list) do
     local node = Kit.button(d, b[1], (i - 1) * (w + gap), y, w, h, b[2], size or 18, {background = b[3]})
-    if b[4] == false then node.props.enabled, node.style.opacity = false, 0.45 end
+    node.props.enabled, node.style.opacity = b[4] ~= false, b[4] == false and 0.45 or 1 -- always both: Kit.diff doesn't see what is left out
   end
 end
 
@@ -81,6 +81,7 @@ local function partRow(d, part, i, y)
   end
 end
 
+local WORDS = 8 -- keywords, until someone asks for the rest
 local MOST = 4 -- things a card makes, on the first page
 CardWindow.PAGES = {} -- name -> function(doc, view) that draws the page and gives its height
 CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings", counter = "Other counter", damage = "Damage this turn",
@@ -103,10 +104,14 @@ local function first(d, view)
   local has = {}
   for _, word in ipairs(x.words) do has[word] = true end
   local w = (W - 2 * 6) / 3
-  for i, name in ipairs(Marker.KEYWORDS) do
-    Kit.button(d, "win.word." .. i, (i - 1) % 3 * (w + 6), y + 28 + math.floor((i - 1) / 3) * 36, w, 31, name, 16, {background = has[name] and ON or nil})
+  local function word(i, id, label, background)
+    Kit.button(d, id, (i - 1) % 3 * (w + 6), y + 28 + math.floor((i - 1) / 3) * 36, w, 31, label, 16, {background = background})
   end
-  y = y + 28 + math.ceil(#Marker.KEYWORDS / 3) * 36 + 10
+  local count = view.words and #Marker.KEYWORDS or WORDS
+  for i = 1, count do word(i, "win.word." .. i, Marker.KEYWORDS[i], has[Marker.KEYWORDS[i]] and ON or nil) end
+  if view.words then Kit.button(d, "win.words.few", W - 90, y - 2, 90, 28, "View less", 15)
+  else count = count + 1; word(count, "win.words.all", "View More") end
+  y = y + 28 + math.ceil(count / 3) * 36 + 10
   Kit.button(d, "win.page.prints", 0, y, W, 44, "View Printings", 19, {background = "#3a5d8f"})
   y = y + 54
   local n = 0

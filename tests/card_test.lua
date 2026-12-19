@@ -65,27 +65,27 @@ local ELSPETH = {name = "Elspeth", kind = "walker", loyalty = "4", text = "+1: A
 
 test("boosts add up, and those for the turn end with it", function()
   local x = Extras.new(HERO)
-  eq(Extras.view(HERO, x), {power = "3", toughness = "4", corner = "3 / 4", tone = "plain", turn = false, dead = false})
+  eq(Extras.view(HERO, x), {power = "3", toughness = "4", corner = "3/4", tone = "plain", turn = false, dead = false})
   Extras.boost(x, 1, 1); Extras.boost(x, 2, 0, true)
-  eq(Extras.view(HERO, x), {power = "6", toughness = "5", corner = "6 / 5", tone = "up", pill = "+3 / +1", turn = true, dead = false})
-  eq(Extras.endTurn(x), true); eq(Extras.view(HERO, x).corner, "4 / 5"); eq(Extras.endTurn(x), false)
+  eq(Extras.view(HERO, x), {power = "6", toughness = "5", corner = "6/5", tone = "up", pill = "+3 / +1", turn = true, dead = false})
+  eq(Extras.endTurn(x), true); eq(Extras.view(HERO, x).corner, "4/5"); eq(Extras.endTurn(x), false)
 end)
 
 test("the colour follows the sum of both changes", function()
   local x = Extras.new(HERO)
   Extras.boost(x, 2, -1); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).pill}, {"up", "+2 / −1"})
   Extras.boost(x, -1, 0); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).pill}, {"plain", "+1 / −1"})
-  Extras.boost(x, -4, 0); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).corner}, {"down", "0 / 3"})
-  Extras.boost(x, -1, 0); eq(Extras.view(HERO, x).corner, "−1 / 3")
+  Extras.boost(x, -4, 0); eq({Extras.view(HERO, x).tone, Extras.view(HERO, x).corner}, {"down", "0/3"})
+  Extras.boost(x, -1, 0); eq(Extras.view(HERO, x).corner, "−1/3")
 end)
 
 test("a power of * stays * until someone gives it a number", function()
   local x = Extras.new(ADELINE)
-  eq(Extras.view(ADELINE, x).corner, "* / 4")
-  Extras.boost(x, 1, 1); eq(Extras.view(ADELINE, x).corner, "*+1 / 5")
-  Extras.boost(x, -2, 0); eq(Extras.view(ADELINE, x).corner, "*−1 / 5")
-  Extras.boost(x, 2, 0); Extras.set(x, "p", 6); eq(Extras.view(ADELINE, x).corner, "7 / 5")
-  Extras.set(x, "p", nil); eq(Extras.view(ADELINE, x).corner, "*+1 / 5")
+  eq(Extras.view(ADELINE, x).corner, "*/4")
+  Extras.boost(x, 1, 1); eq(Extras.view(ADELINE, x).corner, "*+1/5")
+  Extras.boost(x, -2, 0); eq(Extras.view(ADELINE, x).corner, "*−1/5")
+  Extras.boost(x, 2, 0); Extras.set(x, "p", 6); eq(Extras.view(ADELINE, x).corner, "7/5")
+  Extras.set(x, "p", nil); eq(Extras.view(ADELINE, x).corner, "*+1/5")
 end)
 
 test("loyalty starts at the printed number and never goes below 0", function()
@@ -100,7 +100,7 @@ end)
 test("damage up to the toughness marks the card and nothing else", function()
   local x = Extras.new(HERO)
   Extras.damage(x, 3); eq(Extras.view(HERO, x).dead, false)
-  Extras.damage(x, 1); eq({Extras.view(HERO, x).dead, Extras.view(HERO, x).corner, Extras.view(HERO, x).damage}, {true, "3 / 4", 4})
+  Extras.damage(x, 1); eq({Extras.view(HERO, x).dead, Extras.view(HERO, x).corner, Extras.view(HERO, x).damage}, {true, "3/4", 4})
   Extras.damage(x, -9); eq(Extras.view(HERO, x).damage, nil)
   local star = Extras.new(ADELINE); Extras.damage(star, 1); Extras.endTurn(star); eq(star.damage, 0)
 end)
@@ -123,10 +123,23 @@ end)
 test("the other side keeps what was added, and loyalty only if it has some itself", function()
   local x = Extras.new({kind = "walker", loyalty = "4"})
   Extras.loyalty(x, 2); Extras.counter(x, "Burden", 1); Extras.set(x, "p", 7)
-  local same = Extras.carry(x, {kind = "walker", loyalty = "5"})
+  local same = Extras.carry(x, {kind = "walker", loyalty = "5"}, "walker")
   eq({same.loyalty, same.counters[1].n, same.setP}, {6, 1, nil})
-  eq(Extras.carry(x, {kind = "creature", power = "1", toughness = "1"}).loyalty, nil)
-  eq(Extras.carry(Extras.new({kind = "creature"}), {kind = "walker", loyalty = "5"}).loyalty, 5)
+  eq(Extras.carry(x, {kind = "creature", power = "1", toughness = "1"}, "walker").loyalty, nil)
+  eq(Extras.carry(Extras.new({kind = "creature"}), {kind = "walker", loyalty = "5"}, "creature").loyalty, 5)
+end)
+test("a defeated battle's other side starts with its own loyalty", function()
+  local x = Extras.new({kind = "battle", defense = "5"}); Extras.loyalty(x, -5)
+  eq(Extras.carry(x, {kind = "walker", loyalty = "4"}, "battle").loyalty, 4)
+end)
+test("a planeswalker whose loyalty is X starts at 0, so that it can be set", function()
+  eq(Extras.new({kind = "walker", loyalty = "X"}).loyalty, 0); eq(Extras.new({kind = "other"}).loyalty, nil)
+end)
+test("a typed number counts for the colour, if there is a printed one to compare with", function()
+  local x = Extras.new(HERO)
+  Extras.make(x, "p", 9); eq({Extras.view(HERO, x).corner, Extras.view(HERO, x).tone, Extras.view(HERO, x).pill}, {"9/4", "up"})
+  Extras.make(x, "p", 1); eq(Extras.view(HERO, x).tone, "down")
+  local star = Extras.new(ADELINE); Extras.make(star, "p", 9); eq(Extras.view(ADELINE, star).tone, "plain")
 end)
 test("a note is cut at 60 letters, not in the middle of one", function()
   local x = Extras.new(HERO)
@@ -144,12 +157,28 @@ local function says(nodes, id) local n = nodes[id .. ".t"] or nodes[id]; return 
 
 test("a creature shows its numbers, and what was added above them", function()
   local n = panel(HERO)
-  eq({says(n, "corner"), n.pill, n.damage, n.note}, {"3 / 4"})
+  eq({says(n, "corner"), n.pill, n.damage, n.note}, {"3/4"})
   local x = Extras.new(HERO)
   Extras.boost(x, 1, 1, true); Extras.damage(x, 2); Extras.word(x, "Flying"); Extras.counter(x, "Burden", 3); Extras.note(x, "Mine")
   n = panel(HERO, x)
   eq({says(n, "corner"), says(n, "pill"), says(n, "pill.turn"), says(n, "damage"), says(n, "word.1"), says(n, "counter.1"), says(n, "note")},
-    {"4 / 5", "+1 / +1", "this turn", "Damage 2", "Flying", "Burden 3", "Mine"})
+    {"4/5", "+1 / +1", "this turn", "Damage 2", "Flying", "Burden 3", "Mine"})
+end)
+
+test("the numbers are about as large as the printed ones, and lie over them", function()
+  for _, facts in ipairs({HERO, ELSPETH, {kind = "creature", power = "12", toughness = "12"}}) do
+    local at = panel(facts).corner.style
+    local left, top = at.left - 176, at.top - 60 -- of the card, which is 220 by 306; the printed box is 41 by 22, at 167, 271
+    eq({at.width <= 56, at.height <= 26, left <= 167, left + at.width >= 208, left + at.width <= 220, top <= 271, top + at.height >= 293, top + at.height <= 306},
+      {true, true, true, true, true, true, true, true})
+  end
+end)
+test("power and toughness can each be clicked, and loyalty as a whole", function()
+  local n = panel(HERO)
+  eq({n["stat.p"].events["pointer-down"] ~= nil, n["stat.t"] ~= nil, n["stat.l"]}, {true, true})
+  eq(n["stat.p"].style.left + n["stat.p"].style.width, n["stat.t"].style.left) -- they don't overlap
+  n = panel(ELSPETH); eq({n["stat.p"], n["stat.l"] ~= nil}, {nil, true})
+  eq(panel({kind = "other"})["stat.p"], nil)
 end)
 
 test("a planeswalker has a button for each cost, grey if it can't be paid", function()
@@ -207,7 +236,11 @@ test("the first page goes from the numbers to tokens, keywords, printings and th
     eq({id, n[id] ~= nil and top(id) > last}, {id, true}); last = top(id)
   end
   eq({n["win.part.1.3"] ~= nil, n["win.part.2.1"] ~= nil, n["win.part.2.2"]}, {true, true, nil}) -- one Monarch only
-  for i, name in ipairs(Marker.KEYWORDS) do eq(n["win.word." .. i].props.label, name) end
+  for i = 1, 8 do eq(n["win.word." .. i].props.label, Marker.KEYWORDS[i]) end
+  eq({n["win.word.9"], n["win.words.all"].props.label, n["win.words.few"]}, {nil, "View More"})
+  local all = window(BEAR, nil, {words = true}).nodes
+  for i, name in ipairs(Marker.KEYWORDS) do eq(all["win.word." .. i].props.label, name) end
+  eq({all["win.words.all"], all["win.words.few"].props.label}, {nil, "View less"})
   eq({n["win.word.16"], n["win.flip"], n["win.loyal.up"]}, {}) -- nothing that isn't for this card
   for id in pairs(n) do eq(id:find("print.", 1, true), nil) end -- no printings until someone asks
 end)

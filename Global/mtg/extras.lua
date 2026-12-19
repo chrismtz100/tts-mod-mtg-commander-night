@@ -9,7 +9,8 @@ local MOST = 9999
 local function limit(n, least) return math.max(least or -MOST, math.min(MOST, n)) end
 
 function Extras.new(facts)
-  return {p = 0, t = 0, tp = 0, tt = 0, damage = 0, words = {}, counters = {}, loyalty = tonumber(facts.loyalty or facts.defense)}
+  local counts = facts.kind == "walker" or facts.kind == "battle" -- the printed number may be "X"
+  return {p = 0, t = 0, tp = 0, tt = 0, damage = 0, words = {}, counters = {}, loyalty = tonumber(facts.loyalty or facts.defense) or counts and 0 or nil}
 end
 
 function Extras.boost(x, dp, dt, turnOnly)
@@ -48,10 +49,11 @@ function Extras.note(x, text)
 end
 
 -- For the other side of a two-sided card: what was added stays, what stood in for that side's own numbers doesn't.
-function Extras.carry(x, facts)
+-- was: the kind of the side it had. A battle's defense isn't the loyalty of what it turns into.
+function Extras.carry(x, facts, was)
   local new = Extras.new(facts)
   for _, name in ipairs({"p", "t", "tp", "tt", "damage", "words", "counters", "note"}) do new[name] = x[name] end
-  if new.loyalty and x.loyalty then new.loyalty = x.loyalty end
+  if new.loyalty and x.loyalty and facts.kind == was then new.loyalty = x.loyalty end
   return new
 end
 
@@ -79,6 +81,9 @@ local function total(printed, instead, added)
   return (printed or "0") .. (added ~= 0 and signed(added) or "")
 end
 
+-- How far a typed number is from the printed one. Nothing can be said of a printed "*".
+local function apart(printed, instead) return instead and tonumber(printed) and instead - tonumber(printed) or 0 end
+
 -- What the card shows. power and toughness by themselves are for the window. tone: "up", "down" or "plain". turn: part of it ends with the turn. dead: damaged as much as it can take.
 function Extras.view(facts, x)
   local out = {tone = "plain", turn = x.tp ~= 0 or x.tt ~= 0, dead = false, damage = x.damage > 0 and x.damage or nil}
@@ -86,9 +91,10 @@ function Extras.view(facts, x)
     local p, t = x.p + x.tp, x.t + x.tt
     local power = total(facts.power, x.setP, p)
     local toughness, n = total(facts.toughness, x.setT, t)
-    out.power, out.toughness, out.corner = power, toughness, power .. " / " .. toughness
+    out.power, out.toughness, out.corner = power, toughness, power .. "/" .. toughness
     if p ~= 0 or t ~= 0 then out.pill = signed(p) .. " / " .. signed(t) end
-    out.tone = p + t > 0 and "up" or p + t < 0 and "down" or "plain"
+    local change = p + t + apart(facts.power, x.setP) + apart(facts.toughness, x.setT)
+    out.tone = change > 0 and "up" or change < 0 and "down" or "plain"
     out.dead = x.damage > 0 and n ~= nil and x.damage >= n
   elseif x.loyalty then out.corner = number(x.loyalty) end
   return out

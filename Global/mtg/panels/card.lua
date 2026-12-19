@@ -49,15 +49,29 @@ local function tokensLabel(parts) return #parts == 1 and parts[1].one and CardPa
 function CardPanel.document(facts, x, viewers, listing)
   local d, view = Kit.new("card", WIDTH, HEIGHT), Extras.view(facts, x)
   if view.corner then
-    local size = math.min(30, math.floor(130 / (0.52 * #view.corner:gsub("[\128-\191]", ""))))
-    local w = math.max(64, wide(view.corner, size) + 22)
-    plate(d, "corner", RIGHT + 6 - w, BOTTOM - 50, w, 46, view.corner, size, view.dead and DEAD or TONES[view.tone],
-      {radius = 8, borderWidth = 2, borderColor = "#d8cdbd"})
+    -- Over the printed numbers and hardly larger: those are 41 by 22 pixels, 12 from the right and 13 from the bottom
+    local size = math.min(17, math.floor(110 / (0.52 * #view.corner:gsub("[\128-\191]", ""))))
+    local w = math.max(46, wide(view.corner, size) + 10)
+    local right = RIGHT - 9
+    plate(d, "corner", right - w, BOTTOM - 37, w, 26, view.corner, size, view.dead and DEAD or TONES[view.tone],
+      {radius = 6, borderWidth = 1, borderColor = "#d8cdbd"})
+    -- What takes the clicks is see-through, and a little larger
+    local function stat(id, x, across, name)
+      local node = Kit.button(d, "stat." .. id, x, BOTTOM - 41, across, 34, " ", 14, {background = "#00000000", borderWidth = 0},
+        name .. ": left-click adds 1, right-click takes 1 away")
+      node.events = {["pointer-down"] = {callback = "act"}}
+    end
+    if view.power then
+      local function long(text) return #text:gsub("[\128-\191]", "") + 0.5 end -- each has half of the slash
+      local p = math.floor((w + 8) * long(view.power) / (long(view.power) + long(view.toughness)))
+      stat("p", right - w - 4, p, "Power"); stat("t", right - w - 4 + p, w + 8 - p, "Toughness")
+    else stat("l", right - w - 4, w + 8, facts.kind == "battle" and "Defense" or "Loyalty") end
     if view.pill then
-      local h = view.turn and 46 or 30
-      Kit.box(d, "pill", RIGHT + 6 - 92, BOTTOM - 54 - h, 92, h, GOLD, {radius = 7})
-      Kit.text(d, "pill.t", RIGHT + 6 - 92, BOTTOM - 54 - h, 92, 30, view.pill, 21, {color = INK, textAlign = "center", fontStyle = "bold"})
-      if view.turn then Kit.text(d, "pill.turn", RIGHT + 6 - 92, BOTTOM - 74, 92, 18, "this turn", 15, {color = INK, textAlign = "center"}) end
+      local h, across = view.turn and 34 or 20, math.max(58, wide(view.pill, 14) + 10)
+      local x, y = right - across, BOTTOM - 43 - h
+      Kit.box(d, "pill", x, y, across, h, GOLD, {radius = 6})
+      Kit.text(d, "pill.t", x, y, across, 20, view.pill, 14, {color = INK, textAlign = "center", fontStyle = "bold"})
+      if view.turn then Kit.text(d, "pill.turn", x, y + 18, across, 14, "this turn", 11, {color = INK, textAlign = "center"}) end
     end
   end
   if view.damage then plate(d, "damage", LEFT + 8, BOTTOM - 42, 108, 34, "Damage " .. view.damage, 20, DAMAGE) end

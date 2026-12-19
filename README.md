@@ -60,7 +60,7 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 Every Magic card the table brings in has them: from a deck, from **Find a card**, tokens and the shared piles. They show to everyone, but only you see the buttons when you point at a card. You can use them on your own board, and off the boards; the host and the Game Master on every board.
 
-**On the card.** Power and toughness, loyalty, or a battle's defense: green when higher than printed, red when lower. What you added shows above it. Click a keyword to remove it. Left-click a counter to add 1, right-click to take 1 away.
+**On the card.** Power and toughness, loyalty, or a battle's defense: green when higher than printed, red when lower. What you added shows above it. Left-click power, toughness, loyalty or defense to add 1, right-click to take 1 away; this lasts until removed. Click a keyword to remove it. Left-click a counter to add 1, right-click to take 1 away.
 
 **Beside the card,** while you point at it:
 
@@ -74,7 +74,7 @@ Every Magic card the table brings in has them: from a deck, from **Find a card**
 - Set power, toughness or loyalty with − and +, or type a number. A `*` becomes a number this way too.
 - Boosts last **until removed** or **this turn only**, which ends when the turn passes.
 - Bring out one, two or three of a token.
-- Add any of the fifteen keywords.
+- Add any of the fifteen keywords. Eight show at first; **View More** shows the rest.
 - **View Printings** looks up every paper printing, newest first, nine to a page. Click one and the card changes to it. A two-sided card's other side follows when you flip it.
 - **Other counter** has Burden, for The One Ring, the kinds on the community board, and any name you type.
 - **Damage this turn** goes away when the turn passes.
