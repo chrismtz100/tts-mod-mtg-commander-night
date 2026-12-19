@@ -63,7 +63,15 @@ local function world()
     function o.getVar(name) return o[name] end
     function o.getZones() return o.zones end
     function o.getStateId() return data.States and 1 or -1 end
-    function o.setState(n) o.state = n end
+    function o.setState(n) -- as TTS does: the other side is a new object
+      local d = data.States[tostring(n)]
+      d.Transform = {posX = o.at.x, posY = o.at.y, posZ = o.at.z, rotX = 0, rotY = o.turned.y, rotZ = 0, scaleX = 1.4, scaleZ = 1.4}
+      local side = w.object(d)
+      side.getStateId = function() return n end
+      o.gone = true
+      w.jobs[#w.jobs + 1] = {due = w.now + 0.05, fn = function() onObjectStateChange(side, o.guid); onCardReady({card = side}) end}
+      return side
+    end
     function o.setCustomObject(c) o.face, o.back = c.face, c.back end
     function o.reload() w.jobs[#w.jobs + 1] = {due = w.now + 0.05, fn = function() onCardReady({card = o}) end}; return o end
     function o.getLuaScript() return o.script end
@@ -105,7 +113,8 @@ local function world()
     function o.getValue() return o.value end
     function o.setHiddenFrom() end
     function o.isSmoothMoving() return false end
-    function o.getData() if o.broken then error("no data") end return {Name = data.Name, Memo = o.memo, Transform = {}} end
+    function o.getData() if o.broken then error("no data") end
+      return {GUID = o.guid, Name = data.Name, Nickname = o.name, Memo = o.memo, LuaScriptState = copy(o.saved), States = copy(data.States), Transform = {}} end
     w.objects[#w.objects + 1] = o
     return o
   end
@@ -2567,4 +2576,100 @@ play("a card that doesn't know its oracle id looks it up first", function(w)
   eq(w.asked[1].body, {identifiers = {{id = "hero"}}})
   local card = soldier("hero", "Hero"); card.oracle_id = "o-found"
   answer(w, data(card)); eq(w.asked[1].url:find("o-found", 1, true) ~= nil, true)
+end)
+
+-- The other pages of the window
+
+local function open_(w, p, o, name) press(p, o, "more"); tap(w, p, "win.page." .. name) end
+
+play("a boost and damage for the turn end when the turn passes, on every board, also on a card being carried", function(w)
+  local red = two(w)
+  setTurn("Red")
+  local hers, his = lay(w, "Red", HERO), lay(w, "Blue", HERO)
+  for _, o in ipairs({hers, his}) do
+    press(red, o, "more"); tap(w, red, "win.turn.on"); tap(w, red, "win.both.up"); tap(w, red, "win.turn.off"); tap(w, red, "win.p.up")
+    tap(w, red, "win.page.damage"); tap(w, red, "win.hurt.up"); tap(w, red, "win.hurt.up")
+    eq({shows(o, "corner"), shows(o, "damage")}, {"5 / 5", "Damage 2"})
+  end
+  his.held_by_color, his.resting = "Blue", false
+  setTurn("Red"); eq(shows(hers, "corner"), "5 / 5") -- still the same turn
+  setTurn("Blue", true)
+  eq({shows(hers, "corner"), shows(his, "corner"), shows(hers, "damage"), his.saved.x.tp, his.saved.x.damage}, {"4 / 4", "4 / 4", nil, 0, 0})
+end)
+
+play("boost all reaches every face-up creature on that board, and nothing else", function(w)
+  local red = two(w)
+  local land = copy(HERO); land.kind = "other"
+  local a, b, down = lay(w, "Red", HERO), lay(w, "Red", HERO, 4), lay(w, "Red", HERO, -4, true)
+  local l, his, cmdr = lay(w, "Red", land, 8), lay(w, "Blue", HERO), lay(w, "Red", HERO, -8)
+  local pose, spot = MTG.Layout.compute(MTG.state()).seats.Red, MTG.SeatPanel.SPOTS.cmdr1
+  local x, z = MTG.Layout.toWorld(pose, spot.lx, spot.lz); cmdr.setPosition({x, 1, z})
+  open_(w, red, a, "boost"); tap(w, red, "win.turn.on"); tap(w, red, "win.ap.up"); tap(w, red, "win.all")
+  eq({shows(a, "corner"), shows(b, "corner"), shows(his, "corner"), shows(cmdr, "corner"), down.saved.x, l.saved.x}, {"5 / 5", "5 / 5", "3 / 4", "3 / 4"})
+  eq({a.saved.x.tp, a.saved.x.tt, page(w, "Red")["allnote"].props.text}, {2, 1, "2 creatures got +2/+1."})
+end)
+
+play("other counters: a kind, one of your own, and at most eight; clicks on the card change them", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  open_(w, red, o, "counter"); eq(page(w, "Red")["win.kind.1"].props.label, "Burden")
+  for _, node in pairs(page(w, "Red")) do eq(node.props.label == "+1/+1" or node.props.label == "Loyalty", false) end
+  tap(w, red, "win.kind.1"); tap(w, red, "win.kind.1"); eq(shows(o, "counter.1"), "Burden 2")
+  press(red, o, "counter.1", "0"); eq(shows(o, "counter.1"), "Burden 3")
+  press(red, o, "counter.1", "1"); tap(w, red, "win.count.1.down"); eq(shows(o, "counter.1"), "Burden 1")
+  tap(w, red, "win.own.Red", " My thing "); eq(shows(o, "counter.2"), "My thing 1")
+  for i = 2, 7 do tap(w, red, "win.kind." .. i) end
+  tap(w, red, "win.kind.8"); eq({#o.saved.x.counters, red.heard[#red.heard]}, {8, "A card can have eight kinds of counters."})
+  tap(w, red, "win.count.1.down"); eq(shows(o, "counter.1"), "My thing 1")
+end)
+
+play("a copy has the same printing and side, and no counters", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.copy"); w.pass(1)
+  local all = named2("Hero")
+  eq({#all, all[2].saved.facts.id, all[2].saved.x, shows(all[2], "corner"), all[2].data.GUID, seatWith(all[2])}, {2, "hero", nil, "3 / 4", nil, "Red"})
+  eq(o.saved.x.p, 1)
+end)
+
+play("there is no copy of the Monarch", function(w)
+  local red = two(w); fillPiles(w)
+  press(red, lay(w, "Red", making(MONARCH)), "tokens"); w.pass(1)
+  local monarch = named2("The Monarch")[1]
+  monarch.saved = {facts = {id = "m", name = "The Monarch", kind = "other", parts = {}}}; onCardReady({card = monarch})
+  press(red, monarch, "more"); tap(w, red, "win.copy"); w.pass(1)
+  eq({#named2("The Monarch"), red.heard[#red.heard]}, {1, "There is only one of this card on the table."})
+end)
+
+play("Flip shows the other side and keeps the window open on it, with the counters", function(w)
+  local red = two(w)
+  local pose = MTG.Layout.compute(MTG.state()).seats.Red
+  local o = spawnObjectData({data = MTG.Cards.pile({{name = "Kuja", front = "f", facts = {id = "k", name = "Kuja", kind = "creature", power = "3", toughness = "4", parts = {}},
+    back = "b", backName = "Trance Kuja", backFacts = {id = "k", side = "back", name = "Trance Kuja", kind = "creature", power = "4", toughness = "6", parts = {}}}}, "",
+    {x = pose.x, y = 1.3, z = pose.z + 5, yaw = 180})})
+  w.pass(0.6)
+  press(red, o, "boost.up"); press(red, o, "more"); tap(w, red, "win.flip"); w.pass(1)
+  local back = named2("Trance Kuja")[1]
+  eq({shows(back, "corner"), page(w, "Red")["win.name"].props.text}, {"5 / 7", "Trance Kuja"})
+end)
+
+play("a note shows on the card, cut at 60 letters, and nothing typed takes it away", function(w)
+  local red = two(w)
+  local o = lay(w, "Red", HERO)
+  open_(w, red, o, "note"); tap(w, red, "win.say.Red", ("x"):rep(70)); eq(#shows(o, "note"), 60)
+  w.pass(0.5); eq(w.renewed[#w.renewed], "win.say.Red")
+  tap(w, red, "win.say.Red", "  "); eq(shows(o, "note"), nil)
+end)
+
+play("oracle text is read from the card, and rulings from Scryfall", function(w)
+  local red = two(w)
+  local said = copy(HERO); said.text = "Battle cry"
+  local o = lay(w, "Red", said)
+  open_(w, red, o, "oracle"); eq({page(w, "Red")["oracle"].props.text, #w.asked}, {"Battle cry", 0})
+  tap(w, red, "win.back"); tap(w, red, "win.page.rulings")
+  eq(w.asked[1].url, "https://api.scryfall.com/cards/hero/rulings")
+  answer(w, data({published_at = "2025-06-06", comment = "First."}, {published_at = "2025-07-01", comment = "Second."}))
+  eq({page(w, "Red")["ruling.1"].props.text, page(w, "Red")["ruling.2"].props.text}, {"2025-06-06\nFirst.", "2025-07-01\nSecond."})
+  local other = copy(HERO); other.id = "plain"
+  open_(w, red, lay(w, "Red", other, 6), "rulings"); answer(w, data()); eq(page(w, "Red")["rulingsnote"].props.text, "There are no rulings for this card.")
 end)

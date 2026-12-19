@@ -83,7 +83,8 @@ end
 
 local MOST = 4 -- things a card makes, on the first page
 CardWindow.PAGES = {} -- name -> function(doc, view) that draws the page and gives its height
-CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings"}
+CardWindow.TITLES = {parts = "Tokens and markers", prints = "Printings", counter = "Other counter", damage = "Damage this turn",
+  boost = "Boost all my creatures", oracle = "Oracle text", rulings = "Rulings", note = "Note"}
 
 local MORE = {{"win.page.counter", "Other counter"}, {"win.page.damage", "Damage this turn"}, {"win.page.boost", "Boost all my creatures"},
   {"win.page.oracle", "Oracle text"}, {"win.page.rulings", "Rulings"}, {"win.flip", "Flip"}, {"win.copy", "Copy"}, {"win.page.note", "Note"}}
@@ -168,6 +169,79 @@ function CardWindow.PAGES.prints(d, view)
   gap.props.enabled, gap.events, gap.style.background, gap.style.borderWidth = false, nil, "#00000000", 0
   Kit.text(d, "printspage", W / 3, y, W / 3, 42, "Page " .. view.at .. " of " .. pages, 17, {textAlign = "center", color = DIM})
   return y + 42
+end
+
+-- Burden, and the counters of the community board that the rest of the window doesn't already have
+CardWindow.KINDS = {"Burden"}
+local ELSEWHERE = {["+1/+1"] = true, ["−1/−1"] = true, ["X/X"] = true, Loyalty = true}
+for _, kind in ipairs(Marker.KINDS) do if not ELSEWHERE[kind[1]] then CardWindow.KINDS[#CardWindow.KINDS + 1] = kind[1] end end
+
+-- A name, − and +, and the number between them.
+local function line(d, id, control, label, n, y)
+  Kit.text(d, id, 0, y, W - 170, 42, label, 19, {overflow = "hidden", textOverflow = "ellipsis"})
+  Kit.button(d, control .. ".down", W - 158, y, 46, 42, "−", 24)
+  Kit.text(d, id .. ".n", W - 112, y, 66, 42, n, 22, {textAlign = "center", fontStyle = "bold"})
+  Kit.button(d, control .. ".up", W - 46, y, 46, 42, "+", 24)
+end
+
+function CardWindow.PAGES.counter(d, view)
+  local y = 0
+  for i, c in ipairs(view.x.counters) do line(d, "count." .. i, "win.count." .. i, c.name, tostring(c.n), y); y = y + 48 end
+  if y > 0 then y = y + 8 end
+  local w = (W - 2 * 6) / 3
+  for i, name in ipairs(CardWindow.KINDS) do
+    Kit.button(d, "win.kind." .. i, (i - 1) % 3 * (w + 6), y + math.floor((i - 1) / 3) * 40, w, 34, name, 16)
+  end
+  y = y + math.ceil(#CardWindow.KINDS / 3) * 40 + 8
+  Kit.text(d, "ownlabel", 0, y, W, 24, "Or one of your own: type its name and press Enter", 16, {color = DIM})
+  CardWindow.field(d, view, "win.own", 0, y + 28, W, "", "For example: Ingenuity")
+  return y + 70
+end
+
+function CardWindow.PAGES.damage(d, view)
+  line(d, "hurt", "win.hurt", "Damage", tostring(view.x.damage), 0)
+  Kit.text(d, "hurtnote", 0, 50, W, 26, "It goes away when the turn passes.", 16, {color = DIM})
+  return 76
+end
+
+function CardWindow.signed(n) return (n < 0 and "−" or "+") .. math.abs(n) end
+function CardWindow.PAGES.boost(d, view)
+  line(d, "ap", "win.ap", "Power", CardWindow.signed(view.ap or 1), 0)
+  line(d, "at", "win.at", "Toughness", CardWindow.signed(view.atAll or 1), 48)
+  CardWindow.switch(d, view, 104)
+  Kit.button(d, "win.all", 0, 152, W, 44, "Boost all creatures on this board", 18, {background = ON})
+  Kit.text(d, "allnote", 0, 202, W, 26, view.said or "Face-down cards and commander places are left out.", 16, {color = DIM})
+  return 228
+end
+
+-- Texts below each other, of any length: {{id, text}}.
+local LONG = 520
+local function reading(d, list)
+  Kit.add(d, "scroll", "tts.scroll", 0, 0, W, LONG, {gap = 14}, {background = "#1a1512", radius = 8, padding = 12})
+  d.parent = "scroll"
+  for _, t in ipairs(list) do
+    local node = Kit.text(d, t[1], 0, 0, W - 44, 0, t[2], 18)
+    node.style.position, node.style.left, node.style.top, node.style.height, node.style.whiteSpace = nil, nil, nil, nil, "wrap"
+  end
+  d.parent = "page"
+  return LONG
+end
+
+function CardWindow.PAGES.oracle(d, view) return reading(d, {{"oracle", view.facts.text or "This card has no text."}}) end
+
+-- view.rulings: {{date, text}}, or nil with a note
+function CardWindow.PAGES.rulings(d, view)
+  local list = {}
+  for i, ruling in ipairs(view.rulings or {}) do list[i] = {"ruling." .. i, ruling.date .. "\n" .. ruling.text} end
+  if #list > 0 then return reading(d, list) end
+  Kit.text(d, "rulingsnote", 0, 0, W, 40, view.rulings and "There are no rulings for this card." or view.note or "", 17, {color = DIM})
+  return 40
+end
+
+function CardWindow.PAGES.note(d, view)
+  Kit.text(d, "saylabel", 0, 0, W, 24, "Up to " .. Extras.MOST_NOTE .. " letters, for everyone to see. Press Enter.", 16, {color = DIM})
+  CardWindow.field(d, view, "win.say", 0, 30, W, view.x.note or "", "")
+  return 72
 end
 
 -- view: colour (whose window it is), facts, x, flips (has it another side?), page (nil for the first), turnOnly, and what

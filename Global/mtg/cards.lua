@@ -64,6 +64,19 @@ function Cards.pile(cards, back, at)
     CustomDeck = pictures, ContainedObjects = contents}
 end
 
+-- From TTS's data of a card, another one like it without what was added.
+function Cards.copy(data, at)
+  local size = data.Transform.scaleX
+  data.GUID, data.Locked, data.Transform = nil, false, transform(at, size)
+  local function fresh(side)
+    local saved = side.LuaScriptState
+    if saved and saved ~= "" then side.LuaScriptState = JSON.encode({facts = JSON.decode(saved).facts}) end
+  end
+  fresh(data)
+  for _, side in pairs(data.States or {}) do fresh(side) end
+  return data
+end
+
 -- A face-up pile of these tokens that never runs out: see refill.lua. A deck that is down to one card is
 -- no longer a deck, so a few tokens are repeated until the pile is tall enough to take several at once.
 local TALL = 10

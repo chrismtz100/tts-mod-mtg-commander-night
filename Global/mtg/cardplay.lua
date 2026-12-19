@@ -3,16 +3,19 @@
 local Archidekt = require("mtg.archidekt")
 local CardPanel = require("mtg/panels/card") -- new files need slashes in this save: see findings
 local CardWindow = require("mtg/panels/cardwindow")
+local Cards = require("mtg.cards")
 local Extras = require("mtg/extras")
 local Facts = require("mtg/facts")
 local Importer = require("mtg.importer")
 local Kit = require("mtg.panels.kit")
 local Layout = require("mtg.layout")
 local Marker = require("mtg.marker")
+local Mats = require("mtg.mats")
 local Mover = require("mtg.mover")
 local Piles = require("mtg/piles")
 local Roles = require("mtg/roles")
 local SeatPanel = require("mtg.panels.seat")
+local State = require("mtg.state")
 local Cardplay = {}
 
 local CLOSE_AFTER, SWITCH_AFTER, LOOK_EVERY = 0.35, 0.3, 0.1 -- seconds
@@ -161,6 +164,13 @@ local function clear(it)
   if it.x then it.x = nil; save(it) end
 end
 
+-- The turn passes: what was added for the turn ends, wherever the card is.
+function Cardplay.endTurn()
+  for _, it in pairs(live) do
+    if it.x and not it.card.isDestroyed() and Extras.endTurn(it.x) then save(it); draw(it) end
+  end
+end
+
 -- Takes the panel off and what was added away: the card leaves the table.
 function Cardplay.leave(card)
   local it = of(card)
@@ -277,11 +287,17 @@ end
 
 -- Bringing out what a card makes
 
--- Puts count of these on the mat of the board the card lies on; off the boards, on the presser's own.
-function Cardplay.bring(a, card, part, count)
+-- The board something new goes to: the one the card lies on; off the boards, the presser's own. Nil, and they are
+-- told, if there is none. still(): may they do it, also by the time it happens?
+local function target(a, card)
   local colour = Cardplay.seatOf(card) or a.actor
-  if not getState().seats[colour] then return tell(a.actor, "Put the card on a board first.") end
-  local function still() return Player[a.actor].steam_id == a.steam and not card.isDestroyed() and Cardplay.may(a.actor, Player[a.actor].host, card) end
+  if not getState().seats[colour] then tell(a.actor, "Put the card on a board first.") return nil end
+  return colour, function() return Player[a.actor].steam_id == a.steam and not card.isDestroyed() and Cardplay.may(a.actor, Player[a.actor].host, card) end
+end
+
+function Cardplay.bring(a, card, part, count)
+  local colour, still = target(a, card)
+  if not colour then return end
   local function done(ok, message) if not ok and message then tell(a.actor, message) end end
   if not part.one then
     return Importer.token(part.id, function(token, problem)
@@ -300,6 +316,39 @@ function Cardplay.bring(a, card, part, count)
     if not spots then return done(false, problem) end
     move(spots[1])
   end)
+end
+
+-- Another one like it, beside it: the same printing and side, without what was added.
+function Cardplay.copy(a, card)
+  if (card.memo or ""):match("^%a+:one:") then return tell(a.actor, "There is only one of this card on the table.") end
+  local colour, still = target(a, card)
+  if not colour then return end
+  Mover.whenIdle(function()
+    if not still() or not getState().seats[colour] then return end
+    local spots, problem = Importer.spots(colour, 1, card)
+    if not spots then return tell(a.actor, problem) end
+    spawnObjectData({data = Cards.copy(card.getData(), spots[1])})
+  end)
+end
+
+-- Boosts every face-up creature on this board that isn't in a marked place such as the commander's. Returns how many.
+local function boostAll(colour, dp, dt, turnOnly)
+  local s, n = getState(), 0
+  local pose = Layout.compute(s).seats[colour]
+  for _, it in pairs(live) do
+    local card = it.card
+    if it.facts.kind == "creature" and not card.isDestroyed() and not card.is_face_down and not inHand(card) and Cardplay.seatOf(card) == colour then
+      local p = card.getPosition()
+      local lx, lz = Layout.toLocal(pose, p.x, p.z)
+      if not SeatPanel.spotAt(lx, lz, s.seats[colour].partner) then
+        local x = it.x or Extras.new(it.facts)
+        Extras.boost(x, dp, dt, turnOnly)
+        Cardplay.write(card, x)
+        n = n + 1
+      end
+    end
+  end
+  return n
 end
 
 -- Pressing
@@ -396,14 +445,42 @@ local function stepped(which)
     Extras.boost(x, which ~= "t" and by or 0, which ~= "p" and by or 0, window.turnOnly)
   end
 end
-local function typed(act)
+local function written(act) -- act(x, text, a)
   return function(a, _, x, _, _, window)
-    local text, id, actor = (a.value or ""):gsub("%s", ""), a.id, a.actor
-    local n = text:match("^%-?%d+$") and tonumber(text)
-    if n or text == "" then act(x, n or nil) end
+    local id, actor = a.id, a.actor
+    act(x, Mats.trim(a.value or ""), a)
     -- A fresh box, so that it can be typed in again. Not at once: the click that left it must reach its button first.
     Wait.time(function() if windows[actor] == window and live[window.guid] then CardWindow.renew(viewOf(actor), id) end end, 0.3)
   end
+end
+local function typed(act) -- act(x, number), without a number if the box is empty
+  return written(function(x, text)
+    local n = text:match("^%-?%d+$") and tonumber(text)
+    if n or text == "" then act(x, n or nil) end
+  end)
+end
+local function addCounter(a, x, name)
+  if name == "" then return end
+  local before = #x.counters
+  Extras.counter(x, name, 1)
+  if before < Extras.MOST_COUNTERS or #x.counters < before then return end
+  for _, c in ipairs(x.counters) do if c.name == State.cut(name, 24) then return end end
+  tell(a.actor, "A card can have eight kinds of counters.")
+end
+local function amount(key)
+  return function(_, _, _, way, _, window)
+    window[key] = math.max(-99, math.min(99, (window[key] or 1) + (way == "up" and 1 or -1)))
+    window.said = nil
+    return true
+  end
+end
+local function showRulings(colour, id)
+  local window = windows[colour]
+  window.rulings, window.note = nil, "Looking up the rulings..."
+  Importer.rulings(id, function(list, problem)
+    window.rulings, window.note = list, problem
+    if windows[colour] == window and window.page == "rulings" and live[window.guid] then CardWindow.update(viewOf(colour)) end
+  end)
 end
 local windowActions = {
   p = stepped("p"), t = stepped("t"), both = stepped("both"),
@@ -418,8 +495,10 @@ local windowActions = {
     return true
   end,
   word = function(_, _, x, i) if Marker.KEYWORDS[tonumber(i)] then Extras.word(x, Marker.KEYWORDS[tonumber(i)]) end end,
-  page = function(a, _, _, name, _, window)
+  page = function(a, it, _, name, _, window)
     window.page = CardWindow.PAGES[name] and name or nil
+    window.said = nil
+    if name == "rulings" then showRulings(a.actor, it.facts.id) end
     if name == "prints" then window.at, window.total = 1, nil; showPrints(a.actor) end
     return true
   end,
@@ -436,6 +515,30 @@ local windowActions = {
     return true
   end,
   back = function(_, _, _, _, _, window) window.page = nil; return true end,
+  kind = function(a, _, x, i) addCounter(a, x, CardWindow.KINDS[tonumber(i)] or "") end,
+  count = function(_, _, x, i, way)
+    local c = x.counters[tonumber(i)]
+    if c then Extras.counter(x, c.name, way == "up" and 1 or -1) end
+  end,
+  own = written(function(x, text, a) addCounter(a, x, text) end),
+  hurt = function(_, _, x, way) Extras.damage(x, way == "up" and 1 or -1) end,
+  say = written(function(x, text) Extras.note(x, text) end),
+  ap = amount("ap"), at = amount("atAll"),
+  all = function(a, it, _, _, _, window)
+    local colour = Cardplay.seatOf(it.card)
+    if not colour then tell(a.actor, "Put the card on a board first.") return true end
+    local dp, dt = window.ap or 1, window.atAll or 1
+    local n = boostAll(colour, dp, dt, window.turnOnly)
+    window.said = n .. (n == 1 and " creature" or " creatures") .. " got " .. CardWindow.signed(dp) .. "/" .. CardWindow.signed(dt) .. "."
+    return true
+  end,
+  copy = function(a, it) Cardplay.copy(a, it.card) return true end,
+  flip = function(_, it)
+    local side = it.card.getStateId()
+    if side == -1 then return true end
+    it.card.setState(side == 1 and 2 or 1) -- a new object: see flipped
+    return "reloading"
+  end,
 }
 
 -- A control was pressed, on a card or in someone's window.

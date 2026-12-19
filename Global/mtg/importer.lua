@@ -142,6 +142,15 @@ function Importer.printings(oracle, batch, reply)
   end, reply)
 end
 
+-- What Wizards has said about the card with this id: {{date, text}}.
+function Importer.rulings(id, reply)
+  lookUp(rulings, id, "GET", "https://api.scryfall.com/cards/" .. id .. "/rulings", nil, function(data)
+    local out = {}
+    for i, r in ipairs(type(data.data) == "table" and data.data or {}) do out[i] = {date = r.published_at or "", text = r.comment or ""} end
+    return out
+  end, reply)
+end
+
 local function findTokens(job, deck, reply)
   local cards = {}
   for _, list in ipairs({deck.commanders, deck.cards}) do

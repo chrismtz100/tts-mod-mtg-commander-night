@@ -163,6 +163,7 @@ function setTurn(colour, passed)
   if not s.seats[colour] then return end
   catchUp()
   rollOff = nil
+  if passed or s.turn ~= colour then Cardplay.endTurn() end
   if not s.turn then Clocks.setRunning(s, true) end
   Clocks.startTurn(s, colour, passed)
   syncTurns()
