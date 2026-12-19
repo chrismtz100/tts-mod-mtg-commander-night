@@ -25,7 +25,7 @@ end
 
 -- The clear place nearest to this one.
 local function nearest(things, lx, lz)
-  local found, best
+  local found, best = nil, nil
   for x = RIGHT, LEFT, -STEP do -- from the deck spot's side, so most places are ruled out by distance alone
     for z = TOP, BOTTOM, -STEP do
       local d = (x - lx) * (x - lx) + (z - lz) * (z - lz)

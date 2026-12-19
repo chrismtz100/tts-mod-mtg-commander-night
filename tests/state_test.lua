@@ -265,6 +265,23 @@ test("counters", function()
   State.newGame(s); eq(s.seats.Red.counters, {{name = "Poison", n = 0}})
 end)
 
+test("some counters start at one and can't go past a number", function()
+  local s = State.new()
+  State.addSeat(s)
+  for _, name in ipairs({"Speed", "city's blessing", "Energy"}) do State.addCounter(s, "Red", name) end
+  local list = s.seats.Red.counters
+  eq({list[2].n, list[3].n, list[4].n}, {1, 1, 0})
+  eq({State.count(s, "Red", 2, 9), State.count(s, "Red", 3, 1), State.count(s, "Red", 3, -1), State.count(s, "Red", 9, 1)}, {3, 0, -1, 0})
+end)
+
+test("the monarch's seat going away leaves no monarch, and a new game clears what the table shares", function()
+  local s = State.new()
+  for _ = 1, 3 do State.addSeat(s) end
+  State.hold(s, "monarch", "Blue"); State.hold(s, "initiative", "Red"); State.hold(s, "monarch", "Pink"); eq(s.held.monarch, nil)
+  State.hold(s, "monarch", "Blue"); State.removeSeat(s, "Blue"); eq(s.held, {initiative = "Red"})
+  State.newGame(s); eq(s.held, {})
+end)
+
 test("older saves get a poison counter, and keep theirs if they have them", function()
   local s = State.load({seats = {Red = {life = 3}, Blue = {counters = {{name = "Poison", n = 4}, {name = "Rad", n = 2}}}}})
   eq(s.seats.Red.counters[1].n, 0); eq(s.seats.Blue.counters, {{name = "Poison", n = 4}, {name = "Rad", n = 2}})

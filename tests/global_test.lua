@@ -44,6 +44,7 @@ local function world()
     function o.removeTag(t) for i, x in ipairs(o.tags) do if x == t then table.remove(o.tags, i) return end end end
     function o.isDestroyed() return o.gone == true end
     function o.destruct() o.gone = true end
+    function o.call(name) o.called = name end
     function o.getLuaScript() return o.script end
     function o.getPosition() return o.at end
     function o.setPosition(p) o.at = {x = p[1], y = p[2], z = p[3]} end
@@ -919,7 +920,7 @@ play("a deck that lands while its player looks for a card leaves the window open
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
-  for board = 1, 13 do
+  for board = 1, 14 do
     w.people, w.objects, w.jobs = {}, {}, {}
     loadGlobal()
     local host = w.person("Host", "Red", true)
@@ -931,7 +932,8 @@ play("saves with smaller boards are carried over once, with nothing on another b
     saved.seats.Green.partner, saved.turn = true, "Red"
     saved.board = board > 1 and board or nil
     local old, cards = MTG.Layout.before(saved, board), {}
-    local places = board == 12 and {{18.7, 3.8}, {-18.7, 7.7}, {3, 2}}
+    local places = board == 14 and {{18.7, 4.02}, {-18.7, 7.7}, {3, 2}}
+      or board == 12 and {{18.7, 3.8}, {-18.7, 7.7}, {3, 2}}
       or (board == 11 or board == 13) and {{18.7, 4.88}, {-18.7, 7.7}, {3, 2}}
       or board == 10 and {{18.7, 4.88}, {-18.7, 8.7}, {3, 2}}
       or board == 9 and {{18.7, 4.88}, {-19.6, 8.7}, {3, 2}}
@@ -967,7 +969,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 14)
+    saved = onSave(); eq(saved.board, 15)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -1097,28 +1099,103 @@ play("a die dropped on your own cannon is fired, on someone else's it isn't", fu
   eq({a.speed ~= nil, b.speed}, {true, nil}); eq(bo.heard, {"Bo rolled 5 (their own die)."})
 end)
 
-play("counters: from the window to the board or a card, and your own names", function(w)
+play("counters: from the window to your board or a card, and your own names", function(w)
   local host = table2(w)
   local seat = MTG.state().seats.Red
-  w.click(host, "mtg-seat", "count.1.1"); w.click(host, "mtg-seat", "counters")
-  eq(w.panel("mtg-counters").doc.nodes.root.props.visibleTo, "Red")
+  w.click(host, "mtg-seat", "low.count"); w.click(host, "mtg-seat", "low.nonsense"); eq(seat.low, "count")
+  w.click(host, "mtg-seat", "count.1", "0", "pointer-down"); w.click(host, "mtg-seat", "counters")
+  local doc = w.panel("mtg-counters").doc
+  eq({doc.nodes.root.props.visibleTo, doc.nodes["forplayer.1"].props.visibleTo, doc.nodes["forcard.1"].props.visible}, {"Red", "Red", false})
   w.click(host, "mtg-counters", "forplayer.1")
   eq(w.panel("mtg-counters").doc, nil)
-  w.click(host, "mtg-seat", "count.2.1"); w.click(host, "mtg-seat", "count.2.1")
+  for _, button in ipairs({"0", "0", "0", "1", "2"}) do w.click(host, "mtg-seat", "count.2", button, "pointer-down") end
   eq(seat.counters, {{name = "Poison", n = 1}, {name = "Energy", n = 2}})
+  for _, o in ipairs(getObjectsWithTag("mtg-seat")) do if o.memo == "Red" then eq(o.doc.nodes["count.2.recent"].props.label, "+2") end end
   w.click(host, "mtg-seat", "counters"); w.click(host, "mtg-counters", "ownplayer")
   eq(host.heard, {"Type a name for your counter first."})
   w.click(host, "mtg-counters", "ownname.0", " Squirrels fed "); w.click(host, "mtg-counters", "ownplayer")
   eq(seat.counters[3].name, "Squirrels fed")
   for k = 1, 2 do
-    w.click(host, "mtg-seat", "counters"); w.click(host, "mtg-counters", "forcard.1")
+    w.click(host, "mtg-shelf", "othercounter.1"); w.click(host, "mtg-counters", "forcard.1")
     local made = getObjectsWithTag("counter-marker")
-    eq({#made, made[k].name}, {k, "+1/+1"})
+    eq({#made, made[k].name}, {k, MTG.Marker.MORE[1]})
     made[k].at = {x = made[k].data.Transform.posX, y = 1, z = made[k].data.Transform.posZ}
   end
   local made = getObjectsWithTag("counter-marker")
   eq(made[1].at.z ~= made[2].at.z, true)
+  w.click(host, "mtg-shelf", "othercounter.2"); w.click(host, "mtg-counters", "ownname.1", "Hexproof from black"); w.click(host, "mtg-counters", "ownword")
+  made = getObjectsWithTag("counter-marker")
+  eq({made[3].name, made[3].script:match('KIND = "(%a+)"')}, {"Hexproof from black", "word"})
   w.click(host, "mtg-seat", "uncount.2"); eq(#seat.counters, 2)
+end)
+
+local function stock(name) for _, o in ipairs(getObjectsWithTag("mtg-stock")) do if o.name == name then return o end end end
+
+play("a counter on the community board: clicked it goes to your mat, dragged it stays where you drop it, and another takes its place", function(w)
+  local _, bo = table2(w)
+  eq(#getObjectsWithTag("mtg-stock"), 30)
+  local hub = MTG.Layout.compute(MTG.state()).hub
+  for _, o in ipairs(getObjectsWithTag("mtg-stock")) do
+    local lx, lz = MTG.Layout.toLocal(hub, o.data.Transform.posX, o.data.Transform.posZ)
+    eq(math.abs(lx) < MTG.Layout.HUB.hw and math.abs(lz) < MTG.Layout.HUB.hd, true)
+    o.at = {x = o.data.Transform.posX, y = 1, z = o.data.Transform.posZ}
+  end
+  local flying = stock("Flying")
+  onObjectPickUp("Blue", flying)
+  eq({flying.hasTag("mtg-stock"), flying.hasTag("counter-marker"), flying.called}, {false, true, "taken"})
+  onObjectDrop("Blue", flying)
+  eq(MTG.Layout.seatAt(MTG.Layout.compute(MTG.state()).seats, flying.at.x, flying.at.z), "Blue")
+  w.pass(1); eq({#getObjectsWithTag("mtg-stock"), stock("Flying") ~= flying}, {30, true})
+  local plus = stock("+1/+1")
+  onObjectPickUp("Blue", plus); plus.at = {x = 30, y = 1, z = 12}; onObjectDrop("Blue", plus)
+  eq(plus.at.x, 30)
+  onObjectPickUp("Blue", plus); onObjectDrop("Blue", plus); eq(plus.at.x, 30) -- an ordinary marker by now
+  w.pass(1); eq(#getObjectsWithTag("mtg-stock"), 30)
+end)
+
+play("the counters stay on the community board when it turns, and there is still one of each after loading", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-settings", "players.1"); w.pass(8)
+  local hub = MTG.Layout.compute(MTG.state()).hub
+  eq(hub.yaw, 0)
+  for _, o in ipairs(getObjectsWithTag("mtg-stock")) do
+    local x, z = MTG.Stock.place(hub, MTG.Stock.ITEMS[o.memo])
+    near(o.at.x, x); near(o.at.z, z); eq(o.turned.y, 0)
+  end
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  eq(#getObjectsWithTag("mtg-stock"), 30)
+end)
+
+play("the window, the monarch, the initiative and day and night are for everyone with a seat", function(w)
+  local host, bo = table2(w)
+  local s, guest = MTG.state(), w.person("Gus", "Grey")
+  local function press(p, id, button) w.click(p, "mtg-console", id, button, "pointer-down") end
+  press(bo, "monarch", "0"); eq(s.held.monarch, "Blue"); eq(w.panel("mtg-console").doc.nodes["monarch.value"].props.text, "Bo")
+  press(host, "monarch", "0"); eq(s.held.monarch, "Red")
+  press(guest, "monarch", "0"); eq({s.held.monarch, guest.heard[#guest.heard]}, {"Red", "Take a seat first."})
+  press(host, "monarch", "1"); eq(s.held.monarch, nil)
+  press(bo, "initiative", "0"); eq(s.held.initiative, "Blue")
+  local days = {}
+  for i, button in ipairs({"0", "0", "0", "1"}) do press(bo, "day", button); days[i] = s.held.day or "neither" end
+  eq(days, {"Day", "Night", "Day", "neither"})
+  w.click(bo, "mtg-window", "window.count"); eq(w.panel("mtg-window").doc.nodes["kind.1"].props.text, "Poison")
+  w.click(bo, "mtg-window", "window.life"); w.click(bo, "mtg-window", "step.round"); eq(s.window, {show = "life", step = "round"})
+  w.click(bo, "mtg-window", "step.nonsense"); eq(s.window.step, "round")
+  w.click(bo, "mtg-console", "clocks"); eq(s.turn, nil) -- still only the host's
+  local before = #getObjects()
+  w.click(bo, "mtg-dice", "take.d6"); w.click(guest, "mtg-dice", "take.d6"); eq(#getObjects(), before + 1)
+end)
+
+play("the graph gets a point each time a turn is passed", function(w)
+  local host, bo = table2(w)
+  w.click(host, "mtg-settings", "turn.Red")
+  w.click(bo, "mtg-seat", "life", "1")
+  w.click(host, "mtg-seat", "endturn"); w.click(bo, "mtg-seat", "endturn")
+  local h = MTG.state().history
+  eq({#h, h[1].life.Blue, h[2].life.Blue, h[2].by, h[3].last}, {3, 40, 39, "Red", true})
+  eq(w.panel("mtg-window").doc.nodes["life.2"].props.text, "39")
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); eq(#MTG.state().history, 0)
 end)
 
 play("the host sets whose turn it is", function(w)

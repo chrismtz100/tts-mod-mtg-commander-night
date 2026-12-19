@@ -18,7 +18,7 @@ local HEADERS = {["User-Agent"] = "MTG-commander-night/1.0", Accept = "applicati
 local NO_ROOM = "There's no room on your mat. Clear some space, then try again."
 
 local running = {} -- seat colour -> the import on its way there
-local getState
+local getState = nil
 
 function Importer.init(get) getState = get end
 

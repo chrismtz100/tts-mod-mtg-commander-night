@@ -17,10 +17,13 @@ local ImportPanel = require("mtg.panels.import")
 local ChestPanel = require("mtg.panels.chest")
 local CannonPanel = require("mtg/panels/cannon") -- new files need slashes in this save: see findings
 local CountersPanel = require("mtg.panels.counters")
+local Window = require("mtg/panels/window")
+local Shelf = require("mtg/panels/shelf")
 local Avatars = require("mtg.avatars")
 local Cannon = require("mtg.cannon")
 local Dice = require("mtg.dice")
 local Marker = require("mtg.marker")
+local Stock = require("mtg/stock")
 local Refill = require("mtg.refill")
 local Importer = require("mtg.importer")
 local Cards = require("mtg.cards")
@@ -37,10 +40,10 @@ local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note, tab, find, found, findNote, search} while their Import window is open
-local countering, nameTries = {}, 0 -- colour -> {seat, name} while their Counters window is open; names used so far
+local countering, nameTries = {}, 0 -- colour -> {seat, name, card = true if it is for a card} while their Counters window is open; names used so far
 local shots = {}     -- seat -> {id, text}: their last shot, and what it showed
 local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest clicks on that commander's damage, or on life
-local rollOff        -- {rolls = {colour -> number}} while the cannons roll for who goes first
+local rollOff = nil  -- {rolls = {colour -> number}} while the cannons roll for who goes first
 local aiming = {}    -- colour -> {seat} while their cannon window is open
 local promised = {}  -- seats held for someone who is about to sit down
 local choosers = {}  -- steam id -> true while that person's seat window is open
@@ -109,7 +112,9 @@ local function refresh()
   for colour in pairs(s.seats) do
     SeatPanel.update(s, colour, ctx)
   end
-  ChestPanel.update()
+  ChestPanel.update(s)
+  Shelf.update(s)
+  Window.update(s, ctx)
   CountersPanel.update(countering, nameTries)
   CannonPanel.update(aiming, s.seats)
   Console.update(s, ctx)
@@ -142,7 +147,7 @@ local function syncTurns()
 end
 
 -- Brings the clocks up to this moment. Anything that starts, stops or resets them calls it first.
-local lastTime
+local lastTime = nil
 local function catchUp()
   local now = Time.time
   local passed = now - (lastTime or now)
@@ -296,7 +301,11 @@ local function hold(a, step)
 end
 
 local seatActions = {
-  count = function(a, c, i, by) State.count(s, c, tonumber(i), tonumber(by)) end,
+  count = function(a, c, i)
+    local counter = s.seats[c].counters[tonumber(i)]
+    if counter then changed(c, "count." .. counter.name, State.count(s, c, tonumber(i), clicked(a))) end
+  end,
+  low = function(a, c, what) if what == "dmg" or what == "count" then s.seats[c].low = what end end,
   mana = function(a, c, kind) -- left click adds one, right click takes one away
     local button = tonumber(a.value)
     State.addMana(s, c, kind, button == 0 and 1 or button == 1 and -1 or nil)
@@ -423,7 +432,7 @@ end
 -- Table settings
 
 local function resize(change, done, before)
-  local old
+  local old = nil
   Mover.resize(function(new)
     old = Layout.compute(s).seats
     Cannon.clear() -- the middle moves, so fired dice would end up on someone's board
@@ -492,7 +501,7 @@ local function sitAfter(steam, from, colour)
 end
 
 local function addSeatFor(steam, from)
-  local added
+  local added = nil
   resize(function(new)
     if not findPerson(steam, from) then return end -- they left, or found a seat
     added = State.addSeat(new)
@@ -705,15 +714,13 @@ local function counterForPlayer(a, name)
     or "There is already a counter with that name.")
 end
 
--- Puts a marker at the left edge of the mat, clear of other markers.
-local function counterForCard(a, name, hex)
-  local seat = counterSeat(a)
-  if not seat then return end
+-- Where a new marker goes: at the left edge of the seat's mat, clear of other markers. but: one to overlook.
+local function markerPlace(seat, but)
   local pose, x, z = Layout.compute(s).seats[seat], nil, nil
   local function free()
     for _, o in ipairs(getObjectsWithTag(Marker.TAG)) do
       local p = o.getPosition()
-      if math.abs(p.x - x) < 1.2 and math.abs(p.z - z) < 1.2 then return false end
+      if o ~= but and math.abs(p.x - x) < 1.2 and math.abs(p.z - z) < 1.2 then return false end
     end
     return true
   end
@@ -721,18 +728,32 @@ local function counterForCard(a, name, hex)
     x, z = Layout.toWorld(pose, Layout.MAT_LEFT + 1.5 + 1.9 * math.floor(k / 9), 4.6 - 1.3 * (k % 9))
     if free() then break end
   end
-  spawnObjectData({data = Marker.data(name, hex, {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw})})
+  return {x = x, y = Board.SURFACE_Y + 0.3, z = z, yaw = pose.yaw}
+end
+
+local function counterForCard(a, name, kind)
+  local seat = counterSeat(a)
+  if not seat then return end
+  spawnObjectData({data = Marker.data(name, kind == "word" and Marker.KEYWORD or Marker.OWN, markerPlace(seat), kind)})
   countering[a.actor] = nil
 end
 
-local function ownCounter(add)
+-- One taken from the community board and let go of where it was: that was a click, so it goes to their mat.
+local function markerDropped(colour, object)
+  if not Stock.clicked(object) then return end
+  if not s.seats[colour] then return object.destruct() end
+  local at = markerPlace(colour, object)
+  object.setPosition({at.x, at.y, at.z}); object.setRotation({0, at.yaw, 0})
+end
+
+local function ownCounter(add, kind)
   return function(a)
     local window = countering[a.actor]
     if not window then return end
     local name = State.cut(window.name, 24)
     if name == "" then return tell(a.actor, "Type a name for your counter first.") end
     nameTries = nameTries + 1
-    add(a, name, Marker.OWN)
+    add(a, name, kind)
   end
 end
 
@@ -766,9 +787,9 @@ local screenActions = {
   aimdie = aimed("die"), aimdice = aimed("dice"), aimfire = aimed("fire"), aimclear = aimed("cleardice"),
   countersclose = function(a) countering[a.actor] = nil end,
   forplayer = function(a, i) counterForPlayer(a, CountersPanel.PLAYER[tonumber(i)]) end,
-  forcard = function(a, i) counterForCard(a, Marker.KINDS[tonumber(i)][1], Marker.KINDS[tonumber(i)][2]) end,
+  forcard = function(a, i) counterForCard(a, Marker.MORE[tonumber(i)]) end,
   ownname = function(a) if countering[a.actor] then countering[a.actor].name = Mats.trim(a.value) end end,
-  ownplayer = ownCounter(counterForPlayer), owncard = ownCounter(counterForCard),
+  ownplayer = ownCounter(counterForPlayer), owncard = ownCounter(counterForCard), ownword = ownCounter(counterForCard, "word"),
   importclose = function(a) importing[a.actor] = nil end,
   importlink = typed("importlink", function(a) importing[a.actor].link = Mats.trim(a.value) end),
   importback = typed("importback", setBack),
@@ -842,12 +863,30 @@ local hostActions = {
   end,
 }
 
+-- On the community board, for everyone with a seat.
+local sharedActions = {
+  window = function(a, what) if Window.TABS[what] then s.window.show = what end end,
+  step = function(a, what) if Window.STEPS[what] then s.window.step = what end end,
+  monarch = function(a) if clicked(a) ~= 0 then State.hold(s, "monarch", clicked(a) == 1 and a.actor or nil) end end,
+  initiative = function(a) if clicked(a) ~= 0 then State.hold(s, "initiative", clicked(a) == 1 and a.actor or nil) end end,
+  day = function(a) if clicked(a) ~= 0 then State.turnDay(s, clicked(a) == -1) end end,
+  othercounter = function(a) countering[a.actor] = {seat = a.actor, name = "", card = true} end,
+  take = function(a, kind) -- a die for their own mat
+    if not Dice.isKind(kind) then return end
+    local x, z = Layout.target(s, a.actor)
+    spawnObjectData({data = Dice.data(kind, {x + math.random() * 4 - 2, 2.5, z + math.random() * 4 - 2})})
+  end,
+}
+local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice"}
+
 function onPanelAction(a)
   if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
   local name = table.remove(parts, 1)
   local colour = a.object.memo
+  local onShared = false
+  for _, tag in ipairs(SHARED) do onShared = onShared or a.object.hasTag(tag) end
   local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-importer")
   if onSeat and seatActions[name] and s.seats[colour] then
     if State.canEdit(a.actor, a.host, colour) then
@@ -864,14 +903,15 @@ function onPanelAction(a)
     or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")) then
     screenActions[name](a, parts[1])
     refresh()
-  elseif a.object.hasTag("mtg-dice") and name == "take" and Dice.isKind(parts[1]) then
-    if a.actor == "Grey" then return end
-    local p = a.object.getPosition()
-    spawnObjectData({data = Dice.data(parts[1], {p.x + 4.2 + math.random(), 2.5, p.z + 1.5 - math.random() * 3})})
+  elseif onShared and sharedActions[name] then
+    if not s.seats[a.actor] then return tell(a.actor, "Take a seat first.") end
+    sharedActions[name](a, parts[1])
+    refresh()
   end
 end
 
 function onObjectPickUp(colour, object)
+  if object.hasTag(Stock.TAG) then Stock.take(object, function() return Layout.compute(s).hub end) end
   if object.hasTag(Cannon.SHOT) then object.removeTag(Cannon.SHOT) end -- it is theirs now
 end
 
@@ -879,6 +919,7 @@ function onObjectLeaveContainer(container, object) Refill.left(container, object
 
 function onObjectDrop(colour, object)
   if Dice.isDie(object) then return loadCannon(colour, object) end
+  if object.hasTag(Marker.TAG) then return markerDropped(colour, object) end
   if object.type ~= "Card" then return end
   Wait.condition(function()
     if object.isDestroyed() then return end
@@ -959,7 +1000,7 @@ function onLoad(saved)
   local stamp, board = old and old.stamp, old and (old.board or 1)
   local rewound = State.isRewind(stamp, Time.time, os.time())
   if old then s = State.load(old); s.stamp = nil end
-  local before -- the table as it lies there, if the save is from when the boards were smaller
+  local before = nil -- the table as it lies there, if the save is from when the boards were smaller
   if board and board < State.new().board and #s.order > 0 then
     before = Layout.before(s, board)
     State.reslot(s)
@@ -991,7 +1032,7 @@ end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
 MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
-  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Avatars = Avatars, Refill = Refill,
+  Importer = Importer, Cards = Cards, Cannon = Cannon, Dice = Dice, Marker = Marker, Stock = Stock, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,
   set = function(next) s = next; Board.sync(s); refresh() end}

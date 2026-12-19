@@ -103,7 +103,7 @@ test("things lying loose never end up off the table or on someone's board", func
   end
 end)
 
-test("extra pieces travel with their place, and don't land on each other or the console", function()
+test("extra pieces travel with their place, and don't land on each other or the community board", function()
   for n = 2, 7 do
     for _, to in ipairs({"rect", "round"}) do
       local s, old = seats(n, "rect")
@@ -113,8 +113,9 @@ test("extra pieces travel with their place, and don't land on each other or the 
       local things = {{x = e.x - 7, z = e.z - 10}, {x = e.x + 7, z = e.z - 10}, {x = e.x + 6, z = e.z - 5}, {x = e.x, z = e.z - e.d + 2}, {x = e.x - e.w + 2, z = e.z + e.d - 2}}
       local plan = Mover.plan(things, old, layout, true)
       eq(#plan, 5)
-      if to == "rect" then near(plan[1].x - layout.extras.x, -7); near(plan[1].z - layout.extras.z, -10) end
       for i, a in ipairs(plan) do
+        local lx, lz = Layout.toLocal(layout.hub, a.x, a.z)
+        if math.abs(lx) < Layout.HUB.hw * layout.hub.scale + 1.2 and math.abs(lz) < Layout.HUB.hd * layout.hub.scale + 1.2 then error(to .. n .. " on the community board") end
         if to == "rect" and not (math.abs(a.x - layout.extras.x) <= layout.extras.w - 1 and math.abs(a.z - layout.extras.z) <= layout.extras.d - 1) then error(n .. ": left behind") end
         for j, b in ipairs(plan) do
           if i < j and math.sqrt((a.x - b.x) ^ 2 + (a.z - b.z) ^ 2) < 2.9 then error(to .. n .. " overlap") end

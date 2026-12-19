@@ -53,6 +53,15 @@ function Kit.icon(doc, id, x, y, w, h, name, size, colour, label, help)
   return node
 end
 
+-- A straight line between two points, drawn as a thin box turned about its middle. x1 is not right of x2.
+function Kit.line(doc, id, x1, y1, x2, y2, thick, colour)
+  local dx, dy = x2 - x1, y2 - y1
+  local long = math.sqrt(dx * dx + dy * dy)
+  local node = Kit.box(doc, id, (x1 + x2 - long) / 2, (y1 + y2 - thick) / 2, long, thick, colour)
+  node.style.rotateZ = dx > 0 and math.deg(math.atan(dy / dx)) or dy > 0 and 90 or -90
+  return node
+end
+
 -- Shows a control to these colours only. An empty list hides it from everyone.
 function Kit.only(node, colours)
   node.props.visible = #colours > 0

@@ -82,7 +82,7 @@ end)
 
 local function inBox(x, z, box, edge) return math.abs(x - box.x) <= box.w - edge and math.abs(z - box.z) <= box.d - edge end
 
-test("the console and chest use the empty seat, or a strip added on the left", function()
+test("the community board uses the empty seat, or a strip added on the left", function()
   for n = 1, 8 do
     local l = Layout.compute(rect(n))
     local e, left = l.extras, math.huge
@@ -90,7 +90,10 @@ test("the console and chest use the empty seat, or a strip added on the left", f
     eq(e.added == true, n % 2 == 0)
     if e.added then eq(e.x + e.w < left - Layout.HALF, true) -- nothing further left but the rim
     elseif n ~= 7 then eq(e.x <= left, true) end
-    eq(inBox(l.console.x, l.console.z, e, 6.8) and inBox(l.chest.x, l.chest.z, e, 3), true)
+    for _, sx in ipairs({-1, 1}) do for _, sz in ipairs({-1, 1}) do -- every corner of it
+      local x, z = Layout.toWorld(l.hub, sx * Layout.HUB.hw, sz * Layout.HUB.hd)
+      eq(inBox(x, z, e, 0.2), true)
+    end end
     for _, p in pairs(l.seats) do
       local dx, dz = math.abs(p.x - e.x), math.abs(p.z - e.z)
       if dx < Layout.HALF + e.w and dz < Layout.D / 2 + e.d then error(n .. ": a seat is on the extras") end
@@ -144,20 +147,19 @@ test("seatAt uses the centre point", function()
   eq(Layout.seatAt(seats, -16, -40), nil)
 end)
 
-test("the chest and places for bags are clear of seats, life totals and the console", function()
+test("the community board and places for bags are clear of seats, life totals and each other", function()
   for _, shape in ipairs({"rect", "round"}) do
     for n = 2, 8 do
       local s = State.new()
       for i = 1, n do State.addSeat(s) end
       State.setShape(s, shape)
       local l = Layout.compute(s)
-      local places, bags = {{l.chest.x, l.chest.z, 2.9, 2.4}}, {} -- x, z and half the size: the chest with its buttons
+      local places, bags = {}, {} -- x, z and half the size
       for k = 1, l.life and 2 or 8 do
         local x, z = Layout.spare(l, bags)
         bags[k] = {x = x, z = z}
         places[#places + 1] = {x, z, 1.2, 1.2}
         if not l.life and not inBox(x, z, l.extras, 1.2) then error(n .. " spare " .. k .. " is off the extras") end
-        if k > 0 and math.abs(x - l.chest.x) < 4.1 and math.abs(z - l.chest.z) < 3.6 then error(shape .. n .. " spare " .. k .. " on the chest") end
       end
       for k, place in ipairs(places) do
         local x, z, w, h = place[1], place[2], place[3], place[4]
@@ -171,9 +173,16 @@ test("the chest and places for bags are clear of seats, life totals and the cons
             error(shape .. n .. " spare " .. k .. " on a life total")
           end
         end
-        if math.abs(x - l.console.x) < 6.8 * l.console.scale + w and math.abs(z - l.console.z) < 3.3 * l.console.scale + h then
-          error(shape .. n .. " spare " .. k .. " on the console")
+        local lx, lz = Layout.toLocal(l.hub, x, z)
+        if math.abs(lx) < Layout.HUB.hw * l.hub.scale + w and math.abs(lz) < Layout.HUB.hd * l.hub.scale + h then
+          error(shape .. n .. " spare " .. k .. " on the community board")
         end
+      end
+      for _, p in pairs(l.life or {}) do -- the board's corners are clear of the life totals
+        for _, sx in ipairs({-1, 1}) do for _, sz in ipairs({-1, 1}) do
+          local lx, lz = Layout.toLocal(p, Layout.toWorld(l.hub, sx * Layout.HUB.hw * l.hub.scale, sz * Layout.HUB.hd * l.hub.scale))
+          if math.abs(lx) < 1.2 * l.lifeSize and math.abs(lz) < 0.78 * l.lifeSize then error(shape .. n .. ": the community board is on a life total") end
+        end end
       end
     end
   end
@@ -254,5 +263,55 @@ test("the old places are those of the smaller boards", function()
     local six, seven, now = Layout.before(s, 6).seats, Layout.before(s, 7), Layout.compute(s).seats
     eq(seven.half, 18.7); eq(seven.seats, six)
     if shape == "rect" then for c, p in pairs(six) do near(p.x * 44.8 / 39.4, now[c].x); near(math.abs(p.z - now[c].z), 0.3) end end
+  end
+end)
+
+test("the community board faces the side with more players, and is turned a quarter when there are as many on both", function()
+  for n, yaw in pairs({270, 270, 0, 270, 0, 270, 0, 270}) do if n > 1 then eq({n, Layout.compute(rect(n)).hub.yaw}, {n, yaw}) end end
+  eq(Layout.compute({shape = "rect", slots = {Red = 0}, order = {"Red"}}).hub.yaw, 0)
+  local far = {shape = "rect", slots = {Red = 1, Blue = 3, White = 2}, order = {}} -- someone on the near side has left
+  eq(Layout.compute(far).hub.yaw, 180)
+  for n = 2, 8, 2 do -- turned: its near edge is the one towards the seats
+    local l = Layout.compute(rect(n))
+    local x = Layout.toWorld(l.hub, 0, -1)
+    eq(x > l.hub.x, true)
+  end
+  for n = 3, 8 do eq(Layout.compute(round(n)).hub.yaw, 0) end
+end)
+
+test("the parts of the community board fit on it, clear of each other", function()
+  local parts, list = Layout.HUB.parts, {}
+  for name, p in pairs(parts) do
+    eq(p[1] >= 20 and p[2] >= 20 and p[1] + p[3] <= Layout.HUB.w - 20 and p[2] + p[4] <= Layout.HUB.h - 20, true)
+    list[#list + 1] = p
+  end
+  for i, p in ipairs(list) do for j, q in ipairs(list) do
+    if i < j and p[1] < q[1] + q[3] and q[1] < p[1] + p[3] and p[2] < q[2] + q[4] and q[2] < p[2] + p[4] then error("parts overlap") end
+  end end
+  local hub = {x = 10, z = 5, yaw = 0, scale = 1}
+  local a, b = Layout.hubPart(hub, "console"), Layout.hubPart(hub, "dice")
+  eq({a.x < 10, a.z > 5, b.x > 10, b.z < 5}, {true, true, true, true})
+end)
+
+test("something loose under the community board moves off it when the table changes", function()
+  local l = Layout.compute(rect(2))
+  local x, z = Layout.loose({seats = {}}, l, l.hub.x, l.hub.z + 2, {})
+  local lx, lz = Layout.toLocal(l.hub, x, z)
+  eq(math.abs(lx) > Layout.HUB.hw or math.abs(lz) > Layout.HUB.hd, true)
+end)
+
+test("at a round table there is clear space between the community board and every life total", function()
+  for n = 3, 8 do
+    local l = Layout.compute(round(n))
+    for _, at in pairs(l.life) do
+      local inner = math.sqrt(at.x * at.x + at.z * at.z) - 0.78 * l.lifeSize
+      for _, sx in ipairs({-1, 1}) do
+        for _, sz in ipairs({-1, 1}) do
+          local x, z = Layout.toWorld(l.hub, sx * Layout.HUB.hw * l.hub.scale, sz * Layout.HUB.hd * l.hub.scale)
+          local _, towards = Layout.toLocal({x = 0, z = 0, yaw = at.yaw}, x, z)
+          if -towards > inner - 0.25 then error(n .. " players: " .. -towards .. " of " .. inner) end
+        end
+      end
+    end
   end
 end)

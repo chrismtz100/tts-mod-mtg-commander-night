@@ -70,8 +70,9 @@ test("the second command spot needs a partner", function()
 end)
 
 test("everything on a board fits, off the mat, and no control overlaps another", function()
-  for _, partner in ipairs({true, false}) do
-    local s = game(8)
+  for _, at in ipairs({{true, "dmg"}, {false, "dmg"}, {false, "count"}}) do
+    local s, partner = game(8), at[1]
+    s.seats.Red.low = at[2]
     for _, c in ipairs(s.order) do State.setPartner(s, c, partner) end
     for k = 1, State.MOST_COUNTERS do
       local nodes, controls = panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}).nodes, {}
@@ -268,7 +269,8 @@ test("a recent change in commander damage shows beside the number, and takes cli
   for _, id in ipairs({"dmg.Blue.1", "dmg.Blue.1.recent"}) do eq(n[id].events, {["pointer-down"] = {callback = "act"}}) end
   local number, recent = n["dmg.Blue.1"].style, n["dmg.Blue.1.recent"].style
   eq(number.left + number.width, recent.left)
-  eq(number.width - number.paddingLeft >= 80, true) -- room for two digits, even with seven opponents
+  eq(panel(s, "Red").nodes["dmg.Pink.1"].style.fontSize >= 40, true)
+  eq(number.width - number.paddingLeft >= 1.2 * n["dmg.White.1"].style.fontSize - 1, true) -- room for two digits, even with seven opponents
   eq(panel(s, "White", {recent = {Red = {["Blue.1"] = 12}}}).nodes["dmg.Blue.1.recent"].props.label, "") -- on that board only
 end)
 
@@ -344,8 +346,9 @@ end)
 test("panels fit, with names TTS accepts", function()
   local s = game(2)
   for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
+  s.seats.Red.low = "count"
   for _, d in ipairs({panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}),
-    require("mtg.panels.counters").document({Red = true}), require("mtg.panels.chest").document(),
+    require("mtg.panels.counters").document({Red = {}}), require("mtg.panels.counters").document({Red = {card = true}}), require("mtg.panels.chest").document(),
     require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}})}) do
     local root = d.nodes.root.style
     for id, node in pairs(d.nodes) do
@@ -359,8 +362,25 @@ end)
 
 test("poison is red from ten", function()
   local s = game(2)
-  State.count(s, "Red", 1, 9); eq(panel(s, "Red").nodes["cn.1"].style.color, "#ffffff")
-  State.count(s, "Red", 1, 1); eq(panel(s, "Red").nodes["cn.1"].style.color, SeatPanel.LETHAL)
+  eq({panel(s, "Red").nodes["count.1"], panel(s, "Red").nodes["lownote.count"].props.text}, {nil, "Poison: 0"})
+  s.seats.Red.low = "count"
+  State.count(s, "Red", 1, 9); eq(panel(s, "Red").nodes["count.1"].style.color, SeatPanel.PLAIN)
+  State.count(s, "Red", 1, 1); eq(panel(s, "Red").nodes["count.1"].style.color, SeatPanel.LETHAL)
+end)
+
+test("the row below life switches between commander damage and counters, and tells the danger in the hidden one", function()
+  local s = game(3)
+  State.addDamage(s, "Red", "Blue", 1, 5); State.addDamage(s, "Red", "White", 2, 19); State.count(s, "Red", 1, 8)
+  local n = panel(s, "Red").nodes
+  eq({n["dmg.Blue.1"] ~= nil, n.counters}, {true, nil})
+  eq({n["lownote.dmg"].props.visible, n["lownote.count"].props.visible, n["lownote.count"].props.text}, {false, true, "Poison: 8"})
+  eq(n["lowbox.count"].style.background, "#8c1f17")
+  s.seats.Red.low = "count"
+  n = panel(s, "Red").nodes
+  eq({n["dmg.Blue.1"], n.counters.props.label, n["lownote.dmg"].props.text}, {nil, "+ Add", "Most: 19"})
+  eq(n["lowbox.dmg"].style.background, "#8c1f17")
+  State.addCounter(s, "Red", "City's Blessing")
+  eq(panel(s, "Red").nodes["count.2"].props.label, "Yes")
 end)
 
 test("the cannon opens its window, what it rolled is just below it, and Add hides when the counters are full", function()
@@ -388,9 +408,10 @@ test("the cannon opens its window, what it rolled is just below it, and Add hide
   near((25 * Layout.D - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
   local w = require("mtg.panels.cannon").document({Red = {seat = "Red"}}).nodes
   eq({w.root.props.visibleTo, w["aimdie.d20"].component, w.aimfire.component, w.aimclear.component}, {"Red", "tts.button", "tts.button", "tts.button"})
-  eq(panel(s, "Red").nodes.counters.props.visible, true)
+  s.seats.Red.low = "count"
+  eq(panel(s, "Red").nodes.counters ~= nil, true)
   for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
-  eq(panel(s, "Red").nodes.counters.props.visible, false)
+  eq(panel(s, "Red").nodes.counters, nil)
 end)
 
 test("each seat without a mat is dealt a random one that no other seat has", function()
@@ -416,11 +437,10 @@ test("eight seats dealt at random never share a mat", function()
   end
 end)
 
-test("down the left column: time, commander, counters, mana, then tokens", function()
+test("down the left column: time, commander, mana, then tokens", function()
   local s = game(2)
-  for i = 2, State.MOST_COUNTERS do State.addCounter(s, "Red", "c" .. i) end
   local n, bottom = panel(s, "Red").nodes, 0
-  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"row.1", "row.7"}, {"mana.W.n", "mana.C"}, {"tokenspot", "tokenspot"}}) do
+  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"mana.W.n", "mana.C"}, {"tokenspot", "tokenspot"}}) do
     local first, last = n[ids[1]].style, n[ids[2]].style
     if first.top < bottom then error(ids[1] .. " is too high") end
     bottom = last.top + last.height
@@ -449,22 +469,17 @@ test("the top row: gear, picture and name on the left, life in the middle, butto
   eq({n.dmglabel, n.countlabel}, {})
 end)
 
-test("six kinds of mana, below the counters however many there are", function()
+test("six kinds of mana", function()
   local s = game(8)
-  for i = 2, State.MOST_COUNTERS do State.addCounter(s, "Red", "c" .. i) end
   State.addMana(s, "Red", "G", 12)
   local n = panel(s, "Red").nodes
   eq(n["mana.G.n"].props.label, "12"); eq(n["mana.W.n"].props.label, "0");
-  eq(n["row.7"].style.top + n["row.7"].style.height < n["mana.W.n"].style.top, true); eq(n["cn.7"].style.width >= 40, true)
   for _, kind in ipairs(State.MANA) do
     local symbol, number = n["mana." .. kind], n["mana." .. kind .. ".n"]
     eq(symbol.props.iconOnly, true)
     eq(number.style.top + number.style.height, symbol.style.top) -- the number is above its symbol
   end
   eq(right(n["dmgname.Pink"]) <= 1858, true)
-  s.seats.Red.counters[7] = nil
-  n = panel(s, "Red").nodes
-  eq(n.counters.props.visible, true); eq(n.counters.style.top + n.counters.style.height < n["mana.W.n"].style.top, true)
 end)
 
 test("a mana click edits only its number", function()

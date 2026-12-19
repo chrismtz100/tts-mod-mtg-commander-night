@@ -20,7 +20,7 @@ end
 
 -- Deals the top card of the pile on the deck spot. Returns false if nothing is there.
 function Tools.draw(s, colour)
-  local pile
+  local pile = nil
   cards(s, colour, function(o, lx, lz)
     if SeatPanel.spotAt(lx, lz) == "deck" and (not pile or o.getPosition().y > pile.getPosition().y) then pile = o end
   end)

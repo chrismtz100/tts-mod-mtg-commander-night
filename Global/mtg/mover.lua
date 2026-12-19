@@ -12,7 +12,7 @@ local MOVING = Mover.MOVING -- marks what we froze or hid, so a save made mid-mo
 local queue, busy = {}, false
 local waiting = {}       -- what to run when no move is under way
 local searching = {}     -- player colour -> true while they look through a deck or bag
-local getState, setState -- given by Global, which owns the live state
+local getState, setState = nil, nil -- given by Global, which owns the live state
 
 function Mover.init(get, set) getState, setState = get, set end
 

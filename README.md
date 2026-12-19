@@ -5,16 +5,20 @@
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
 - **Grows with the group.** When you load the table or join it, a window asks where you want to sit. **New seat** makes room, even mid-game, and every board moves with its cards.
-- **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the clock, the settings and loose pieces sit at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
+- **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the community board is at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
+- **Community board.** One board for the whole table, with the clock, the settings, a window, the counters for cards and the dice. It lies flat and faces the side with the most players: with three, the two who sit together. With as many on each side, it is turned to the end of the table, so nobody has it upside down. On a round table it is in the middle and stays still.
+- **Life graph.** The window on the community board shows everyone's life over the game, with a point after every turn or after every board turn. Point at it to read who gained or lost what. **Counters** switches it to everyone's poison, energy and so on. It is the same for everyone, and anyone seated can switch it.
+- **Monarch, initiative, day and night.** On the community board. Left-click to take the first two, right-click for no one.
 - **Turn ring and timers.** A bright border around the current player, a game clock, a turn timer and an average per player, and an optional HURRY UP reminder.
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
 - **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
-- **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows just below the cannon. On a d10, 0 counts as 10. A chest beside the clock has every kind of die.
+- **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. The result shows just below the cannon. On a d10, 0 counts as 10. The chest on the community board has every kind of die, and the buttons below it put one on your mat.
 - **Turn counters.** Each board shows the turn its player is on. The console shows the **Board turn**, which goes up each time play comes back around to whoever went first.
 - **Mana.** Six symbols in the column left of your mat. Left-click to add one, right-click to take one away.
 - **Life.** Left-click your life to add 1, right-click to take 1 away, or hold either button to keep going. The sum of your changes shows for two seconds: losses on its left, gains on its right. Life turns yellow at half of what you started with, orange at a quarter and red at an eighth, on your board, the scoreboard and the middle of a round table. At 0 or less, a blinking skull takes its place; click it to come back.
-- **Counters.** In the column left of your mat, under your commander. Poison is always there. **+ Add** has more, for you or for a card, and takes any name you type.
+- **Your counters.** The row below your life shows commander damage or your own counters; two buttons at its left switch it. The side you don't see says its highest number, in red when it is close to losing you the game. Poison is always there. **+ Add** has energy, experience, rad, the Ring, speed and more, and takes any name you type. Left-click adds 1, right-click takes 1 away.
+- **Counters for cards.** On the community board: +1/+1, X/X, loyalty and others, and all fifteen keyword counters, such as lifelink and deathtouch. Drag one to a card, and another takes its place.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**. That is for corrections and counts no turn; giving it back to whoever just passed it undoes the pass.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
 - **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
@@ -42,9 +46,9 @@ Put your deck on the **Deck** spot for the **Draw** button to work. **Untap** st
 
 **Dice:** they land on your mat and can bump your cards. Dropping a die of your own on your cannon fires it. Firing again clears your last shot. **Clear dice**, in the cannon's window, takes away every die and coin on your board, wherever it came from, except one someone is holding.
 
-**Counters on cards:** drop a marker on a card and it travels with the card. Press − or +, or point at it and type a number.
+**Counters on cards:** drag a marker from the community board to a card and it travels with the card. Or click it, and it lands on your mat. Press − or +, or point at it and type a number. X/X has power and toughness apart. Keyword counters have no number. **Other...** takes any name.
 
-A removed seat's cards go into a bag beside the dice chest. TTS's **Rewind** has a point saved just before every change to the table. TTS also saves its own points, so it may be two or three steps back.
+A removed seat's cards go into a bag beside the community board. TTS's **Rewind** has a point saved just before every change to the table. TTS also saves its own points, so it may be two or three steps back.
 
 ### Make Space center on your own seat
 
@@ -110,7 +114,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 - After testing, put the save back to two clean seats.
 - `MTG` in TTS's Lua console exposes the modules, the live state and `MTG.set(state)`. Buttons can be tested without the mouse by calling `onPanelAction({object, actor, steam, host, id, event, value})`.
 - TTS creates folders such as `MTG panel · 1a2b3c/` here. They are ignored and safe to delete while TTS is closed.
-- TTS's Lua has no `//`, bitwise operators, `goto` or `unpack`.
+- TTS's Lua has no `//`, bitwise operators, `goto` or `unpack`. A bare `local x` there can start with an old value: always write `local x = nil`.
 
 | File | Job |
 |---|---|
@@ -125,6 +129,8 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/finder.lua` | Guessing which card a name means: what to ask Scryfall, and which answers come first. No TTS calls |
 | `Global/mtg/dice.lua`, `cannon.lua` | The kinds of dice, and firing and reading them |
 | `Global/mtg/marker.lua` | Markers for cards. Each carries its own script |
+| `Global/mtg/stock.lua` | The markers lying on the community board, and replacing those that are taken |
+| `Global/mtg/history.lua` | Everyone's life after each turn, for the graph. No TTS calls |
 | `Global/mtg/refill.lua` | Keeps the token piles and the dice chest full |
 | `Global/mtg/avatars.lua` | Steam pictures |
 | `Global/mtg/mats.lua`, `frame.lua` | Playmat gallery and links, and the frame for a picture from your own computer |

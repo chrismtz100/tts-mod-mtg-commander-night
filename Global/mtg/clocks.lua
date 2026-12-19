@@ -1,4 +1,5 @@
 -- The game clock, turn timers, averages and the hurry-up reminder. No TTS calls.
+local History = require("mtg/history") -- a slash: see findings
 local Clocks = {}
 
 function Clocks.isLate(s)
@@ -46,15 +47,19 @@ function Clocks.startTurn(s, colour, record)
     seat.total = seat.total + s.clocks.turn
     seat.turns = seat.turns + 1
     s.passed = {from = s.turn, round = s.round}
-    if comesAround(s, colour) then s.round = s.round + 1 end
+    local around = comesAround(s, colour)
+    History.record(s, s.turn, around)
+    if around then s.round = s.round + 1 end
   else
     local back = passed and passed.from == colour and s.seats[colour]
     if back then
       back.turns, back.total = back.turns - 1, back.total - back.last
       s.round, resumed = passed.round, back.last
+      History.undo(s)
     end
     if not s.starter or nobodyFinished(s) then s.starter = colour end
   end
+  History.begin(s)
   s.turn, s.clocks.turn = colour, resumed
   s.alarm.fired = Clocks.isLate(s)
 end

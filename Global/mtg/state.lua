@@ -19,6 +19,7 @@ end
 local function newSeat(life)
   return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
     counters = {{name = State.POISON, n = 0}}, mana = {W = 0, U = 0, B = 0, R = 0, G = 0, C = 0}, die = "d20", dice = 1,
+    low = "dmg", -- what the row below their life shows: commander damage, or "count" for their counters
     last = 0, total = 0, turns = 0}
 end
 
@@ -36,12 +37,15 @@ end
 
 function State.new()
   return {
-    board = 14, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 15, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
     round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)
     clocks = {game = 0, turn = 0, running = false},
     alarm = {on = false, min = 10, fired = false},
+    history = {}, -- everyone's life at the start and after each turn: see history.lua
+    window = {show = "life", step = "turn"}, -- what the community board's window shows
+    held = {}, -- monarch and initiative: whose it is. day: "Day" or "Night", once it has been either
   }
 end
 
@@ -86,6 +90,8 @@ function State.removeSeat(s, colour)
   table.remove(s.order, at)
   s.seats[colour], s.slots[colour] = nil, nil
   for _, seat in pairs(s.seats) do seat.dmg[colour] = nil end
+  for _, point in ipairs(s.history) do point.life[colour] = nil end
+  for _, what in ipairs({"monarch", "initiative"}) do if s.held[what] == colour then s.held[what] = nil end end
   syncOrder(s)
 end
 
@@ -123,20 +129,44 @@ function State.place(s, colour, occupied)
   end
 end
 
--- Counters. The first is always poison.
+-- Counters. The first is always poison. Some can't go past a number, and whoever gets one of those has the first at once.
+local MOST = {["the ring"] = 4, speed = 4, ["city's blessing"] = 1}
+
+function State.mostOf(name) return MOST[name:lower()] or LIFE_LIMIT end
 
 function State.addCounter(s, colour, name)
   local seat = s.seats[colour]
   name = State.cut(tostring(name or ""):gsub("%s+", " "):gsub("^ ", ""), 24):gsub(" $", "")
   if not seat or name == "" or #seat.counters >= State.MOST_COUNTERS then return false end
   for _, c in ipairs(seat.counters) do if c.name:lower() == name:lower() then return false end end
-  seat.counters[#seat.counters + 1] = {name = name, n = 0}
+  seat.counters[#seat.counters + 1] = {name = name, n = MOST[name:lower()] and 1 or 0}
   return true
 end
 
+-- Returns how much it changed by.
 function State.count(s, colour, i, by)
   local counter = s.seats[colour] and s.seats[colour].counters[i]
-  if counter and by then counter.n = math.max(0, math.min(LIFE_LIMIT, counter.n + by)) end
+  if not counter or not by then return 0 end
+  local before = counter.n
+  counter.n = math.max(0, math.min(State.mostOf(counter.name), before + by))
+  return counter.n - before
+end
+
+-- The most commander damage from one commander.
+function State.worstDamage(seat)
+  local most = 0
+  for _, pair in pairs(seat.dmg) do most = math.max(most, pair[1] or 0, pair[2] or 0) end
+  return most
+end
+
+-- The monarch and the initiative: one player at a time, or nobody.
+function State.hold(s, what, colour)
+  if what == "monarch" or what == "initiative" then s.held[what] = colour and s.seats[colour] and colour or nil end
+end
+
+-- Day becomes night and night becomes day. Once the game has one it always has one, so back to neither is only a correction.
+function State.turnDay(s, back)
+  if back then s.held.day = nil else s.held.day = s.held.day == "Day" and "Night" or "Day" end
 end
 
 function State.dropCounter(s, colour, i)
@@ -235,6 +265,7 @@ function State.newGame(s)
   end
   s.turn, s.alarm.fired = nil, false
   s.round, s.starter, s.passed = 1, nil, nil
+  s.history, s.held = {}, {}
   s.clocks = {game = 0, turn = 0, running = false}
 end
 

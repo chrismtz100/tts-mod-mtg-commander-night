@@ -1,6 +1,6 @@
 -- The panel on each board: card spots and controls. 50 pixels are one inch. The playmat and the
 -- highlight under it are solid objects, made in board.lua. Below the mat, in two rows: life and turns, then
--- commander damage. Down the column left of the mat: the player's time, the command zone, counters, mana and the place for the
+-- commander damage or the player's counters. Down the column left of the mat: the player's time, the command zone, mana and the place for the
 -- token pile. Down the column right of it: deck, grave, exile, Import, the cannon and what it rolled.
 local Kit = require("mtg.panels.kit")
 local Clocks = require("mtg.clocks")
@@ -16,7 +16,7 @@ SeatPanel.PLAIN, SeatPanel.LETHAL = "#ffffff", "#ff6a5c"
 SeatPanel.HEALTH = { -- low life, by State.danger: yellow, orange, red
   {text = "#ffd84a", back = "#3a3012"}, {text = "#ff9a3c", back = "#472810"}, {text = "#ff6a5c", back = "#5c1a15"},
 }
-SeatPanel.DEADLY = 10 -- poison counters
+SeatPanel.DEADLY, SeatPanel.WARN = 10, 8 -- poison counters
 local HEX = SeatPanel.HEX
 
 local WIDTH, HEIGHT, MAT = 50 * Layout.W, 50 * Layout.D, 50 * Layout.MAT_D
@@ -29,7 +29,7 @@ SeatPanel.SPOT_W, SeatPanel.SPOT_H = SPOT_W, SPOT_H
 
 -- The left column, in pixels from the top left of the seat: what is in it starts at LEFT and ends at LEFT_R.
 local LEFT, LEFT_R = 8, MAT_L - 8
-local COUNTERS_Y, MANA_Y = 337, 734
+local MANA_Y = 734
 
 -- Where cards go. The command zone is in the middle of the left column, in line with the token pile's place.
 -- The partner's card lies behind the commander's, with its top edge showing. Deck, grave
@@ -49,7 +49,7 @@ SeatPanel.MAT_BOTTOM = (HEIGHT / 2 - MAT) / 50
 
 -- The spot at this place. Where the two commander spots overlap, the nearer one.
 function SeatPanel.spotAt(lx, lz, partner)
-  local found, best
+  local found, best = nil, nil
   for name, spot in pairs(SeatPanel.SPOTS) do
     local dx, dz = lx - spot.lx, lz - spot.lz
     if math.abs(dx) <= SPOT_W / 100 and math.abs(dz) <= SPOT_H / 100 and (name ~= "cmdr2" or partner) then
@@ -178,15 +178,33 @@ function SeatPanel.skull(d, id, x, y, w, h, size, number, dead, blink, help)
   return skull
 end
 
+-- The row below shows the commander damage or the seat's own counters. These two buttons switch it. The one that
+-- isn't shown says the number that could lose the game: the most damage from one commander, or the poison.
+local SWITCH_W, CHIPS = 200, ROW_START + 210 -- where the row itself starts
+local LOW_Y = MAT + 10 + ROW_H + 10
+local function drawSwitch(d, seat)
+  local counters, h = seat.low == "count", (ROW_H - 6) / 2
+  local function one(id, y, on, label, hidden, danger, help)
+    Kit.box(d, "lowbox." .. id, ROW_START, y, SWITCH_W, h, on and "#e7dccd" or danger and "#8c1f17" or "#4a3d33", {radius = 8})
+    local ink = on and "#1a1512" or "#ffffff"
+    Kit.text(d, "lowlabel." .. id, ROW_START, on and y or y + 3, SWITCH_W, on and h or 28, label, 18, {textAlign = "center", color = ink, fontStyle = "bold"})
+    Kit.text(d, "lownote." .. id, ROW_START, y + 30, SWITCH_W, 22, hidden, 17, {textAlign = "center", color = ink}).props.visible = not on
+    Kit.button(d, "low." .. id, ROW_START, y, SWITCH_W, h, "", 20, {background = "#00000000", borderWidth = 0}, help)
+  end
+  local worst, poison = State.worstDamage(seat), State.poison(seat)
+  one("dmg", LOW_Y, not counters, "Commander damage", "Most: " .. worst, worst >= 18, "Damage from each commander")
+  one("count", LOW_Y + h + 6, counters, "Counters", "Poison: " .. poison, poison >= SeatPanel.WARN, "Poison, energy and other counters you have")
+end
+
 local function drawDamage(d, s, colour, ctx)
   local recent = (ctx.recent or {})[colour] or {}
   local seat, others, at = s.seats[colour], {}, 0
   for i, c in ipairs(s.order) do if c == colour then at = i end end
   for i = 1, #s.order - 1 do others[i] = s.order[(at + i - 1) % #s.order + 1] end
-  local y = MAT + 10 + ROW_H + 10
-  local w = math.min(300, (LEFT_END - ROW_START + 10) / math.max(1, #others) - 10)
+  local y = LOW_Y
+  local w = math.min(300, math.floor((LEFT_END - CHIPS + 10) / math.max(1, #others)) - 10)
   for i, c in ipairs(others) do
-    local x = ROW_START + (i - 1) * (w + 10)
+    local x = CHIPS + (i - 1) * (w + 10)
     Kit.box(d, "chip." .. c, x, y, w, ROW_H, "#2f2620", {radius = 8})
     Kit.box(d, "chipc." .. c, x, y, 10, ROW_H, HEX[c])
     Kit.text(d, "dmgname." .. c, x + 14, y + 1, w - 18, 34, ctx.names[c] or c, 26,
@@ -199,9 +217,37 @@ local function drawDamage(d, s, colour, ctx)
       local help = "Damage from " .. (ctx.names[c] or c) .. "'s " .. (k == 1 and "commander" or "second commander")
         .. ": left-click to add 1, right-click to take 1 away"
       Kit.box(d, "dmgbox." .. id, x + 14, top, w - 18, h, "#4a3d33", {radius = 8}) -- one button to look at, two to click
-      drawClicked(d, "dmg." .. id, x + 14, top, w - 18, h, n, rows == 2 and 30 or 50,
+      drawClicked(d, "dmg." .. id, x + 14, top, w - 18, h, n, rows == 2 and 30 or math.min(50, math.floor((w - 18 - 2 * RECENT_W) / (0.6 * math.max(2, #tostring(n))))),
         {paddingLeft = RECENT_W, color = n >= 21 and SeatPanel.LETHAL or SeatPanel.PLAIN}, recent[id] or 0, rows == 2 and 22 or 26, -1, help)
     end
+  end
+end
+
+-- How a counter's number is written. Nobody has two of the city's blessing.
+function SeatPanel.counted(name, n)
+  if State.mostOf(name) == 1 then return n > 0 and "Yes" or "No" end
+  return tostring(n)
+end
+
+-- The seat's own counters, clicked like the damage, then the button for more. Poison is always the first and
+-- turns red at DEADLY.
+local function drawCounters(d, seat, recent)
+  local w = math.floor((LEFT_END - CHIPS + 10) / State.MOST_COUNTERS) - 10
+  for i, c in ipairs(seat.counters) do
+    local x, deadly = CHIPS + (i - 1) * (w + 10), i == 1 and c.n >= SeatPanel.DEADLY
+    local n = SeatPanel.counted(c.name, c.n)
+    Kit.box(d, "row." .. i, x, LOW_Y, w, ROW_H, deadly and "#5c1a15" or "#2f2620", {radius = 8})
+    Kit.box(d, "rowc." .. i, x, LOW_Y, 10, ROW_H, i == 1 and "#a5d16a" or "#6a4a34")
+    Kit.text(d, "cname." .. i, x + 14, LOW_Y + 1, i > 1 and w - 48 or w - 18, 34, c.name, #c.name > 11 and 18 or 23,
+      {textAlign = "center", overflow = "hidden", textOverflow = "ellipsis", color = "#d3c7b5"})
+    if i > 1 then Kit.button(d, "uncount." .. i, x + w - 32, LOW_Y + 3, 28, 30, "×", 24, {radius = 6, background = "#00000000"}, "Remove this counter") end
+    Kit.box(d, "countbox." .. i, x + 14, LOW_Y + 36, w - 18, 80, "#4a3d33", {radius = 8})
+    drawClicked(d, "count." .. i, x + 14, LOW_Y + 36, w - 18, 80, n, math.min(50, math.floor((w - 18 - 2 * RECENT_W) / (0.6 * #n))),
+      {paddingLeft = RECENT_W, color = deadly and SeatPanel.LETHAL or SeatPanel.PLAIN}, recent["count." .. c.name] or 0, 26, i == 1 and -1 or 1,
+      c.name .. ": left-click to add 1, right-click to take 1 away")
+  end
+  if #seat.counters < State.MOST_COUNTERS then
+    Kit.button(d, "counters", CHIPS + #seat.counters * (w + 10), LOW_Y, math.min(w, 130), ROW_H, "+ Add", 28, nil, "Energy, experience, rad, or any name you type")
   end
 end
 
@@ -224,7 +270,7 @@ local function drawLife(d, s, colour, ctx, y, h)
   end
 end
 
--- In the left column, below the counters: one symbol for each kind of mana, with how much there is above it.
+-- In the left column, above the tokens: one symbol for each kind of mana, with how much there is above it.
 -- Left click adds one, right click takes one away, on the symbol or its number.
 local PIP, PIP_STEP, PIP_DOWN = 82, 86, 92
 local PIPS = {
@@ -245,30 +291,6 @@ local function drawMana(d, seat)
     symbol.events = {["pointer-down"] = {callback = "act"}} -- it says which button was pressed
     number.events = {["pointer-down"] = {callback = "act"}}
   end
-end
-
--- In the left column: the seat's own counters, two across, then the button for more. Poison is always the
--- first and turns red at DEADLY.
-local COUNTER_W, COUNTER_H = 125, 90
-local function drawCounters(d, seat)
-  local function place(i) return LEFT + (i - 1) % 2 * (COUNTER_W + 4), COUNTERS_Y + math.floor((i - 1) / 2) * (COUNTER_H + 6) end
-  local w = COUNTER_W
-  for i, c in ipairs(seat.counters) do
-    local x, y = place(i)
-    local n, deadly = tostring(c.n), i == 1 and c.n >= SeatPanel.DEADLY
-    Kit.box(d, "row." .. i, x, y, w, COUNTER_H, deadly and "#5c1a15" or "#2f2620", {radius = 8})
-    Kit.text(d, "cname." .. i, x + 6, y + 3, i > 1 and w - 34 or w - 12, 30, c.name, #c.name > 9 and 16 or 19,
-      {textAlign = "center", overflow = "hidden", textOverflow = "ellipsis", color = "#d3c7b5"})
-    if i > 1 then Kit.button(d, "uncount." .. i, x + w - 28, y + 4, 26, 26, "×", 22, {radius = 6, background = "#00000000"}, "Remove this counter") end
-    Kit.button(d, "count." .. i .. ".-1", x + 3, y + 34, 35, COUNTER_H - 37, "−", 32, nil, "One less " .. c.name)
-    Kit.text(d, "cn." .. i, x + 39, y + 34, w - 78, COUNTER_H - 37, n, math.min(36, math.floor((w - 78) / (0.6 * #n))),
-      {textAlign = "center", fontStyle = "bold", color = deadly and SeatPanel.LETHAL or "#ffffff"})
-    Kit.button(d, "count." .. i .. ".1", x + w - 38, y + 34, 35, COUNTER_H - 37, "+", 32, nil, "One more " .. c.name)
-  end
-  local full = #seat.counters >= State.MOST_COUNTERS
-  local x, y = place(full and State.MOST_COUNTERS or #seat.counters + 1)
-  Kit.button(d, "counters", x, y, w, COUNTER_H, "+ Add", 26, nil,
-    "Counters for you or for a card, or with your own name").props.visible = not full
 end
 
 -- At the foot of the left column: the place for the token pile.
@@ -310,7 +332,7 @@ local WHO_W = (WIDTH - LIFE_W) / 2 - 12 - WHO
 
 -- ctx: names and pictures = {[colour] = the player sitting there}, flash = true on every other
 -- second, places = {[colour] = how many turns until theirs}, rolled = {[colour] = what their last shot showed},
--- recent = {[colour] = {["Blue.1"] = how much the last clicks changed the damage from Blue's first commander, life = the same for life}},
+-- recent = {[colour] = {["Blue.1"] = how much the last clicks changed the damage from Blue's first commander, life = the same for life, ["count.Rad"] = for a counter}},
 -- blink = true on every other half second while someone has no life left
 function SeatPanel.document(s, colour, ctx)
   local seat, mine = s.seats[colour], s.turn == colour
@@ -347,8 +369,8 @@ function SeatPanel.document(s, colour, ctx)
   turn.style.background, turn.style.opacity = mine and "#8c1f17" or "#2f2620", 1
   d.nodes.board.props.label, d.nodes.board.props.icon, d.nodes.board.props.iconOnly = "Board Settings", "cog", true
   d.nodes.board.parts = {icon = {style = {width = 64, height = 64, fontSize = 64, color = "#ffffff"}}}
-  drawDamage(d, s, colour, ctx)
-  drawCounters(d, seat)
+  drawSwitch(d, seat)
+  if seat.low == "count" then drawCounters(d, seat, (ctx.recent or {})[colour] or {}) else drawDamage(d, s, colour, ctx) end
   drawMana(d, seat)
   drawTokens(d)
   drawDice(d, (ctx.rolled or {})[colour])

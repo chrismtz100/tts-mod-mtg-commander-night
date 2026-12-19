@@ -3,7 +3,7 @@
 -- A seat with yaw 0 is at the bottom, facing +z. A pose is {x, z, yaw}.
 -- A seat is a board of W x D; HALF is half its width. The playmat (12:7) is at the end
 -- nearest the middle, between two columns, and the strip below it, as deep as they are wide, holds the controls
--- and commander damage. Down the left column, from the top: the command zone, counters, mana and the token
+-- and commander damage or counters. Down the left column, from the top: the command zone, mana and the token
 -- pile's place. Down the right one: the deck, the grave, exile, Import, the dice cannon and what it rolled.
 local Layout = {}
 
@@ -19,7 +19,7 @@ Layout.MAT_RIGHT = Layout.MAT_X + Layout.MAT_W / 2 -- its right edge, where the 
 Layout.SIDE_X = Layout.HALF - Layout.SIDE / 2 -- the middle of the right column
 Layout.MAT_BOTTOM = Layout.D / 2 - Layout.MAT_D -- its bottom edge; the strip is below it
 Layout.RECT_HALF_GAP, Layout.MIN_R = 1, 16.5
-Layout.EXTRAS_W = 18 -- the strip added on the left for the console and loose pieces
+Layout.EXTRAS_W = 18 -- the strip added on the left for the community board and loose pieces
 Layout.FACE = {size = 96, x = Layout.MAT_LEFT + 3.28, z = Layout.MAT_BOTTOM - 1.4} -- the player's picture: pixels across, and its middle on the board
 local W, D, GAP, RIM, HALF = Layout.W, Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
 
@@ -79,7 +79,7 @@ function Layout.seatAt(seats, x, z, half, deep)
   end
 end
 
--- Where the console, the dice chest and loose pieces go on a rectangle: the empty seat furthest to
+-- Where the community board and loose pieces go on a rectangle: the empty seat furthest to
 -- the left, or a strip added at the left end when every seat is used. Half sizes are w and d.
 local function extrasPlace(state)
   local used, left, right = {}, nil, nil
@@ -101,10 +101,46 @@ local function extrasPlace(state)
   return {x = x, z = 0, w = Layout.EXTRAS_W / 2, d = Layout.RECT_HALF_GAP + D, added = true}, left, right
 end
 
--- Open places for bags of removed cards: two rows on the near side of the chest.
+-- The community board: the clock, the window with the life graph, the counters for cards, and the dice. It lies flat
+-- and is one board to look at, but each part is a panel of its own. In pixels, 50 to the inch: each part's
+-- left, top, width and height. hw and hd: half its size in inches.
+local HUB = {w = 1160, h = 830, parts = {
+  console = {26, 24, 400, 374}, window = {444, 24, 690, 374}, shelf = {26, 412, 918, 394}, dice = {958, 412, 176, 394},
+}}
+HUB.hw, HUB.hd = HUB.w / 100, HUB.h / 100
+Layout.HUB = HUB
+
+-- Where a point of the community board is, given in its pixels.
+function Layout.onHub(hub, px, py)
+  return Layout.toWorld(hub, (px - HUB.w / 2) / 50 * hub.scale, (HUB.h / 2 - py) / 50 * hub.scale)
+end
+
+function Layout.hubPart(hub, name)
+  local part = HUB.parts[name]
+  local x, z = Layout.onHub(hub, part[1] + part[3] / 2, part[2] + part[4] / 2)
+  return {x = x, z = z, yaw = hub.yaw, scale = hub.scale}
+end
+
+-- Which way it faces on a rectangle: the side with more players. With as many on both, it is turned a quarter,
+-- with its near edge to the seats, so that nobody reads it upside down.
+local function hubYaw(state, extras)
+  local near, far, beside = 0, 0, 0
+  for _, slot in pairs(state.slots) do
+    if slot % 2 == 0 then near = near + 1 else far = far + 1 end
+    beside = beside + COLUMN_X[math.floor(slot / 2)] - extras.x
+  end
+  if near ~= far then return near > far and 0 or 180 end
+  return beside >= 0 and 270 or 90
+end
+
+-- Open places for bags of removed cards: beyond the end of the community board on an added strip, beside it at an empty seat.
 local function rectSpares(extras)
   local out = {}
-  for i = 0, 7 do out[i + 1] = {x = extras.x - 6.9 + 4.6 * (i % 4), z = extras.z - 7.8 - 3 * math.floor(i / 4)} end
+  for i = 0, 7 do
+    local across, along = i % 4, math.floor(i / 4)
+    out[i + 1] = extras.added and {x = extras.x - 6.9 + 4.6 * across, z = -14.8 - 3.4 * along}
+      or {x = extras.x + 14.6 + 3.6 * along, z = extras.z - 6.9 + 4.6 * across}
+  end
   return out
 end
 
@@ -121,7 +157,7 @@ local function rect(state)
   return {
     seats = seats, extras = extras, spares = rectSpares(extras),
     table = {sides = 4, x = (low + high) / 2, scaleX = (high - low) / 2 + 2.2, scaleZ = Layout.RECT_HALF_GAP + D + RIM},
-    console = {x = extras.x, z = extras.z + 5.2, scale = 1}, chest = {x = extras.x, z = extras.z - 2.4},
+    hub = {x = extras.x, z = extras.z, yaw = hubYaw(state, extras), scale = 1},
   }
 end
 
@@ -142,11 +178,15 @@ local function round(state)
     local x, z = Layout.toWorld({x = 0, z = 0, yaw = 360 / n * (k + 0.5)}, 0, -out)
     spares[k] = {x = x, z = z}
   end
-  local scale, middle = r + D + RIM, math.min(2.2, (r - 1.56 * size - 1.2) / 9)
+  -- No side has more players than another, so the community board stays still, as large as the middle allows.
+  local scale, middle = r + D + RIM, math.min(1.6, (r - 1.56 * size - 1.2) / 14.4)
+  -- With three, its far corners would come close to two life totals, and there is space on the near side.
+  local near = 0
+  if n == 3 then middle, near = middle * 1.1, -2.2 end
   return {
     seats = seats, life = life, lifeSize = size, spares = spares,
     table = {sides = n, x = 0, scaleX = scale, scaleZ = scale},
-    console = {x = 0, z = 0, scale = middle}, chest = {x = 0, z = 6 * middle},
+    hub = {x = 0, z = near, yaw = 0, scale = middle},
   }
 end
 
@@ -167,11 +207,10 @@ local function near(taken, x, z)
   return false
 end
 
--- Is this on the console or on the chest and its buttons?
+-- Is this on the community board, or would a bag there touch it?
 local function onFittings(layout, x, z)
-  local c, chest = layout.console, layout.chest
-  return math.abs(x - c.x) < 6.8 * c.scale + 1.2 and math.abs(z - c.z) < 3.3 * c.scale + 1.2
-    or math.abs(x - chest.x) < 4.1 and math.abs(z - chest.z) < 3.6
+  local lx, lz = Layout.toLocal(layout.hub, x, z)
+  return math.abs(lx) < HUB.hw * layout.hub.scale + 1.4 and math.abs(lz) < HUB.hd * layout.hub.scale + 1.4
 end
 
 -- The first place for a bag of removed cards with none of the taken points within 3 inches.
@@ -179,13 +218,14 @@ function Layout.spare(layout, taken)
   for _, p in ipairs(layout.spares) do if not near(taken, p.x, p.z) then return p.x, p.z end end
   local last = layout.spares[#layout.spares] -- all in use
   if layout.extras then return Layout.open(layout, last.x, last.z, taken) end
-  local x, z = last.x, last.z -- step in towards the middle
-  for _ = 1, 10 do
-    if not near(taken, x, z) then break end
-    local d = math.max(1, math.sqrt(x * x + z * z))
-    x, z = x - 3 * x / d, z - 3 * z / d
+  for k = 1, 10 do -- step out from the middle, between the seats
+    for _, p in ipairs(layout.spares) do
+      local by = 1 + 3 * k / math.sqrt(p.x * p.x + p.z * p.z)
+      local x, z = p.x * by, p.z * by
+      if onTable(layout, x, z) and not near(taken, x, z) and not Layout.seatAt(layout.seats, x, z, HALF + 1.2, D / 2 + 1.2) then return x, z end
+    end
   end
-  return x, z
+  return last.x, last.z
 end
 
 -- An open place for a loose thing that can't stay where it was, at least 3 inches from the taken
@@ -211,14 +251,16 @@ end
 function Layout.loose(before, after, x, z, taken)
   local a, b = before.extras, after.extras
   if a and math.abs(x - a.x) <= a.w + 1 and math.abs(z - a.z) <= a.d + 1 then
-    if b and a.x == b.x and a.z == b.z then return x, z end
+    if b and a.x == b.x and a.z == b.z and not onFittings(after, x, z) then return x, z end
     if not b then return Layout.open(after, x, z, taken) end
     local px, pz = b.x + x - a.x, b.z + z - a.z
-    if math.abs(px - b.x) <= b.w - 1.2 and math.abs(pz - b.z) <= b.d - 1.2 and not near(taken, px, pz) then return px, pz end
+    if math.abs(px - b.x) <= b.w - 1.2 and math.abs(pz - b.z) <= b.d - 1.2 and not near(taken, px, pz)
+      and not onFittings(after, px, pz) then return px, pz end
     return Layout.open(after, px, pz, taken)
   end
   local edge = (a == nil) ~= (b == nil) and 1.2 or 0 -- another kind of table: also clear of the boards' edges
-  if onTable(after, x, z) and not Layout.seatAt(after.seats, x, z, HALF + edge, D / 2 + edge) then return x, z end
+  if onTable(after, x, z) and not Layout.seatAt(after.seats, x, z, HALF + edge, D / 2 + edge)
+    and not onFittings(after, x, z) then return x, z end
   return Layout.open(after, x, z, taken)
 end
 
@@ -272,7 +314,7 @@ end
 -- all mat and strip; board 6: the same with a column on the right for the piles; board 7: the piles closer together; board 8: an empty column on the left;
 -- board 9: as today, with the command zone at the left edge of its column; board 10: at the top of it;
 -- board 11: lower; board 12: with the piles on the right lower too;
--- board 13: at the top of their column. Call it before the slots are changed to today's.
+-- board 13: at the top of their column; board 14: as today, with a small console and a chest in place of the community board. Call it before the slots are changed to today's.
 local OLD = {
   {half = 15, deep = 12, step = 32, z = 16.2},
   {half = 21.5, deep = 12, step = 45, z = 17},
@@ -282,6 +324,7 @@ local OLD = {
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},

@@ -253,3 +253,23 @@ Checked in TTS, with a pile of four kinds and one of a single kind: one token ta
 - Scryfall's name suggestions (`/cards/autocomplete`) leave out Lightning Bolt for "bolt", and `/cards/collection` doesn't find "Fire // Ice" by its full name. `/cards/search` with `order=edhrec` does better at both. A very short word gives about 900 KB.
 
 Checked in TTS, alone: "omnath", "omnth" and "lightening bolt", by Enter and by the Search button; a search with no cards; cards put down by picture and by name, twice for the same one, none on top of another; a two-sided card has its other face; switching tabs. Not checked: another person's screen, and a full deck import since the tabs were added (covered by `tests/`).
+
+## Eleventh round: the community board (2026-12-18)
+
+- **A bare `local x` doesn't always start as nil in TTS.** It can hold what was in its place before, such as a table from an earlier loop. Standard Lua clears it, so the tests passed and the life graph failed in the game. Write `local x = nil`. A test now looks for bare ones.
+- `rotateZ` works in a panel's style, clockwise like CSS. The graph's lines are thin boxes turned that way.
+- A new script file needs a slashed require here too: `mtg/stock`, `mtg/history`, `mtg/panels/window`, `mtg/panels/shelf`.
+- Mouse drags simulated through the API (`input.sequence`) press panel buttons but didn't pick up any object, not even a plain block. `player.action` with grab, move and drop does, and runs the same pick-up and drop events.
+- Save & Play went back to the last real save each time, so a test game disappears by itself.
+
+Checked in TTS, alone:
+
+| Check | Result |
+|---|---|
+| Two, three and eight players: rectangle with 2 and 3, round with 3 and 8 | Faces the pair with three; clear of all life totals |
+| A game of 16 turns | Graph right with a point for every turn |
+| The Counters window, the row below life, its − and +, + Add | Right |
+| X/X taken from the board; First strike let go where it was taken | On the table as 1 / 1 with working buttons; on the player's own mat. Both replaced |
+| Monarch, day, a d20 from its button | Right; the die landed on the mat of who pressed |
+
+Not checked: dragging a marker with a real mouse and whether a quick real click sends it to your mat, loading a real save from before this round (covered by `tests/`), a rectangle with 8 on screen, pointing at the graph, a point for every board turn in a real game (covered by `tests/`), and another person's screen.

@@ -26,6 +26,8 @@ function act(player, event)
     id = event.id, event = event.event, value = event.value})
 end]]
 
+Board.CHEST = {Layout.HUB.parts.dice[1] + 88, Layout.HUB.parts.dice[2] + 94} -- the middle of the dice chest, in pixels of the community board
+
 local function tagged(tag, memo)
   for _, o in ipairs(getObjectsWithTag(tag)) do
     if (memo == nil or o.memo == memo) and not o.isDestroyed() then return o end
@@ -119,16 +121,29 @@ function Board.setRing(colour, hex)
 end
 
 -- One of each die, and never empty: see refill.lua.
-local function syncChest(at)
-  local o = syncModel("mtg-chest", "chest", {x = at.x, z = at.z + 1.2, yaw = 0}, Board.SURFACE_Y + 0.02, function()
+local function syncChest(hub)
+  local at = {yaw = hub.yaw}
+  at.x, at.z = Layout.onHub(hub, Board.CHEST[1], Board.CHEST[2])
+  local o = syncModel("mtg-chest", "chest", at, Board.SURFACE_Y + 0.02, function()
     local dice = {}
     for i, kind in ipairs(Dice.KINDS) do dice[i] = Dice.data(kind, {0, 0, 0}) end
-    local new = model("mtg-chest", "chest", "chest", Board.BASE .. "mesh/palette.png", {x = at.x, z = at.z + 1.2, yaw = 0},
+    local new = model("mtg-chest", "chest", "chest", Board.BASE .. "mesh/palette.png", at,
       Board.SURFACE_Y + 0.02, nil, WHITE, dice)
     new.addTag("refill"); new.setName("Dice chest"); new.setDescription("Drag a die out, or right-click and Search. It never runs out.")
     return new
   end)
+  o.setScale({hub.scale, hub.scale, hub.scale})
   o.interactable = true
+end
+
+-- The community board: something solid to look at and to lie things on, then a panel for each part.
+local WOOD, HUB_RIM, HUB_Y = {r = 0.42, g = 0.29, b = 0.2}, 0.2, 0.96
+local function syncHub(hub)
+  local w, d = 2 * Layout.HUB.hw * hub.scale, 2 * Layout.HUB.hd * hub.scale
+  slab("mtg-hubrim", "hub", hub, HUB_Y, w + 2 * HUB_RIM, d + 2 * HUB_RIM, WOOD)
+  slab("mtg-hub", "hub", hub, BASE_Y, w, d, BASE_COLOUR)
+  for name in pairs(Layout.HUB.parts) do Board.syncPanel("mtg-" .. name, name, Layout.hubPart(hub, name)) end
+  syncChest(hub)
 end
 
 local function syncSeat(s, colour, pose)
@@ -226,12 +241,12 @@ function Board.sync(s, loading)
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
   for _, tag in ipairs({"seat", "face", "importer", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
   for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
-  syncChest(layout.chest)
-  Board.syncPanel("mtg-dice", "dice", {x = layout.chest.x, z = layout.chest.z - 0.9, yaw = 0})
+  syncHub(layout.hub)
+  if Board.stock then Board.stock(layout.hub) end
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
-  for _, name in ipairs({"console", "settings", "scores", "join", "picker", "import", "counters", "cannonwin"}) do
-    Board.syncPanel("mtg-" .. name, name, {x = layout.console.x, z = layout.console.z, yaw = 0}, loading and name ~= "console" and name ~= "scores")
+  for _, name in ipairs({"settings", "scores", "join", "picker", "import", "counters", "cannonwin"}) do
+    Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading and name ~= "scores")
   end
 end
 
@@ -239,7 +254,7 @@ function Board.seatObject(colour) return tagged("mtg-seat", colour) end
 function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) end -- face, importer or cannon
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
--- name: console, settings, scores, join (the seat window), picker (Board Settings),
+-- name: console, window or shelf (on the community board), settings, scores, join (the seat window), picker (Board Settings),
 -- import, counters or cannonwin (the cannon window)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 
