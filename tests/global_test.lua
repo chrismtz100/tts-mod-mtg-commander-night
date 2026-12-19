@@ -349,9 +349,28 @@ play("loading asks everyone what they want to be and unseats nobody", function(w
   eq(shown(w, "welcome"), false); eq({host.color, bo.color}, {"Red", "Blue"})
 end)
 
+play("a table nobody has played on asks, even when it was saved minutes ago, as after a Workshop update", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w)
+  w.click(host, "mtg-join", "play"); w.pass(1)
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  eq(shown(w, "welcome"), true); eq(host.color, "Red")
+end)
+
+play("a rewind in a game under way doesn't ask, even with no cards out", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  MTG.state().turn = "Red"
+  local saved = onSave()
+  w.jobs = {}; loadGlobal(); start(w, saved)
+  eq(shown(w, "welcome"), false)
+end)
+
 play("rewinding doesn't ask again, loading another day does", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
+  w.object({type = "Card", x = MTG.Layout.compute(MTG.state()).seats.Red.x, z = MTG.Layout.compute(MTG.state()).seats.Red.z})
   local saved = onSave()
   w.jobs = {}; loadGlobal(); start(w, saved)
   eq(shown(w, "welcome"), false); eq(host.color, "Red")

@@ -100,7 +100,7 @@ How TTS behaves:
 - Space always returns the camera to the middle of the world. `lookAt` doesn't change that. A key added with `addHotkey` and set to Space runs as well; aiming 3 frames later wins. Each player's setting is kept between loads.
 - Never use `attachCameraToObject`: it locks the camera and leaves the player in first person, even after a reload.
 - Snap points on an object work for cards and decks, keep face-down cards face down, and straighten tapped ones.
-- `onLoad` can't tell loading from rewinding. `Time.time` runs on through both, so a save records it next to the real clock. If both moved on equally, by ten minutes or less, it counts as a rewind.
+- `onLoad` can't tell loading from rewinding. `Time.time` runs on through both, so a save records it next to the real clock. If both moved on equally, by ten minutes or less, it counts as a rewind. A table without cards at any seat and without a turn never does: the Workshop copy loaded three minutes after uploading it, in the same TTS session, was taken for a rewind and nobody was asked to Play or Watch.
 - When a linked folder has newer scripts than the save, the table restarts once more right after loading. Anything clicked before that is lost. Saving the table stops it.
 - Positions inside a panel count from inside its border. The border must be added to the panel's size.
 - Panels are saved with the names of the people seated.

@@ -1019,6 +1019,9 @@ function onLoad(saved)
     else
       Board.sync(s, true)
     end
+    -- A table nobody has played on is a new one, however recently it was saved: a Workshop update loaded right away
+    -- looks like a rewind.
+    rewound = rewound and (Roles.locked(s) or Mover.gameInProgress())
     Seating.loaded(rewound)
     peopleChanged()
     Piles.fetch(function(message)
