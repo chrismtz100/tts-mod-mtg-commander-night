@@ -45,6 +45,8 @@ function State.new()
     alarm = {on = false, min = 10, fired = false},
     history = {}, -- everyone's life at the start and after each turn: see history.lua
     window = {show = "life", step = "turn"}, -- what the community board's window shows
+    who = {}, -- colour -> Steam ID of whose seat it is, also while they are away
+    saw = {}, -- "s" and a Steam ID -> true: Game Masters of this game. The letter keeps JSON from making it a number
     piles = {}, -- the cards in each pile on the community board, once Scryfall has said: see piles.lua
   }
 end
@@ -88,10 +90,20 @@ function State.removeSeat(s, colour)
     if s.starter == colour then s.starter = nil end
   end
   table.remove(s.order, at)
-  s.seats[colour], s.slots[colour] = nil, nil
+  s.seats[colour], s.slots[colour], s.who[colour] = nil, nil, nil
   for _, seat in pairs(s.seats) do seat.dmg[colour] = nil end
   for _, point in ipairs(s.history) do point.life[colour] = nil end
   syncOrder(s)
+end
+
+-- Two seats trade places. Each keeps its colour and all that belongs to it.
+function State.swap(s, a, b)
+  local i, j = indexOf(s.order, a), indexOf(s.order, b)
+  if not i or not j or i == j then return false end
+  s.order[i], s.order[j] = b, a
+  s.slots[a], s.slots[b] = s.slots[b], s.slots[a]
+  syncOrder(s)
+  return true
 end
 
 -- A seat a newcomer may have: nobody has it and nobody has played from it.
@@ -243,10 +255,6 @@ function State.isRewind(stamp, time, clock)
   return paused > -5 and paused < 300 and time - stamp.time <= REWIND_MAX
 end
 
-function State.canEdit(actor, isHost, target)
-  return isHost or actor == target
-end
-
 local KEPT = {mat = true, ring = true, back = true, die = true, dice = true} -- a player's own settings
 function State.newGame(s)
   for _, seat in pairs(s.seats) do
@@ -255,6 +263,7 @@ function State.newGame(s)
   s.turn, s.alarm.fired = nil, false
   s.round, s.starter, s.passed = 1, nil, nil
   s.history = {}
+  s.who, s.saw = {}, {}
   s.clocks = {game = 0, turn = 0, running = false}
 end
 

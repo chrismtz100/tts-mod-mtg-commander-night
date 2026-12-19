@@ -87,7 +87,7 @@ end
 
 function pages.seat(d)
   Kit.button(d, "changeseat", 0, 0, 230, 46, "Change seat", 20)
-  Kit.text(d, "seathint", 250, 0, 590, 46, "Opens the seat window, to sit somewhere else.", 18, {color = "#b9ab98"})
+  Kit.text(d, "seathint", 250, 0, 590, 46, "Swap places before the game starts, watch, or be Game Master.", 18, {color = "#b9ab98"})
   Kit.text(d, "spacehint", 0, 58, 840, 34, "Space can center on your seat: bind it once in Menu > Game Options > Game Keys.", 16, {color = "#b9ab98"})
   return 92
 end

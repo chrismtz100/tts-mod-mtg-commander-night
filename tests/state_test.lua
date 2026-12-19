@@ -166,9 +166,25 @@ test("removing a partner hides but keeps its numbers", function()
   eq(s.seats.Red.tax[2], 4); eq(s.seats.Blue.dmg.Red[2], 7)
 end)
 
-test("only you or the host can edit", function()
-  eq(State.canEdit("Red", false, "Red"), true); eq(State.canEdit("Red", false, "Blue"), false)
-  eq(State.canEdit("Blue", true, "Red"), true); eq(State.canEdit("Grey", false, "Red"), false)
+test("two seats trade places and keep their own numbers, in both shapes", function()
+  for _, shape in ipairs({"rect", "round"}) do
+    local s = seated(4, shape)
+    local before = Layout.compute(s).seats
+    local order = {}
+    for i, c in ipairs(s.order) do order[i] = c == "Red" and "Green" or c == "Green" and "Red" or c end
+    State.setLife(s, "Red", 12)
+    eq(State.swap(s, "Red", "Green"), true)
+    local after = Layout.compute(s).seats
+    eq(after.Red, before.Green); eq(after.Green, before.Red); eq(after.Blue, before.Blue); eq(after.White, before.White)
+    eq(s.order, order); eq(s.seats.Red.life, 12)
+    eq(State.swap(s, "Red", "Red"), false); eq(State.swap(s, "Red", "Pink"), false)
+  end
+end)
+
+test("who had a seat goes with the seat and with the game", function()
+  local s = seated(3); s.who = {Red = "a", Blue = "b"}; s.saw = {sc = true}
+  State.removeSeat(s, "Red"); eq(s.who, {Blue = "b"})
+  State.newGame(s); eq({s.who, s.saw}, {{}, {}})
 end)
 
 test("new game resets numbers, keeps seats, shape and mats", function()

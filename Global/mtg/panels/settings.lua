@@ -48,10 +48,10 @@ local function chooseSeat(d, s, ctx)
   return d
 end
 
--- ctx.host is the host's colour
+-- ctx.hosts: the colours of the host and the Game Master
 function Settings.document(s, ctx)
   local d = Kit.new("settings", WIDTH, HEIGHT, {background = "#241d18", radius = 26, borderWidth = BORDER, borderColor = "#6a4a34"})
-  d.nodes.root.props.visibleTo = ctx.host
+  d.nodes.root.props.visibleTo = ctx.hosts or ctx.host
   Kit.text(d, "title", 30, 24, 500, 76, "Table settings", 52, {fontStyle = "bold"})
   Kit.button(d, "close", 690, 26, 180, 72, "Close", 38)
 

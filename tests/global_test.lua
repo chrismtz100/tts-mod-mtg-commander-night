@@ -6,6 +6,8 @@ local FAKED = {"Player", "Wait", "Time", "Turns", "Tables", "Hands", "JSON", "Gl
   "onObjectSearchStart", "onObjectSearchEnd", "onSave", "onLoad", "addHotkey", "Backgrounds", "Color", "tryObjectEnterContainer", "WebRequest", "Lighting",
   "onObjectPickUp", "onObjectLeaveContainer"}
 
+local ANCHORS = {center = true, ["top-left"] = true, ["top-right"] = true, ["bottom-left"] = true, ["bottom-right"] = true}
+
 local function world()
   local w = {now = 0, people = {}, objects = {}, jobs = {}, storeDelay = 0, hotkeys = {}, sky = "Sky_Sunset", asked = {}, seen = {}, looked = {}, renewed = {}}
 
@@ -17,7 +19,9 @@ local function world()
       local t = data.Transform
       o.at, o.turned = {x = t.posX, y = t.posY, z = t.posZ}, {x = t.rotX, y = t.rotY, z = t.rotZ}
     end
-    o.VisualUI = {setDocument = function(d) o.doc = d ~= "" and d or nil end,
+    o.VisualUI = {setDocument = function(d, place)
+        if place and place.anchor and not ANCHORS[place.anchor] then error("TTS has no anchor " .. place.anchor) end
+        o.doc = d ~= "" and d or nil end,
       edit = function(edits) -- as TTS does: change the document on screen in place
         for _, e in ipairs(edits) do
           local node = o.doc and o.doc.nodes[e.id]
@@ -255,13 +259,13 @@ play("a joiner who found a seat meanwhile is no longer asked about", function(w)
   MTG.set(MTG.state())
   w.person("Ed", "White")
   MTG.state().seats.Green.turns = 1 -- someone's old seat, so Join doesn't hand it out
-  local pose = MTG.Layout.compute(MTG.state()).seats.Green
+  local pose = MTG.Layout.compute(MTG.state()).seats.Blue
   w.object({type = "Card", x = pose.x, z = pose.z})
   local cy = w.person("Cy", "Grey")
   w.click(cy, "mtg-join", "newseat"); w.pass(0.5)
   eq(MTG.context().asking, "Cy")
   cy.changeColor("Green"); w.pass(0.5)
-  eq(MTG.context().asking, nil)
+  eq(MTG.context().asking, nil); eq(cy.color, "Green")
 end)
 
 play("no seat is added for someone who has left", function(w)
@@ -333,14 +337,16 @@ local function shown(w, id)
   return doc ~= nil and doc.nodes[id] ~= nil
 end
 
-play("loading asks everyone for a seat and unseats nobody", function(w)
+play("loading asks everyone what they want to be and unseats nobody", function(w)
   local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
   start(w)
-  eq({host.color, bo.color}, {"Red", "Blue"}); eq(shown(w, "window"), true)
+  eq({host.color, bo.color}, {"Red", "Blue"}); eq(shown(w, "welcome"), true)
+  w.click(host, "mtg-join", "chooseseat"); w.pass(0.2)
+  eq(MTG.context().choosingSeat, {Red = "list", Blue = "welcome"})
   w.click(host, "mtg-join", "stay"); w.pass(0.2)
-  eq(MTG.context().choosingSeat, {Blue = true})
-  w.click(bo, "mtg-join", "stay"); w.pass(0.2)
-  eq(shown(w, "window"), false)
+  eq(MTG.context().choosingSeat, {Blue = "welcome"})
+  w.click(bo, "mtg-join", "play"); w.pass(0.2)
+  eq(shown(w, "welcome"), false); eq({host.color, bo.color}, {"Red", "Blue"})
 end)
 
 play("rewinding doesn't ask again, loading another day does", function(w)
@@ -348,32 +354,224 @@ play("rewinding doesn't ask again, loading another day does", function(w)
   start(w)
   local saved = onSave()
   w.jobs = {}; loadGlobal(); start(w, saved)
-  eq(shown(w, "window"), false); eq(host.color, "Red")
+  eq(shown(w, "welcome"), false); eq(host.color, "Red")
   saved.stamp.clock = saved.stamp.clock - 90000
   w.jobs = {}; loadGlobal(); start(w, saved)
-  eq(shown(w, "window"), true)
+  eq(shown(w, "welcome"), true)
 end)
 
 play("someone who connects later is asked, even if TTS has already seated them", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
-  w.click(host, "mtg-join", "stay")
+  w.click(host, "mtg-join", "play")
   local bo = w.person("Bo", "Grey")
   onPlayerConnect(bo); w.pass(0.2)
-  eq(MTG.context().choosingSeat, {Grey = true})
+  eq(MTG.context().choosingSeat, {Grey = "welcome"})
   bo.changeColor("Blue"); w.pass(0.3)
-  eq(MTG.context().choosingSeat, {Blue = true})
+  eq(MTG.context().choosingSeat, {Blue = "welcome"})
 end)
 
-play("a seated player can move to an empty seat that has cards", function(w)
-  local host = w.person("Host", "Red", true)
+local function cardAt(w, colour)
+  local pose = MTG.Layout.compute(MTG.state()).seats[colour]
+  return w.object({type = "Card", x = pose.x, z = pose.z})
+end
+local function on(colour, o)
+  local p = o.getPosition()
+  return MTG.Layout.seatAt(MTG.Layout.compute(MTG.state()).seats, p.x, p.z) == colour
+end
+
+play("Play seats a newcomer in one click, and the camera goes there", function(w)
+  w.person("Host", "Red", true)
   start(w)
-  local pose = MTG.Layout.compute(MTG.state()).seats.Blue
-  w.object({type = "Card", x = pose.x, z = pose.z})
-  eq(MTG.context().hasCards.Blue, true)
-  w.click(host, "mtg-join", "sit.Blue"); w.pass(1)
-  eq(host.color, "Blue"); eq(seats(), 2); eq(shown(w, "window"), false)
-  eq(host.view.yaw, 180) -- and the camera goes there
+  local cy = w.person("Cy", "Grey")
+  onPlayerConnect(cy); w.pass(0.2)
+  w.click(cy, "mtg-join", "play"); w.pass(0.2)
+  eq(cy.color, "Blue"); eq(cy.view.yaw, 180); eq(MTG.state().who.Blue, "Cy")
+  local di = w.person("Di", "Grey")
+  w.click(di, "mtg-strip", "play"); w.pass(0.2)
+  eq(MTG.context().making, "Di"); w.pass(5)
+  eq(di.color, "White"); eq(MTG.context().making, nil)
+end)
+
+play("Watch leaves the strip, which has the same choices", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  local cy, di = w.person("Cy", "Grey"), w.person("Di", "Grey")
+  onPlayerConnect(cy); onPlayerConnect(di); w.pass(0.2)
+  w.click(cy, "mtg-join", "watch"); w.pass(0.1)
+  eq(MTG.context().choosingSeat.Grey, nil); eq(w.panel("mtg-strip").doc.nodes.watching.props.visibleTo, "Grey")
+  w.click(di, "mtg-strip", "play"); w.pass(0.5); eq(di.color, "Blue")
+end)
+
+play("a swap needs a yes, and each board goes along with its player", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  local mine, theirs = cardAt(w, "Red"), cardAt(w, "Blue")
+  local before = MTG.Layout.compute(MTG.state()).seats
+  w.click(bo, "mtg-join", "swap.Red"); w.pass(0.2)
+  eq(MTG.context().swaps, {Red = "Bo"})
+  w.click(host, "mtg-join", "swapno.Red"); w.pass(3)
+  eq(MTG.Layout.compute(MTG.state()).seats, before); eq(MTG.context().swaps, {})
+  w.click(bo, "mtg-join", "swap.Red"); w.click(host, "mtg-join", "swapyes.Red"); w.pass(5)
+  local after = MTG.Layout.compute(MTG.state()).seats
+  eq({after.Red.x, after.Red.z, after.Blue.x, after.Blue.z}, {before.Blue.x, before.Blue.z, before.Red.x, before.Red.z})
+  eq({host.color, bo.color, on("Red", mine), on("Blue", theirs)}, {"Red", "Blue", true, true})
+  eq(host.view, MTG.Layout.view(MTG.state(), "Red"))
+end)
+
+play("two who ask each other have both said yes", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  local x = MTG.Layout.compute(MTG.state()).seats.Red.z
+  w.click(bo, "mtg-join", "swap.Red"); w.click(host, "mtg-join", "swap.Blue"); w.pass(5)
+  eq(MTG.Layout.compute(MTG.state()).seats.Blue.z, x); eq(MTG.context().swaps, {})
+end)
+
+play("a question about swapping goes away after 30 seconds, or when someone leaves or the game starts", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  w.click(bo, "mtg-join", "swap.Red"); w.pass(29); eq(MTG.context().swaps, {Red = "Bo"})
+  w.pass(2); eq(MTG.context().swaps, {})
+  w.click(bo, "mtg-join", "swap.Red"); host.changeColor("Grey"); w.pass(0.3); eq(MTG.context().swaps, {})
+  host.changeColor("Red"); w.pass(0.3)
+  w.click(bo, "mtg-join", "swap.Red"); setTurn("Red"); eq(MTG.context().swaps, {})
+  local order = MTG.state().order[1]
+  w.click(host, "mtg-join", "swapyes.Red"); w.pass(5); eq(MTG.state().order[1], order)
+end)
+
+play("moving to an empty place needs nobody's yes, but not during a game", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w); w.pass(1)
+  local z = MTG.Layout.compute(MTG.state()).seats.Blue.z
+  w.click(host, "mtg-join", "move.Blue"); w.pass(5)
+  eq({host.color, MTG.Layout.compute(MTG.state()).seats.Red.z}, {"Red", z})
+  setTurn("Red")
+  w.click(host, "mtg-join", "move.Blue"); w.pass(5)
+  eq(MTG.Layout.compute(MTG.state()).seats.Red.z, z); eq(host.heard[#host.heard], "Seats are locked until the next game.")
+end)
+
+play("a swap that is still waiting when the game starts doesn't happen", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  local before = MTG.Layout.compute(MTG.state()).seats
+  bo.held = {"card"}
+  w.click(bo, "mtg-join", "swap.Red"); w.click(host, "mtg-join", "swapyes.Red"); w.pass(1)
+  w.click(host, "mtg-console", "clocks"); eq(MTG.state().turn, nil) -- Start waits for the boards
+  eq(host.heard[#host.heard]:find("stopped moving") ~= nil, true)
+  setTurn("Red"); bo.held = {}; w.pass(5)
+  eq(MTG.Layout.compute(MTG.state()).seats, before)
+end)
+
+play("during a game TTS's own colour menu puts players back, and New game unlocks it", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  w.click(host, "mtg-settings", "players.1"); w.pass(5)
+  setTurn("Red")
+  bo.changeColor("White"); w.pass(0.5); eq(bo.color, "Blue")
+  host.changeColor("White"); w.pass(0.5); eq(host.color, "Red")
+  bo.changeColor("Grey"); w.pass(0.5); eq(bo.color, "Grey")
+  bo.changeColor("White"); w.pass(0.5); eq(bo.color, "Blue") -- their own is still free
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(5)
+  bo.changeColor("White"); w.pass(0.5); eq(bo.color, "White")
+end)
+
+play("someone who dropped out gets their own seat back, and a latecomer doesn't get it", function(w)
+  w.person("Host", "Red", true)
+  local bo = w.person("Bo", "Blue")
+  start(w); w.pass(1); setTurn("Red")
+  table.remove(w.people); onPlayerDisconnect(bo); w.pass(0.5)
+  local cy = w.person("Cy", "Grey")
+  w.click(cy, "mtg-strip", "play"); w.pass(5); eq(cy.color, "White")
+  bo = w.person("Bo", "Grey")
+  w.click(bo, "mtg-strip", "play"); w.pass(0.5); eq(bo.color, "Blue")
+end)
+
+play("a seat with someone else's cards needs the host's yes, also through TTS's menu", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w); w.pass(1)
+  cardAt(w, "Blue")
+  local cy = w.person("Cy", "Grey")
+  cy.changeColor("Blue"); w.pass(0.5); eq(cy.color, "Grey")
+  w.click(cy, "mtg-join", "sit.Blue"); w.pass(0.5)
+  eq({cy.color, MTG.context().askingFor, MTG.context().askingSeat}, {"Grey", "sit", "Blue"})
+  w.click(host, "mtg-join", "letin"); w.pass(0.5); eq(cy.color, "Blue")
+end)
+
+play("the host approves a Game Master, who can't play until the next game", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1); setTurn("Red")
+  w.click(bo, "mtg-join", "gm.seat"); eq(bo.color, "Blue"); w.confirm(); w.pass(0.2)
+  eq({bo.color, MTG.context().askingFor}, {"Blue", "gm"})
+  w.click(host, "mtg-join", "letin"); w.pass(0.3); eq(bo.color, "Black")
+  w.click(bo, "mtg-strip", "watch"); w.pass(0.3); eq(bo.color, "Grey")
+  w.click(bo, "mtg-strip", "play"); w.pass(5); eq(bo.color, "Grey")
+  bo.changeColor("Blue"); w.pass(0.5); eq(bo.color, "Grey")
+  w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(5)
+  w.click(bo, "mtg-strip", "play"); w.pass(0.5); eq(bo.color, "Blue")
+end)
+
+play("only one Game Master, and someone who was one before the game started counts too", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Black")
+  start(w); w.pass(1)
+  w.click(host, "mtg-join", "gm"); w.pass(0.3); eq(host.color, "Red")
+  setTurn("Red"); onSave()
+  table.remove(w.people); onPlayerDisconnect(bo)
+  bo = w.person("Bo", "Grey"); w.click(bo, "mtg-strip", "play"); w.pass(5); eq(bo.color, "Grey")
+end)
+
+-- Presses a button on a given board, as anyone.
+local function pressOn(w, p, colour, id, value)
+  for _, o in ipairs(w.objects) do
+    if not o.gone and o.hasTag("mtg-seat") and o.memo == colour then
+      return onPanelAction({object = o, actor = p.color, steam = p.steam_id, host = p.host, id = id, value = value})
+    end
+  end
+end
+
+play("the Game Master can change every board and the settings but use no cannon, a spectator nothing", function(w)
+  local host, gm, cy = w.person("Host", "Red", true), w.person("Gm", "Black"), w.person("Cy", "Grey")
+  start(w); w.pass(1)
+  pressOn(w, gm, "Red", "life", "0"); eq(MTG.state().seats.Red.life, 41)
+  pressOn(w, cy, "Red", "life", "0"); eq(MTG.state().seats.Red.life, 41)
+  pressOn(w, gm, "Red", "fire"); pressOn(w, gm, "Red", "cannon"); eq(#getObjectsWithTag(MTG.Cannon.FIRED), 0)
+  eq(gm.heard[#gm.heard], "The Game Master can't use the cannons."); eq(w.panel("mtg-cannonwin").doc, nil)
+  w.click(gm, "mtg-console", "settings"); eq(MTG.context().settingsOpen, true)
+  eq(w.panel("mtg-settings").doc.nodes.root.props.visibleTo, "Red, Black")
+  w.click(cy, "mtg-console", "settings"); eq(MTG.context().settingsOpen, true)
+  w.click(gm, "mtg-window", "othercounter"); eq(w.panel("mtg-counters").doc ~= nil, true)
+end)
+
+play("a host who watches can't touch boards, but keeps the console", function(w)
+  local host = w.person("Host", "Grey", true); w.person("Bo", "Blue")
+  start(w); w.pass(1)
+  pressOn(w, host, "Blue", "life", "0"); eq(MTG.state().seats.Blue.life, 40)
+  pressOn(w, host, "Blue", "fire"); eq(#getObjectsWithTag(MTG.Cannon.FIRED), 0)
+  w.click(host, "mtg-console", "settings"); eq(MTG.context().settingsOpen, true)
+end)
+
+play("a game saved before seats had owners keeps everyone where they sit", function(w)
+  local host, bo = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w); w.pass(1); cardAt(w, "Blue"); setTurn("Red")
+  local saved = onSave()
+  saved.who, saved.saw = nil, nil; saved.stamp.clock = saved.stamp.clock - 90000
+  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(1)
+  eq({host.color, bo.color}, {"Red", "Blue"}); eq(MTG.state().who, {Red = "Host", Blue = "Bo"})
+end)
+
+play("loading a game where TTS puts the host at someone else's seat moves them to their own", function(w)
+  local host = w.person("Host", "Red", true)
+  start(w); w.pass(1); setTurn("Red")
+  local saved = onSave()
+  saved.who = {Red = "Bo", Blue = "Host"}; saved.stamp.clock = saved.stamp.clock - 90000
+  w.jobs = {}; loadGlobal(); start(w, saved); w.pass(1)
+  eq(host.color, "Blue"); eq(MTG.state().who, {Red = "Bo", Blue = "Host"})
+end)
+
+play("in hotseat, where everyone has one Steam ID, nobody is put back", function(w)
+  local a, b = w.person("Host", "Red", true), w.person("Host", "Blue")
+  start(w); w.pass(1)
+  w.click(a, "mtg-settings", "players.1"); w.pass(5); setTurn("Red")
+  b.changeColor("White"); w.pass(0.5); eq({a.color, b.color}, {"Red", "White"})
 end)
 
 play("two people pressing Sit on one seat: the second is told", function(w)

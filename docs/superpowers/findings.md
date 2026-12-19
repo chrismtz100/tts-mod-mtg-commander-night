@@ -321,3 +321,23 @@ Checked in TTS, alone, with the models loaded from this computer:
 | Script check | No errors, and no warnings in the new files |
 
 Not checked: another person's screen, the models loaded from GitHub, a round table on screen, and more than two seats on screen.
+
+## Seats and roles, 2026-12-18
+
+- `changeColor("Black")` from a script seats a Game Master. Tried with the host only.
+- TTS resets the camera when someone changes colour. A `lookAt` in the same frame or one frame later loses to that; two frames later it stays. The table uses three.
+- `setDocument` takes only `center` and the four corners as `anchor`. Anything else is an error. The tests check this now.
+- `view.capture` doesn't work while the local player is a spectator.
+
+Checked in TTS, alone:
+
+| Check | Result |
+|---|---|
+| Trading places with cards face up, face down and in both hands; two facing seats | Every card on its own board or in its own hand, still face down; the camera followed |
+| The same at a round table with three seats | The two boards traded places, the third stayed |
+| Watch, Game Master and Play, one after another | Camera on the seat each time |
+| Game Master and spectator pressing a life total | Changed for the Game Master, not for the spectator |
+| Changing colour during a game through TTS | Put back |
+| Steam IDs through saving and loading | Unchanged |
+
+Not checked: two real people swapping, a Game Master who isn't the host, and how soon the camera moves on someone else's computer.

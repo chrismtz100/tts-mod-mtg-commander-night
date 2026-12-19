@@ -4,7 +4,8 @@
 
 A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with 2 to 8 friends.
 
-- **Grows with the group.** When you load the table or join it, a window asks where you want to sit. **New seat** makes room, even mid-game, and every board moves with its cards.
+- **Grows with the group.** When you load the table or join it, press **Play** and you are seated. If there is no free seat, the table makes room, even mid-game, and every board moves with its cards.
+- **Play, watch or be Game Master.** Spectators see no hands and can't touch anything. The Game Master sees every hand and can use everything except the dice cannons. See [Seats](#seats).
 - **Two shapes.** Rectangle (two facing rows) or Round (one side per player, life totals in the middle). On a rectangle the community board is at the side: at the empty seat if there is one, otherwise on an extra strip on the left.
 - **Community board.** One board for the whole table, with the clock, the settings, a window, the counters for cards and the dice. It lies flat and faces the side with the most players: with three, the two who sit together. With as many on each side, it is turned to the end of the table, so nobody has it upside down. On a round table it is in the middle and stays still.
 - **Life graph.** The window on the community board shows everyone's life over the game, with a point after every turn or after every board turn. Point at it to read who gained or lost what. **Counters** switches it to everyone's poison, energy and so on. It is the same for everyone, and anyone seated can switch it.
@@ -26,6 +27,20 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, and **Change seat**.
 - **Scoreboard.** Everyone's life in the corner of the screen.
 
+## Seats
+
+| | Sees hands | Can use |
+|---|---|---|
+| **Player** | their own | their own board and the community board; the host, every board |
+| **Spectator** | none | nothing |
+| **Game Master** | all | everything except the cannons |
+
+- **Swapping places:** before the game starts, open Board Settings with the gear on your board, then **Change seat**. Press **Swap** beside someone, and they are asked. Press **Move here** beside an empty place and you go at once. The two boards trade places, and you keep your color, cards, hand and playmat. On a round table this also changes the turn order.
+- **During a game seats are locked**, from **Start** or **Set turn** until **Reset for a new game**. TTS's own color menu puts you back too. You can still join late, or leave and come back to your own seat.
+- **Game Master:** the host is asked first. There can be one. Whoever has been Game Master during a game can't play until the next.
+- **A seat with someone else's cards** needs the host's yes, because you would see that hand.
+- A host who is watching can't touch the boards, but keeps the console and still lets people in.
+
 ## Importing a deck
 
 Press **Import**, paste the link to a public Archidekt deck and press **Import** again. The commander goes to its spot, the rest is shuffled face down on the Deck spot, and the deck's tokens lie in a face-up pile on the **Tokens** spot, in the bottom left corner. Drag a token off the top, or right-click and Search to choose one; a copy goes to the bottom, so the pile never runs out and dragging goes through the tokens in turn. With fewer than ten tokens, the pile holds several of each. Nothing already on your board is moved: if a spot is taken, the new cards go on a clear part of your mat.
@@ -42,7 +57,7 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 ## Playing
 
-The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The dice then clear themselves. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host sees it.
+The host presses **Start** on the console with the clock. Every seated player's cannon fires a d20, and the highest goes first; anyone tied for the highest rolls again until one player is ahead. The dice then clear themselves. The clocks start with the first turn. **Set turn** skips the roll. **Settings**, also on the console, holds the shape, players, starting life, reminder, clocks and New game. Only the host and the Game Master see it.
 
 **Reset for a new game** takes every card, counter, die and bag off the table, also from hands, and puts life, tax, damage and the clocks back to the start. Seats, playmats and what belongs to the table stay. A rewind point is saved first.
 
@@ -112,7 +127,7 @@ The server comes with Tabletop Simulator 2.0; there is nothing else to download.
 
 If it cannot connect, check that TTS is running and that step 2 is on. The full guide is `README-CLI.md` in the TTS install folder (in Steam: right-click the game, Manage, Browse local files).
 
-**Never share or commit `.tts/automation.json`:** it holds a private key for controlling the game. **Never commit a save that contains a player's Steam name:** saved panels include the names of people who were seated, so search the file first. Saves from before 2026-12-17 may also hold rikrassen's importer, which has no licence to be shared here.
+**Never share or commit `.tts/automation.json`:** it holds a private key for controlling the game. **Never commit a save that contains a player's Steam name:** saved panels include the names of people who were seated, and the table remembers their Steam IDs, so search the file for both first. Saves from before 2026-12-17 may also hold rikrassen's importer, which has no licence to be shared here.
 
 ### Working with TTS
 
@@ -124,7 +139,9 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 
 | File | Job |
 |---|---|
-| `Global/global.lua` | Events, button actions, clock tick, choosing seats, save and load |
+| `Global/global.lua` | Events, button actions, clock tick, save and load |
+| `Global/mtg/roles.lua` | Who may do what, and when seats are locked. No TTS calls |
+| `Global/mtg/seating.lua` | Joining, watching, the Game Master, swapping places and asking the host |
 | `Global/mtg/layout.lua`, `state.lua`, `clocks.lua` | Rules and geometry, no TTS calls |
 | `Global/mtg/upgrade.lua` | Where things on the boards of older saves go |
 | `Global/mtg/board.lua` | Tabletop, hand zones, panel objects |
@@ -148,7 +165,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 
 ### Still to do
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. A spectator's **Choose a seat** button has also not been seen on screen.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, swapping places, being Game Master without being the host (can they move other people's cards? TTS may need a permission switched on), changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. The spectators' strip has only been seen by showing it to a player.
 2. **Decide whether to make the Workshop item public.** It is private. The title is **Magic the Gathering: Commander Night** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
 
 Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-commander-night`. So is publishing it as a private Workshop item. **Not approved: Steam Cloud uploads.**
@@ -175,7 +192,7 @@ Each gives the reason and what it costs if wrong.
 - Settings turn to face the host's seat — readable wherever the host sits — cost if wrong: none.
 - Clock drift checked over about 70 s plus a pause, not five minutes — the clock adds real elapsed time, so error cannot build up — cost if wrong: none expected.
 - The scoreboard collapses by changing which colours may see it, not a per-player property — survives redraws — cost if wrong: all spectators share one setting.
-- People TTS seats at a colour without a seat are moved to a free seat, or to spectator — otherwise the host starts at a seat that doesn't exist — cost if wrong: none seen.
+- People TTS seats at a colour without a seat are moved to their own seat, a free one, or to spectator — otherwise the host starts at a seat that doesn't exist — cost if wrong: none seen.
 - The host answers joiners through an on-screen panel, not TTS's dialog — that dialog never reports "no" — cost if wrong: none.
 - Two people joining at once is covered by the queue test and a double-click test, not two real clients — hotseat players share one Steam ID — cost if wrong: shows up when playing with friends.
 - Bags of removed cards sit in the middle of the table, not outside it — there is no floor beyond this table, so a bag outside would fall — cost if wrong: one more thing in the middle until someone moves it.

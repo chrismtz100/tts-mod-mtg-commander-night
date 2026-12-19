@@ -1,0 +1,28 @@
+local Roles = require("mtg/roles")
+local State = require("mtg.state")
+
+test("a board is its player's, the host's and the Game Master's, never a spectator's", function()
+  eq(Roles.board("Red", false, "Red"), true); eq(Roles.board("Red", false, "Blue"), false)
+  eq(Roles.board("Blue", true, "Red"), true); eq(Roles.board("Black", false, "Red"), true)
+  eq(Roles.board("Grey", false, "Red"), false); eq(Roles.board("Grey", true, "Red"), false)
+end)
+
+test("the Game Master can't use a cannon, not even as the host", function()
+  eq(Roles.cannon("Red", false, "Red"), true); eq(Roles.cannon("Red", false, "Blue"), false)
+  eq(Roles.cannon("Blue", true, "Red"), true)
+  eq(Roles.cannon("Black", false, "Red"), false); eq(Roles.cannon("Black", true, "Red"), false)
+  eq(Roles.cannon("Grey", true, "Red"), false)
+end)
+
+test("the community board is for players and the Game Master, the console also for a host who watches", function()
+  local s = State.new(); State.addSeat(s)
+  eq({Roles.shared(s, "Red"), Roles.shared(s, "Black"), Roles.shared(s, "Grey"), Roles.shared(s, "Blue")}, {true, true, false, false})
+  eq({Roles.console("Red", false), Roles.console("Black", false), Roles.console("Grey", true), Roles.console("Grey", false)}, {false, true, true, false})
+end)
+
+test("seats are locked from the roll until a new game", function()
+  local s = State.new(); State.addSeat(s)
+  eq(Roles.locked(s, false), false); eq(Roles.locked(s, true), true)
+  s.turn = "Red"; eq(Roles.locked(s, false), true)
+  State.newGame(s); eq(Roles.locked(s, false), false)
+end)

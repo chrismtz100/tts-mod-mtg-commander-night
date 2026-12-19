@@ -12,6 +12,8 @@ local Settings = require("mtg.panels.settings")
 local LifePanel = require("mtg.panels.life")
 local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
+local Roles = require("mtg/roles") -- a slash, as for the other new files
+local Seating = require("mtg/seating")
 local Picker = require("mtg.panels.picker")
 local ImportPanel = require("mtg.panels.import")
 local ChestPanel = require("mtg.panels.chest")
@@ -52,10 +54,6 @@ local recent = {}    -- seat -> {["Blue.1"] = {n, id}}: the sum of the latest cl
 local rollOff = nil  -- {rolls = {colour -> number}} while the cannons roll for who goes first
 local chaos = false  -- a Chaos Aim shot is under way
 local aiming = {}    -- colour -> {seat, tab, shot, live = true while Free Aim catches their clicks, target} while their cannon window is open
-local promised = {}  -- seats held for someone who is about to sit down
-local choosers = {}  -- steam id -> true while that person's seat window is open
-local joining = {}   -- steam id -> true from asking for a new seat until it is settled
-local asking = {}    -- people waiting for the host's answer, first come first
 
 Mover.init(function() return s end, function(new) s = new end)
 Importer.init(function() return s end)
@@ -71,13 +69,6 @@ local function host()
   for _, p in ipairs(Player.getPlayers()) do if p.host then return p end end
 end
 
--- A seat a newcomer can take without touching anyone's board.
-local function freeSeat()
-  local taken = occupied()
-  for colour in pairs(promised) do taken[colour] = true end
-  return State.unusedSeat(s, taken, function(colour) return #Mover.cardsAt(colour) > 0 end)
-end
-
 local function context()
   local names, pictures, places, h, here = {}, {}, {}, host(), occupied()
   for colour in pairs(here) do names[colour], pictures[colour] = Player[colour].steam_name, Avatars.url(Player[colour].steam_id) end
@@ -89,17 +80,12 @@ local function context()
     sums[colour] = {}
     for from, sum in pairs(list) do sums[colour][from] = sum.n end
   end
-  local choosingSeat, hasCards, watchers = {}, {}, false
-  for _, p in ipairs(Player.getPlayers()) do
-    if choosers[p.steam_id] then choosingSeat[p.color] = true end
-    if p.color == "Grey" then watchers = true end
-  end
-  if next(choosingSeat) then -- only then: it looks at every object
-    for colour in pairs(s.seats) do hasCards[colour] = not names[colour] and #Mover.cardsAt(colour) > 0 end
-  end
-  return {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = h and h.color or "Black", settingsOpen = settingsOpen, removing = removing,
-    people = #Player.getPlayers(), collapsed = collapsed, asking = asking[1] and asking[1].name,
-    choosingSeat = choosingSeat, hasCards = hasCards, watchers = watchers, promised = promised, rolled = rolled, recent = sums, rolling = rollOff ~= nil}
+  local hostColour = h and h.color or "Black"
+  local ctx = {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = hostColour,
+    hosts = hostColour == Roles.MASTER and hostColour or hostColour .. ", " .. Roles.MASTER, settingsOpen = settingsOpen, removing = removing,
+    people = #Player.getPlayers(), collapsed = collapsed, rolled = rolled, recent = sums, rolling = rollOff ~= nil}
+  Seating.context(ctx)
+  return ctx
 end
 
 local function refreshSeat(colour) SeatPanel.update(s, colour, context()) end
@@ -242,7 +228,7 @@ local function loadCannon(player, object)
   for colour in pairs(s.seats) do
     local cannon = Layout.cannon(s, colour)
     local dx, dz = p.x - cannon.x, p.z - cannon.z
-    if dx * dx + dz * dz < 3.2 and State.canEdit(player, Player[player].host, colour) then
+    if dx * dx + dz * dz < 3.2 and Roles.cannon(player, Player[player].host, colour) then
       local done, x, z = newShot(colour, "their own die"), Layout.target(s, colour)
       Wait.frames(function()
         if object.isDestroyed() then return end
@@ -331,7 +317,7 @@ local seatActions = {
     local by, dead = clicked(a), State.isDead(s, c)
     if by == 0 then return end
     local function step()
-      if not s.seats[c] or not State.canEdit(a.actor, a.host, c) or Player[a.actor].steam_id ~= a.steam then return false end
+      if not s.seats[c] or not Roles.board(a.actor, a.host, c) or Player[a.actor].steam_id ~= a.steam then return false end
       changed(c, "life", State.setLife(s, c, s.seats[c].life + by))
       return true
     end
@@ -412,6 +398,7 @@ local function toggleClocks(a)
   if s.clocks.running then return Clocks.setRunning(s, false) end
   if s.turn then return Clocks.setRunning(s, true) end
   if rollOff then return end
+  if Mover.moving() then return tell(a.actor, "Wait until the boards have stopped moving, then press Start again.") end
   local here, colours = occupied(), {}
   for _, colour in ipairs(s.order) do if here[colour] then colours[#colours + 1] = colour end end
   if #colours == 0 then return tell(a.actor, "Nobody is sitting at the table yet.") end
@@ -466,16 +453,16 @@ local function resize(change, done, before)
   end, before)
 end
 
--- Runs the action, after asking the host first when `ask` is true.
-local function confirmed(ask, question, action)
-  local h = host()
-  if not ask or not h then return action() end
-  h.showConfirmDialog(question, action)
+-- Runs the action, after asking whoever pressed the button first when `ask` is true.
+local function confirmed(a, ask, question, action)
+  local p = Seating.person(a.steam, a.actor) or host()
+  if not ask or not p then return action() end
+  p.showConfirmDialog(question, action)
 end
 
 local function setShape(a, shape)
   if shape == s.shape then return end
-  confirmed(Mover.gameInProgress(), "Switch the table's shape? Every board moves with its cards.",
+  confirmed(a, Mover.gameInProgress(), "Switch the table's shape? Every board moves with its cards.",
     function() resize(function(new) State.setShape(new, shape) end) end)
 end
 
@@ -485,100 +472,14 @@ local function changePlayers(a, by)
     return
   end
   if #s.order >= #State.COLORS then return tell(a.actor, "The table is full at eight players.") end
-  confirmed(s.shape == "round" and Mover.gameInProgress(), "Add a seat? Every board moves with its cards.",
+  confirmed(a, s.shape == "round" and Mover.gameInProgress(), "Add a seat? Every board moves with its cards.",
     function() resize(function(new) State.addSeat(new) end) end)
 end
 
--- Choosing a seat
+-- Choosing a seat: see seating.lua
 
--- The person who asked, if they are still where they asked from.
-local function findPerson(steam, from)
-  for _, p in ipairs(Player.getPlayers()) do
-    if p.steam_id == steam and p.color == from then return p end
-  end
-end
-
--- The promise outlasts the move to the seat, in case TTS takes a moment to seat them.
-local function give(p, colour)
-  local steam = p.steam_id
-  promised[colour], choosers[steam] = true, nil
-  p.changeColor(colour)
-  Wait.time(function() promised[colour], joining[steam] = nil, nil end, 1)
-end
-
-local function sitAfter(steam, from, colour)
-  local p = findPerson(steam, from)
-  if p and not occupied()[colour] then return give(p, colour) end
-  promised[colour], joining[steam] = nil, nil
-end
-
-local function addSeatFor(steam, from)
-  local added = nil
-  resize(function(new)
-    if not findPerson(steam, from) then return end -- they left, or found a seat
-    added = State.addSeat(new)
-    if added then promised[added] = true end -- the seat is live before the move ends
-  end, function(ok)
-    if ok and added then
-      sitAfter(steam, from, added)
-    else
-      if added then promised[added] = nil end
-      joining[steam] = nil
-      local p = findPerson(steam, from)
-      if p then p.print("The table couldn't make room just now. Try again in a moment.", {r = 1, g = 0.9, b = 0.6}) end
-    end
-  end)
-end
-
-local function newSeat(a)
-  local person = findPerson(a.steam, a.actor)
-  if not person or joining[a.steam] then return end
-  if #s.order >= #State.COLORS then return person.print("The table is full.", {r = 1, g = 0.9, b = 0.6}) end
-  joining[a.steam], choosers[a.steam] = true, nil
-  if s.shape == "round" and Mover.gameInProgress() and not a.host then
-    asking[#asking + 1] = {steam = a.steam, name = person.steam_name, from = a.actor}
-    return person.print("Waiting for the host to let you in.", {r = 1, g = 0.9, b = 0.6})
-  end
-  addSeatFor(a.steam, a.actor)
-end
-
-local function sitAt(a, colour)
-  local person = findPerson(a.steam, a.actor)
-  if not person or colour == a.actor then return end
-  if not s.seats[colour] or promised[colour] or occupied()[colour] then
-    return person.print("Someone just took that seat.", {r = 1, g = 0.9, b = 0.6})
-  end
-  give(person, colour)
-end
-
--- TTS treats all spectators as one, so one of them closing the window closes it for the others.
-local function stay(a)
-  choosers[a.steam] = nil
-  if a.actor == "Grey" then
-    for _, p in ipairs(Player.getPlayers()) do if p.color == "Grey" then choosers[p.steam_id] = nil end end
-  end
-end
-
-local function answer(yes)
-  return function(a)
-    if not a.host or #asking == 0 then return end
-    local who = table.remove(asking, 1)
-    if yes then return addSeatFor(who.steam, who.from) end
-    joining[who.steam] = nil
-    local p = findPerson(who.steam, who.from)
-    if p then p.print("The host said not now.", {r = 1, g = 0.9, b = 0.6}) end
-  end
-end
-
--- TTS can seat people at colours this table has no seat for. Give them a free seat, or let them watch.
-local function seatStrays()
-  for _, p in ipairs(Player.getPlayers()) do
-    if p.color ~= "Grey" and p.color ~= "Black" and not s.seats[p.color] then
-      local seat = freeSeat()
-      if seat then give(p, seat) else p.changeColor("Grey") end
-    end
-  end
-end
+Seating.init({state = function() return s end, resize = resize, refresh = refresh,
+  locked = function() return Roles.locked(s, rollOff ~= nil) end})
 
 -- Board Settings
 
@@ -623,7 +524,7 @@ local function setRing(a, hex)
 end
 
 local function customRing(a)
-  local choice, person = choosing[a.actor], findPerson(a.steam, a.actor)
+  local choice, person = choosing[a.actor], Seating.person(a.steam, a.actor)
   if not choice or not person or not s.seats[choice.seat] then return end
   person.showColorDialog(Color.fromHex(SeatPanel.ringColour(s, choice.seat)), function(colour)
     State.setRing(s, choice.seat, State.hex(colour)) -- does nothing if the seat has gone
@@ -640,7 +541,7 @@ local function watch(steam, seat)
   end
   return person, function()
     local p = person()
-    return p ~= nil and State.canEdit(p.color, p.host, seat)
+    return p ~= nil and Roles.board(p.color, p.host, seat)
   end
 end
 
@@ -714,7 +615,7 @@ end
 local function counterSeat(a)
   local window = countering[a.actor]
   if not window or not s.seats[window.seat] then return end
-  if State.canEdit(a.actor, a.host, window.seat) then return window.seat end
+  if Roles.board(a.actor, a.host, window.seat) then return window.seat end
   tell(a.actor, "Only " .. window.seat .. " or the host can change that.")
 end
 
@@ -724,6 +625,12 @@ local function counterForPlayer(a, name)
   if State.addCounter(s, seat, name) then countering[a.actor] = nil return end
   tell(a.actor, #s.seats[seat].counters >= State.MOST_COUNTERS and "That board is full. Remove a counter first."
     or "There is already a counter with that name.")
+end
+
+-- Where things taken from the community board go: the taker's seat, or for the Game Master that of whose turn it is.
+local function takerSeat(colour)
+  if s.seats[colour] then return colour end
+  return colour == Roles.MASTER and (s.turn or s.order[1]) or nil
 end
 
 -- Where a new marker goes: at the left edge of the seat's mat, clear of other markers. but: one to overlook.
@@ -753,8 +660,9 @@ end
 -- One taken from the community board and let go of where it was: that was a click, so it goes to their mat.
 local function markerDropped(colour, object)
   if not Stock.clicked(object) then return end
-  if not s.seats[colour] then return object.destruct() end
-  local at = markerPlace(colour, object)
+  local seat = takerSeat(colour)
+  if not seat then return object.destruct() end
+  local at = markerPlace(seat, object)
   object.setPosition({at.x, at.y, at.z}); object.setRotation({0, at.yaw, 0})
 end
 
@@ -775,7 +683,7 @@ local function aimed(name)
   return function(a, ...)
     local window = aiming[a.actor]
     if not window or not s.seats[window.seat] then return end
-    if not State.canEdit(a.actor, a.host, window.seat) then return tell(a.actor, "Only " .. window.seat .. " or the host can fire that cannon.") end
+    if not Roles.cannon(a.actor, a.host, window.seat) then return tell(a.actor, "Only " .. window.seat .. " or the host can fire that cannon.") end
     local act = type(name) == "string" and seatActions[name] or name
     act(a, window.seat, ...)
   end
@@ -870,9 +778,11 @@ local screenActions = {
   importgo = startImport,
   importtab = function(a, key) if importing[a.actor] and ImportPanel.isTab(key) then importing[a.actor].tab = key end end,
   findname = typed("findname", findCard), findgo = function(a) findCard(a, true) end, findpick = pickCard,
-  sit = sitAt, newseat = newSeat, stay = stay, letin = answer(true), notnow = answer(false),
-  chooseseat = function(a) choosers[a.steam] = true end,
-  changeseat = function(a) choosing[a.actor], choosers[a.steam] = nil, true end,
+  changeseat = function(a)
+    choosing[a.actor] = nil
+    if not s.seats[a.actor] then return tell(a.actor, "Press Stop at the bottom of the screen first.") end
+    Seating.change(a)
+  end,
   ring = function(a, i) setRing(a, Picker.COLOURS[tonumber(i)]) end,
   ringreset = function(a) setRing(a, "") end,
   ringcustom = customRing,
@@ -894,11 +804,12 @@ local screenActions = {
   use = function(a) if choosing[a.actor] and choosing[a.actor].link then setMat(a, choosing[a.actor].link) end end,
   upload = uploadMat,
 }
+for name, act in pairs(Seating.actions) do screenActions[name] = act end
 
 local function removeSeat(a, colour)
   if not s.seats[colour] or #s.order < 2 then return end
   local name = Player[colour].seated and Player[colour].steam_name or colour
-  confirmed(true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
+  confirmed(a, true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
     resize(function(new) if #new.order > 1 then State.removeSeat(new, colour) end end, function()
       if not s.seats[colour] then Importer.cancel(colour) end -- before anyone can make the seat again
     end, function(go)
@@ -930,10 +841,10 @@ local hostActions = {
   startlife = function(a, life) s.startLife = tonumber(life) end,
   alarm = function(a, on) Clocks.setAlarm(s, on == "on", s.alarm.min) end,
   minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
-  newgame = function()
-    confirmed(true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, damage and clocks reset. Seats and playmats stay. Rewind can bring it back.",
+  newgame = function(a)
+    confirmed(a, true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, damage and clocks reset. Seats and playmats stay. Rewind can bring it back.",
       function()
-        resize(function(new) catchUp(); State.newGame(new) end, nil, function(go) -- after the rewind point is saved
+        resize(function(new) catchUp(); State.newGame(new) end, function(ok) if ok then Seating.fresh() end end, function(go) -- after the rewind point is saved
           for colour in pairs(s.seats) do Importer.cancel(colour) end -- or its deck would still arrive
           rollOff, shots, recent = nil, {}, {}
           Mover.clearTable()
@@ -943,17 +854,18 @@ local hostActions = {
   end,
 }
 
--- On the community board, for everyone with a seat.
+-- On the community board, for everyone with a seat and the Game Master.
 local sharedActions = {
   window = function(a, what) if Window.TABS[what] then s.window.show = what end end,
   step = function(a, what) if Window.STEPS[what] then s.window.step = what end end,
-  othercounter = function(a) countering[a.actor] = {seat = a.actor, name = "", card = true} end,
+  othercounter = function(a) countering[a.actor] = {seat = takerSeat(a.actor), name = "", card = true} end,
   take = function(a, kind) -- a die for their own mat
     if not Dice.isKind(kind) then return end
-    local x, z = Layout.target(s, a.actor)
+    local x, z = Layout.target(s, takerSeat(a.actor))
     spawnObjectData({data = Dice.data(kind, {x + math.random() * 4 - 2, 2.5, z + math.random() * 4 - 2})})
   end,
 }
+local CANNON = {cannon = true, die = true, dice = true, fire = true, cleardice = true} -- of seatActions
 local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice"}
 
 function onPanelAction(a)
@@ -966,23 +878,28 @@ function onPanelAction(a)
   for _, tag in ipairs(SHARED) do onShared = onShared or a.object.hasTag(tag) end
   local onSeat = a.object.hasTag("mtg-seat") or a.object.hasTag("mtg-importer")
   if onSeat and seatActions[name] and s.seats[colour] then
-    if State.canEdit(a.actor, a.host, colour) then
+    local may = CANNON[name] and Roles.cannon or Roles.board
+    if may(a.actor, a.host, colour) then
       seatActions[name](a, colour, parts[1], parts[2], parts[3])
+    elseif a.actor == Roles.WATCHER then
+      tell(a.actor, "You're watching, so you can't change anything.")
+    elseif a.actor == Roles.MASTER then
+      tell(a.actor, "The Game Master can't use the cannons.")
     else
       tell(a.actor, "Only " .. colour .. " or the host can change that.")
     end
     refresh()
   elseif (a.object.hasTag("mtg-console") or a.object.hasTag("mtg-settings")) and hostActions[name] then
-    if not a.host then return tell(a.actor, "Only the host can use these.") end
+    if not Roles.console(a.actor, a.host) then return tell(a.actor, "Only the host or the Game Master can use these.") end
     hostActions[name](a, parts[1])
     refresh()
-  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-picker")
+  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-strip") or a.object.hasTag("mtg-picker")
     or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")
     or a.object.hasTag("mtg-aimlayer")) then
     screenActions[name](a, parts[1])
     refresh()
   elseif onShared and sharedActions[name] then
-    if not s.seats[a.actor] then return tell(a.actor, "Take a seat first.") end
+    if not Roles.shared(s, a.actor) then return tell(a.actor, "Take a seat first.") end
     sharedActions[name](a, parts[1])
     refresh()
   end
@@ -1019,19 +936,16 @@ function tryObjectEnterContainer(container, object)
   return Tools.mayMerge(s, container, object)
 end
 
--- Forgets open Board Settings and seat requests of people who have left their colour.
+-- Forgets open windows of people who have left their colour.
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
   for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
-  for i = #asking, 1, -1 do
-    if not findPerson(asking[i].steam, asking[i].from) then joining[table.remove(asking, i).steam] = nil end
-  end
 end
 
 local function peopleChanged()
   Wait.frames(function()
-    dropLeavers(); seatStrays(); syncTurns(); refresh()
+    dropLeavers(); Seating.changed(); syncTurns(); refresh()
     for colour in pairs(occupied()) do Avatars.want(Player[colour].steam_id, refresh) end
   end, 2)
 end
@@ -1040,19 +954,18 @@ function onPlayerChangeColor(colour)
   Refill.searching(colour, nil)
   Mover.setSearching(colour, false) -- whoever sat here before may have left mid-search
   peopleChanged()
-  Wait.time(function() -- after TTS's own camera reset for a new colour
+  Wait.frames(function() -- any sooner and TTS's own camera reset for a new colour wins: see findings
     if s.seats[colour] and Player[colour].seated then View.center(s, Player[colour]) end
-  end, 0.5)
+  end, 3)
 end
 function onPlayerConnect(player)
-  choosers[player.steam_id] = true
+  Seating.joined(player)
   peopleChanged()
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false); Refill.searching(player.color, nil)
   choosing[player.color], importing[player.color], countering[player.color], aiming[player.color] = nil, nil, nil, nil
-  for i = #asking, 1, -1 do if asking[i].steam == player.steam_id then table.remove(asking, i) end end
-  joining[player.steam_id], choosers[player.steam_id] = nil, nil
+  Seating.left(player)
   peopleChanged()
 end
 
@@ -1075,6 +988,7 @@ function onObjectSearchEnd(object, colour)
 end
 
 function onSave()
+  Seating.mark()
   local saved = State.save(s)
   saved.stamp = {time = Time.time, clock = os.time()}
   return JSON.encode(saved)
@@ -1104,9 +1018,7 @@ function onLoad(saved)
     else
       Board.sync(s, true)
     end
-    if not rewound then
-      for _, p in ipairs(Player.getPlayers()) do choosers[p.steam_id] = true end
-    end
+    Seating.loaded(rewound)
     peopleChanged()
     Piles.fetch(function(message)
       local h = host()
@@ -1125,7 +1037,7 @@ function onLoad(saved)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
+MTG = {State = State, Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   Importer = Importer, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

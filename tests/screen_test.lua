@@ -62,34 +62,59 @@ test("nothing is drawn when nobody needs the seat window", function()
   eq(seats(4, {}), nil)
 end)
 
-test("a spectator who closed the window keeps a button for it", function()
-  local n = seats(4, {watchers = true})
-  eq(n.chooseseat.props.visibleTo, "Grey"); eq(n.window, nil)
-  eq(seats(4, {watchers = true, choosingSeat = {Grey = true}}).chooseseat, nil)
+test("a spectator without a window has the strip, and the Game Master their own", function()
+  local n = Seats.strip({watchers = true, choosingSeat = {}}).nodes
+  eq(n.watching.props.visibleTo, "Grey"); eq(n.mastering.props.visible, false); eq(n.status.props.text, "You're watching")
+  eq(Seats.strip({watchers = true, choosingSeat = {Grey = "welcome"}}), nil); eq(Seats.strip({choosingSeat = {}}), nil)
+  n = Seats.strip({watchers = true, choosingSeat = {}, gm = "Sam", making = "Ana"}).nodes
+  eq(n.mastering.props.visibleTo, "Black"); eq(n.status.props.text, "Making a seat for Ana...")
 end)
 
-test("only empty seats can be taken, and one with cards says so", function()
-  local n = seats(4, {names = {Red = "Sam"}, hasCards = {Blue = true}, promised = {White = true}, choosingSeat = {Red = true, Grey = true}})
-  eq(n["sit.Red"], nil); eq(n["sit.White"], nil); eq(n["sit.Blue"] ~= nil and n["sit.Green"] ~= nil, true)
+test("the welcome window has three choices and says who is Game Master", function()
+  local n = seats(4, {choosingSeat = {Grey = "welcome"}})
+  eq(n.play ~= nil and n.watch ~= nil and n.gm ~= nil and n.chooseseat ~= nil, true); eq(n.window, nil)
+  eq(n.welcome.props.visibleTo, "Grey")
+  eq(seats(4, {choosingSeat = {Grey = "welcome"}, gm = "Sam"})["gm.2"].props.text, "Sam")
+end)
+
+test("a newcomer can sit at empty seats, a player can swap or move", function()
+  local all = {names = {Red = "Sam", Orange = "Ana"}, hasCards = {Blue = true}, promised = {White = true}, choosingSeat = {Red = "list", Grey = "list"}}
+  local n = seats(5, all)
+  eq(n["sit.Red"], nil); eq(n["sit.White"], nil); eq(n["move.White"], nil)
+  eq(n["sit.Blue"].props.visibleTo, "Grey"); eq(n["move.Blue"].props.visibleTo, "Red")
+  eq(n["swap.Orange"].props.visibleTo, "Red"); eq(n["taken.Orange"].props.visibleTo, "Grey")
+  eq(n["swap.Red"].props.visible, false); eq(n["you.Red"].props.visibleTo, "Red")
   eq(n["who.Red"].props.text, "Sam"); eq(n["who.Blue"].props.text, "empty, has cards"); eq(n["who.Green"].props.text, "empty")
-  eq(n.window.props.visibleTo, "Red, Grey")
-  eq(n["you.Red"].props.visibleTo, "Red"); eq(n["taken.Red"].props.visibleTo, "Grey")
-  eq(n.stay.props.visibleTo, "Red"); eq(n["stay.watch"].props.visibleTo, "Grey")
+  eq(n.window.props.visibleTo, "Red, Grey"); eq(n.locked.props.visible, false)
+  eq(n.stay.props.visibleTo, "Red"); eq(n.back.props.visibleTo, "Grey")
+end)
+
+test("during a game nobody is offered a swap or a move, but newcomers can still sit", function()
+  local n = seats(4, {names = {Red = "Sam", Blue = "Ana"}, choosingSeat = {Red = "list", Grey = "list"}, locked = true})
+  eq({n["swap.Blue"], n["move.White"]}, {}); eq(n["sit.White"].props.visibleTo, "Grey"); eq(n.locked.props.visibleTo, "Red")
+end)
+
+test("each person asked to swap sees only their own question", function()
+  local n = seats(4, {swaps = {Blue = "Ana", White = "Bo"}})
+  eq(n["swapask.Blue"].props.visibleTo, "Blue"); eq(n["swapask.White"].props.visibleTo, "White")
+  eq(n["swapwho.Blue"].props.text, "Ana wants to swap places with you.")
 end)
 
 test("a full table has no New seat button", function()
-  eq(seats(7, {choosingSeat = {Grey = true}}).newseat ~= nil, true)
-  local n = seats(8, {choosingSeat = {Grey = true}})
+  eq(seats(7, {choosingSeat = {Grey = "list"}}).newseat ~= nil, true)
+  local n = seats(8, {choosingSeat = {Grey = "list"}})
   eq(n.newseat, nil); eq(n.full ~= nil, true)
 end)
 
 test("the host is asked about one joiner at a time", function()
   local n = seats(4, {asking = "Sam"})
-  eq(n.ask.props.visibleTo, "Red"); eq(n.question.props.text:find("Sam") ~= nil, true)
+  eq(n.ask.props.visibleTo, "Red"); eq(n.question.props.text, "Sam wants to join.")
+  eq(seats(4, {asking = "Sam", askingFor = "sit", askingSeat = "Blue"}).question.props.text, "Sam wants to sit at Blue.")
+  eq(seats(4, {asking = "Sam", askingFor = "gm"}).question.props.text, "Sam wants to be Game Master.")
 end)
 
 test("the seat window's control names are ones TTS accepts", function()
-  for id in pairs(seats(8, {choosingSeat = {Grey = true, Red = true}, asking = "x", watchers = true})) do
+  for id in pairs(seats(8, {choosingSeat = {Grey = "welcome", Red = "list"}, asking = "x", swaps = {Blue = "y"}})) do
     if not id:match("^[%w%._%-]+$") then error("bad name " .. id) end
   end
 end)
@@ -141,11 +166,11 @@ end)
 -- Positions count from inside the border, so the border must not eat into the far margins.
 test("every window leaves as much room on the right as on the left, and some below", function()
   local s = game(3)
-  local all = {names = {}, choosingSeat = {Red = true}, hasCards = {}, promised = {}, asking = "Sam", host = "Red"}
+  local all = {names = {}, choosingSeat = {Red = "list", Grey = "welcome"}, hasCards = {}, promised = {}, asking = "Sam", swaps = {Blue = "Ana"}, host = "Red"}
   local seats = Seats.document(s, all)
   local settings = require("mtg.panels.settings")
   for name, c in pairs({
-    board = {Picker.document({Red = {seat = "Red"}}), "root"}, window = {seats, "window"}, ask = {seats, "ask"},
+    board = {Picker.document({Red = {seat = "Red"}}), "root"}, window = {seats, "window"}, ask = {seats, "ask"}, welcome = {seats, "welcome"}, swap = {seats, "swapask.Blue"},
     settings = {settings.document(s, {names = {}, host = "Red"}), "root"},
     import = {require("mtg.panels.import").document({Red = {}}), "root"},
     find = {require("mtg.panels.import").document({Red = {tab = "card"}}), "root"},

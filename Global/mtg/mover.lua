@@ -109,7 +109,7 @@ local function cardsInFlight()
 end
 
 local function everyoneBut(colour)
-  local out = {"Grey", "Black"}
+  local out = {"Grey"} -- the Game Master sees every hand anyway
   for _, c in ipairs(State.COLORS) do if c ~= colour then out[#out + 1] = c end end
   return out
 end
@@ -226,6 +226,9 @@ function Mover.alone(work, done)
   Wait.time(function() if not begun then release() end end, STORE_MOST)
   return true
 end
+
+-- Whether boards are moving or about to.
+function Mover.moving() return busy or #queue > 0 end
 
 -- Runs fn now, or as soon as the move under way is over.
 function Mover.whenIdle(fn)
