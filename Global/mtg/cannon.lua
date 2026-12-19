@@ -18,6 +18,14 @@ local SLOW = 2              -- inches and radians a second: below both, a die ha
 local HOLD = 0.25           -- seconds every die must be that slow, its number unchanged, before they are read
 local PATIENCE = 6          -- seconds to wait for that
 
+local painted = {} -- seat -> the place in Dice.COLOURS of its last shot's colour
+
+-- The colour of this seat's next shot, never the same twice in a row. All the dice in a shot share it.
+function Cannon.colour(seat)
+  painted[seat] = Dice.nextColour(painted[seat])
+  return Dice.COLOURS[painted[seat]]
+end
+
 -- How fast a shot must leave to land `distance` away.
 function Cannon.speed(distance)
   return math.sqrt(GRAVITY * distance * distance / (distance + DROP))
@@ -86,11 +94,11 @@ end
 
 -- job: seat, kind, count, cannon {x, z, yaw}, x and z (where to), done(values).
 function Cannon.fire(job)
-  local dice, launched = {}, 0
+  local dice, launched, colour = {}, 0, Cannon.colour(job.seat)
   for i = 1, job.count do
     Wait.time(function()
       local x, y, z = Cannon.mouth(job.cannon)
-      spawnObjectData({data = Dice.data(job.kind, {x, y, z}, {Cannon.SHOT}, job.seat), callback_function = function(o)
+      spawnObjectData({data = Dice.data(job.kind, {x, y, z}, {Cannon.SHOT}, job.seat, colour), callback_function = function(o)
         dice[#dice + 1] = o
         Wait.condition(function()
           Wait.frames(function() -- a new object can't be pushed at once

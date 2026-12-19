@@ -241,6 +241,7 @@ local function loadCannon(player, object)
       local done, x, z = newShot(colour, "their own die"), Layout.target(s, colour)
       Wait.frames(function()
         if object.isDestroyed() then return end
+        object.setColorTint(Cannon.colour(colour))
         Cannon.shoot(object, cannon, x, z)
         Cannon.recoil(colour, cannon)
         Cannon.whenStill({object}, done)

@@ -1050,6 +1050,26 @@ play("the cannon fires the chosen dice and says what they show", function(w)
   eq(MTG.state().seats.Red.die, "d6") -- closed: the window's buttons do nothing for Red now
 end)
 
+play("every shot has a new colour, the same on all its dice, and so does a die of your own", function(w)
+  local _, bo = table2(w)
+  local last
+  for _ = 1, 10 do
+    w.click(bo, "mtg-seat", "fire"); w.pass(5)
+    local dice = getObjectsWithTag("cannon-shot")
+    local c = dice[1].data.ColorDiffuse
+    for _, d in ipairs(dice) do eq(d.data.ColorDiffuse, c) end
+    eq(c.r ~= nil and not (last and last.r == c.r and last.g == c.g and last.b == c.b), true)
+    last = c
+  end
+  local cannon = MTG.Layout.cannon(MTG.state(), "Blue")
+  local die = w.object({type = "Dice", x = cannon.x, z = cannon.z})
+  for _ = 1, 10 do
+    local before = die.tint
+    die.setPosition({cannon.x, 1, cannon.z}); onObjectDrop("Blue", die); w.pass(8)
+    eq(die.tint ~= nil and die.tint ~= before, true)
+  end
+end)
+
 play("Clear dice takes the dice on that board that came out of a cannon, and no others", function(w)
   local host, bo = table2(w)
   local seats = MTG.Layout.compute(MTG.state()).seats
