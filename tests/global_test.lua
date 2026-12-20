@@ -2005,6 +2005,18 @@ end)
 
 local function ghosts() return #getObjectsWithTag("mtg-ghost") end
 local function cannonTab(w, p, tab) w.click(p, "mtg-seat", "cannon"); w.click(p, "mtg-cannonwin", "aimtab." .. tab) end
+
+play("the cannon sends each person only what changed, in one edit", function(w)
+  local host = table2(w)
+  w.click(host, "mtg-seat", "cannon")
+  eq({w.seen["Red.aimtitle.text"], w.seen["Red.aimn.text"], w.seen["Red.aimlive.label"]}, {"Dice cannon · Red", "× 1", "Start aiming"})
+  local lit = w.seen["Red.aimtab.dice.background"]
+  eq(lit ~= nil and lit ~= w.seen["Red.aimtab.free.background"], true)
+  w.edits, w.sets = 0, 0
+  w.click(host, "mtg-cannonwin", "aimdie.d6"); w.click(host, "mtg-cannonwin", "aimdice.1")
+  eq({w.edits, w.sets, w.seen["Red.aimn.text"], w.seen["Red.aimdie.d6.background"]}, {2, 0, "× 2", lit})
+  w.edits = 0; MTG.refresh(); eq(w.edits, 0)
+end)
 local function takeAim(w, p, kind)
   cannonTab(w, p, "free"); w.click(p, "mtg-cannonwin", "aimshot." .. kind); w.click(p, "mtg-cannonwin", "aimlive")
 end

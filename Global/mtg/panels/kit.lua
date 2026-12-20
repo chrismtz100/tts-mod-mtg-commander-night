@@ -138,12 +138,53 @@ function Kit.show(ui, key, doc, placement)
   shown[key], scales[key] = doc, size
 end
 
+-- What each colour was last sent by Kit.personal: owner key -> {drawn = Kit.timesDrawn then, [colour] = {["op|id|name"] = value}}
+local personal = {}
+
 function Kit.hide(ui, key)
   if shown[key] then ui.setDocument(""); shown[key] = nil end
+  personal[key] = nil
 end
 
 -- What was shown for this key is gone, or may be.
-function Kit.forget(key) shown[key] = nil end
+function Kit.forget(key) shown[key], personal[key] = nil, nil end
+
+-- One colour's own values on a document shown with Kit.show. set(id, name, value) and style(id, name, value) gather
+-- what differs from what was last sent, and send() sends it as one edit. TTS takes 10 to 60 ms for each setProperty or
+-- setStyle, but one edit carries many changes for little more (measured 2026-12-20). If TTS refuses the edit (a picture
+-- it won't take), each change goes alone, and one it refuses is set to "" and not tried again until it changes.
+-- After a document is drawn anew everything is sent again.
+function Kit.personal(ui, key, colour)
+  local p = personal[key]
+  if not p or p.drawn ~= Kit.timesDrawn(key) then p = {drawn = Kit.timesDrawn(key)}; personal[key] = p end
+  local was = p[colour] or {}
+  p[colour] = was
+  local edits, me = {}, {}
+  local function add(op, id, name, value)
+    local k = op .. "|" .. id .. "|" .. name
+    if was[k] == value then return end
+    was[k] = value
+    edits[#edits + 1] = {op = op, id = id, name = name, value = value}
+  end
+  function me.set(id, name, value) add("property", id, name, value) end
+  function me.style(id, name, value) add("style", id, name, value) end
+  function me.send()
+    if #edits == 0 then return end
+    local only = {player_color = colour}
+    if #edits <= 128 and pcall(ui.edit, edits, only) then return end
+    for _, e in ipairs(edits) do
+      local apply = e.op == "style" and ui.setStyle or ui.setProperty
+      if not pcall(apply, e.id, e.name, e.value, only) then pcall(apply, e.id, e.name, "", only) end
+    end
+  end
+  return me
+end
+
+-- Sends this colour's value again next time, as for a control put in anew.
+function Kit.unsent(key, colour, id, name)
+  local p = personal[key]
+  if p and p[colour] then p[colour]["property|" .. id .. "|" .. name] = nil end
+end
 
 function Kit.flat(width, height, scale)
   return {space = "object", width = width, height = height, position = {0, 0.61, 0}, rotation = {90, 0, 0},

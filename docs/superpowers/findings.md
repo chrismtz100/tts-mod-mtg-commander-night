@@ -457,6 +457,10 @@ Checked in TTS, alone: pages 1 and 21, all eight pictures showing on each. Not c
 
 Checked in TTS, alone: paging Prebuilts, going between tabs, the card back. Not checked: someone who isn't the host.
 
+The same is now `Kit.personal`, used by the Import window and the dice cannon. The cannon set 3 properties and about 15 button colours one at a time on every refresh while it was open, about 80 ms. Now picking a die or how many takes 42 to 45 ms, as much as a refresh with it closed. Its tabs still take about 130 ms: that is showing and hiding their controls, not these values.
+
+Other windows timed the same day, with 2 seats unless said: the base refresh 50 to 70 ms (90 to 105 at 6 seats, half of it `Kit.diff` on documents that didn't change); the board picker 342 ms for a page, 4 pictures in one edit taking 131 ms, and 297 ms to close; adding a seat 600 to 800 ms, every seat panel drawn anew at about 100 ms each; the library window 55 to 140 ms an action; the card window 8 to 33 ms; Draw 7 176 ms.
+
 ## Shared piles load on a click (2026-12-19)
 
 The four shared piles made a new table slow to open, so each is now loaded by **Click to load** in its place. A table that already has piles keeps them.

@@ -129,55 +129,23 @@ function ImportPanel.document(windows)
   return d
 end
 
--- What each person was last sent, so that only changes go out: colour -> {["id|name"] = value}. TTS takes 10 to 60 ms
--- for each setProperty, but one edit carries many changes for little more (measured 2026-12-20). A text box is sent
--- what the script has for it when that changes, as before, not each time.
-local sent, drawnAt = {}, nil
-
--- Sends one person's changes as one edit. If TTS refuses it (a picture it won't take), each goes alone, and a
--- refused picture is left blank.
-local function send(ui, colour, edits, was)
-  if #edits == 0 then return end
-  local only = {player_color = colour}
-  local ok = #edits <= 128 and pcall(ui.edit, edits, only)
-  if ok then return end
-  for _, e in ipairs(edits) do
-    if not pcall(ui.setProperty, e.id, e.name, e.value, only) then
-      pcall(ui.setProperty, e.id, e.name, "", only)
-      was[e.id .. "|" .. e.name] = ""
-    end
-  end
-end
-
 -- view(window) gives what that person sees: {link, back, preview, tokens, status, busy, find, found, findNote, pre}. pre is the
 -- Prebuilts tab: {find, note, decks (those on this page), page, pages}. Only the tab someone has open is filled in.
 function ImportPanel.update(windows, view)
   local o = Board.panelObject("import")
   if not o then return end
-  if not next(windows) then sent = {}; return Kit.hide(o.VisualUI, o.guid) end
+  if not next(windows) then return Kit.hide(o.VisualUI, o.guid) end
   local d = ImportPanel.document(windows)
   Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = d.nodes.root.style.height})
-  if Kit.timesDrawn(o.guid) ~= drawnAt then sent, drawnAt = {}, Kit.timesDrawn(o.guid) end -- drawn anew: send everything
-  for colour in pairs(sent) do if not windows[colour] then sent[colour] = nil end end
   for colour, window in pairs(windows) do
-    local v, tab, edits = view(window), window.tab or "deck", {}
-    local was = sent[colour] or {}
-    sent[colour] = was
-    local function set(id, name, value)
-      local key = id .. "|" .. name
-      if was[key] == value then return end
-      was[key] = value
-      edits[#edits + 1] = {op = "property", id = id, name = name, value = value}
-    end
+    local v, tab = view(window), window.tab or "deck"
+    local mine = Kit.personal(o.VisualUI, o.guid, colour) -- only what changed, in one edit
+    local set = mine.set
     if tab == "deck" then
       set("importlink." .. colour, "value", v.link); set("importback." .. colour, "value", v.back)
       set("importtokens", "value", v.tokens)
       set("importstatus", "text", v.status); set("importgo", "enabled", not v.busy)
-      if was["backpreview|image"] ~= v.preview then -- alone, since TTS refuses some links
-        local ok = pcall(o.VisualUI.setProperty, "backpreview", "image", v.preview, {player_color = colour})
-        if not ok then pcall(o.VisualUI.setProperty, "backpreview", "image", "", {player_color = colour}) end
-        was["backpreview|image"] = v.preview
-      end
+      set("backpreview", "image", v.preview) -- TTS refuses some links: then it is left blank
     elseif tab == "card" then
       set("findname." .. colour, "value", v.find); set("findstatus", "text", v.findNote)
       for i = 1, Finder.MOST do
@@ -198,7 +166,7 @@ function ImportPanel.update(windows, view)
       set("prepages", "text", v.pre.pages > 0 and "Page " .. v.pre.page .. " of " .. v.pre.pages or "")
       set("prepage.back", "enabled", v.pre.page > 1); set("prepage.next", "enabled", v.pre.page < v.pre.pages)
     end
-    send(o.VisualUI, colour, edits, was)
+    mine.send()
   end
 end
 
@@ -208,7 +176,7 @@ local PAGE_OF = {importlink = "page.deck", importback = "page.deck", findname = 
 function ImportPanel.renew(windows, field, colour)
   local o, id = Board.panelObject("import"), field .. "." .. colour
   if not o or not windows[colour] then return end
-  if sent[colour] then sent[colour][id .. "|value"] = nil end -- the new box is empty until it is sent its text
+  Kit.unsent(o.guid, colour, id, "value") -- the new box is empty until it is sent its text
   o.VisualUI.edit({{op = "remove", id = id}, {op = "add", id = id, parent = PAGE_OF[field], value = ImportPanel.document(windows).nodes[id]}})
 end
 

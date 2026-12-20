@@ -91,11 +91,11 @@ function CannonPanel.update(aiming, s, names, over)
   for colour, window in pairs(aiming) do
     local seat = s.seats[window.seat]
     if seat then
-      local to = {player_color = colour}
-      local function light(id, on) o.VisualUI.setStyle(id, "background", on and ON or OFF, to) end
-      o.VisualUI.setProperty("aimtitle", "text", "Dice cannon · " .. window.seat, to)
-      o.VisualUI.setProperty("aimn", "text", "× " .. seat.dice, to)
-      o.VisualUI.setProperty("aimlive", "label", window.live and "Stop aiming" or "Start aiming", to)
+      local mine = Kit.personal(o.VisualUI, o.guid, colour) -- only what changed, in one edit
+      local function light(id, on) mine.style(id, "background", on and ON or OFF) end
+      mine.set("aimtitle", "text", "Dice cannon · " .. window.seat)
+      mine.set("aimn", "text", "× " .. seat.dice)
+      mine.set("aimlive", "label", window.live and "Stop aiming" or "Start aiming")
       for _, tab in ipairs(TABS) do light("aimtab." .. tab[1], window.tab == tab[1]) end
       for _, kind in ipairs(Dice.KINDS) do light("aimdie." .. kind, seat.die == kind) end
       for _, kind in ipairs(FreeAim.KINDS) do light("aimshot." .. kind, window.shot == kind) end
@@ -104,6 +104,7 @@ function CannonPanel.update(aiming, s, names, over)
           if target ~= window.seat then light("aimtarget." .. target .. "." .. window.seat, window.target == target) end
         end
       end
+      mine.send()
     end
   end
 end
