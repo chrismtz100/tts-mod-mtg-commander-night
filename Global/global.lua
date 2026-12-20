@@ -10,7 +10,6 @@ local SeatPanel = require("mtg.panels.seat")
 local Console = require("mtg.panels.console")
 local Settings = require("mtg.panels.settings")
 local LifePanel = require("mtg.panels.life")
-local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
 local Roles = require("mtg/roles") -- a slash, as for the other new files
 local Seating = require("mtg/seating")
@@ -37,6 +36,7 @@ local Importer = require("mtg.importer")
 local Prebuilts = require("mtg/prebuilts") -- new files need slashes in this save: see findings
 local Cards = require("mtg.cards")
 local Cardplay = require("mtg/cardplay")
+local Library = require("mtg/library")
 local Mats = require("mtg.mats")
 local Frame = require("mtg/frame") -- a slash, as for the other new files
 local View = require("mtg.view")
@@ -46,7 +46,6 @@ local flash = false -- flips each second while someone is late
 local blink = false -- flips each half second while someone has no life left
 local settingsOpen = false
 local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
-local collapsed = {} -- colours that folded their scoreboard away
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
 local linkTries = 0  -- links entered so far
 local importing = {} -- colour -> {seat, link, tokens, note, tab, find, found, findNote, search, preFind, prePage, preProblem, preFresh} while their Import window is open
@@ -85,7 +84,7 @@ local function context()
   local hostColour = h and h.color or "Black"
   local ctx = {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = hostColour,
     hosts = hostColour == Roles.MASTER and hostColour or hostColour .. ", " .. Roles.MASTER, settingsOpen = settingsOpen, removing = removing,
-    people = #Player.getPlayers(), collapsed = collapsed, rolled = rolled, recent = sums, rolling = rollOff ~= nil, background = View.shown()}
+    rolled = rolled, recent = sums, rolling = rollOff ~= nil, background = View.shown()}
   Seating.context(ctx)
   return ctx
 end
@@ -135,8 +134,8 @@ local function refresh()
   Console.update(s, ctx)
   Settings.update(s, ctx)
   LifePanel.update(s, ctx)
-  Scores.update(s, ctx)
   Seats.update(s, ctx)
+  Library.update(s)
   Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end,
     function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
   ImportPanel.update(importing, importView)
@@ -208,6 +207,8 @@ local function nameOf(colour) return Player[colour].seated and Player[colour].st
 local function tellAll(message)
   for _, p in ipairs(Player.getPlayers()) do p.print(message, {r = 1, g = 0.9, b = 0.6}) end
 end
+
+Library.init({state = function() return s end, tell = tell, tellAll = tellAll, nameOf = nameOf, refresh = refresh})
 
 -- Starts a new result for this seat. Returns what to call with the dice's values.
 local function newShot(colour, what)
@@ -355,6 +356,7 @@ local seatActions = {
   partner = function(a, c) State.setPartner(s, c, not s.seats[c].partner) end,
   draw = function(a, c) if not Tools.draw(s, c) then tell(a.actor, "Your deck spot is empty.") end end,
   untap = function(a, c) Tools.untap(s, c) end,
+  opening = Library.opening, -- see library.lua
   board = function(a, c) choosing[a.actor] = {seat = c, page = Picker.pageOf(s.seats[c].mat, c)} end,
   ["import"] = function(a, c)
     if importing[a.actor] and importing[a.actor].seat == c then return end
@@ -447,7 +449,6 @@ local function blinkSkulls()
   local ctx = context()
   for _, colour in ipairs(dead) do SeatPanel.update(s, colour, ctx) end
   LifePanel.update(s, ctx)
-  Scores.update(s, ctx)
 end
 
 -- Table settings
@@ -852,7 +853,6 @@ local screenActions = {
   ring = function(a, i) setRing(a, Picker.COLOURS[tonumber(i)]) end,
   ringreset = function(a) setRing(a, "") end,
   ringcustom = customRing,
-  scores = function(a, what) collapsed[a.actor] = what == "hide" or nil end,
   overlay = function(a, way)
     if not choosing[a.actor] then return end
     State.setOverlay(s, choosing[a.actor].seat, way == "on")
@@ -919,7 +919,7 @@ local hostActions = {
         resize(function(new) catchUp(); State.newGame(new) end, function(ok) if ok then Seating.fresh() end end, function(go) -- after the rewind point is saved
           for colour in pairs(s.seats) do Importer.cancel(colour) end -- or its deck would still arrive
           rollOff, shots, recent = nil, {}, {}
-          Mover.clearTable()
+          Mover.clearTable(); Library.reset()
           go()
         end)
       end)
@@ -947,7 +947,9 @@ local CANNON = {cannon = true, die = true, dice = true, fire = true, cleardice =
 local SHARED = {"mtg-console", "mtg-window", "mtg-shelf", "mtg-dice", "mtg-piles"}
 
 function onPanelAction(a)
-  if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil; return end
+  if a.event == "pointer-up" or a.event == "pointer-exit" then holds[a.steam] = nil end
+  if a.object.hasTag("mtg-libwindow") then return Library.action(a) end -- cards are dragged there
+  if a.event == "pointer-up" or a.event == "pointer-exit" or a.event == "pointer-enter" then return end
   if a.object.hasTag("mtg-cardwindow") then return Cardplay.action(a) end
   local parts = {}
   for part in a.id:gmatch("[^%.]+") do parts[#parts + 1] = part end
@@ -972,7 +974,7 @@ function onPanelAction(a)
     if not Roles.console(a.actor, a.host) then return tell(a.actor, "Only the host or the Game Master can use these.") end
     hostActions[name](a, parts[1])
     refresh()
-  elseif screenActions[name] and (a.object.hasTag("mtg-scores") or a.object.hasTag("mtg-join") or a.object.hasTag("mtg-strip") or a.object.hasTag("mtg-picker")
+  elseif screenActions[name] and (a.object.hasTag("mtg-join") or a.object.hasTag("mtg-strip") or a.object.hasTag("mtg-picker")
     or a.object.hasTag("mtg-import") or a.object.hasTag("mtg-counters") or a.object.hasTag("mtg-cannonwin")
     or a.object.hasTag("mtg-aimlayer")) then
     screenActions[name](a, parts[1])
@@ -1030,7 +1032,7 @@ end
 local function dropLeavers()
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
-  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then Cardplay.left(colour); choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
+  for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then Cardplay.left(colour); Library.left(colour); choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
 end
 
 local function peopleChanged()
@@ -1054,7 +1056,7 @@ function onPlayerConnect(player)
 end
 function onPlayerDisconnect(player)
   Mover.setSearching(player.color, false); Refill.searching(player.color, nil)
-  Cardplay.left(player.color)
+  Cardplay.left(player.color); Library.left(player.color)
   choosing[player.color], importing[player.color], countering[player.color], aiming[player.color] = nil, nil, nil, nil
   Seating.left(player)
   peopleChanged()
@@ -1067,7 +1069,7 @@ function onObjectSpawn(object)
   if object.type ~= "Card" and object.type ~= "Deck" then return end
   Wait.frames(function() 
     if object.isDestroyed() then return end
-    Tools.fitCard(object); Tools.liftImported(s, object)
+    Tools.fitCard(object); Tools.liftImported(s, object); Library.offer(object)
   end, 2)
 end
 
@@ -1103,7 +1105,7 @@ function onLoad(saved)
   Ghost.recover()
   allowRewindStore() -- Rewind may have been used during a move or a shot, which hold new points back
   Wait.frames(function() -- after setTable, the new zones are listed a frame later
-    for _, o in ipairs(getObjects()) do Tools.fitCard(o) end
+    for _, o in ipairs(getObjects()) do Tools.fitCard(o); Library.offer(o) end
     if before then
       Mover.carry(before, Upgrade.new(board, not stamp, function(colour) return s.seats[colour].partner end))
     else
@@ -1128,7 +1130,7 @@ function onLoad(saved)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Cardplay = Cardplay, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
+MTG = {State = State, Cardplay = Cardplay, Library = Library, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   View = View, Importer = Importer, Prebuilts = Prebuilts, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

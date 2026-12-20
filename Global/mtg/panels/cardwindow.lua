@@ -278,7 +278,7 @@ function CardWindow.document(view)
   return d
 end
 
--- Left of the scoreboard, and below TTS's own menu.
+-- Left of TTS's list of players, and below its menu.
 function CardWindow.update(view)
   local o = Board.cardWindow(view.colour)
   if not o then return end

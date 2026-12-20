@@ -1,5 +1,4 @@
 local Kit = require("mtg.panels.kit")
-local Scores = require("mtg.panels.scores")
 local Seats = require("mtg.panels.seats")
 local Picker = require("mtg.panels.picker")
 local State = require("mtg.state")
@@ -25,30 +24,6 @@ end)
 test("a taken or promised seat is never given away", function()
   local s = game(2)
   eq(State.unusedSeat(s, {Red = true, Blue = true}, none), nil)
-end)
-
-test("the scoreboard lists seats in turn order with life and names", function()
-  local s = game(4); State.setLife(s, "Blue", 17); s.turn = "Blue"
-  local n = Scores.document(s, {names = {Blue = "Sam"}, collapsed = {}}).nodes
-  for i, c in ipairs(s.order) do
-    eq(n["life." .. i].props.text, tostring(s.seats[c].life)); eq(n["name." .. i].props.text, c == "Blue" and "Sam" or c)
-    eq(n["turn." .. i].props.visible, c == "Blue")
-  end
-  eq(n["life.5"], nil)
-  s.seats[s.order[1]].life = 10
-  n = Scores.document(s, ctx or {names = {}, collapsed = {}}).nodes
-  eq({n["life.1"].style.color, n["life.2"].style.color}, {require("mtg.panels.seat").HEALTH[2].text, "#ffffff"})
-  s.seats[s.order[1]].life = 0
-  n = Scores.document(s, {names = {}, collapsed = {}}).nodes
-  eq({n["life.1"].props.visible, n["skull.1"].props.visible, n["life.2"].props.visible, n["skull.2"].props.visible}, {false, true, true, false})
-end)
-
-test("collapsing hides the rows for that colour only", function()
-  local n = Scores.document(game(2), {names = {}, collapsed = {Red = true}}).nodes
-  eq(n.rows.props.visibleTo:find("Red"), nil); eq(n.rows.props.visibleTo:find("Blue") ~= nil, true)
-  eq(n["scores.show"].props.visibleTo, "Red"); eq(n["scores.hide"].props.visibleTo:find("Red"), nil)
-  n = Scores.document(game(2), {names = {}, collapsed = {}}).nodes
-  eq(n["scores.show"].props.visible, false); eq(n.rows.props.visible, true)
 end)
 
 local function seats(n, ctx)

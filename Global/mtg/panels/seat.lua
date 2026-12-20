@@ -250,6 +250,21 @@ local function drawCounters(d, seat, recent)
   end
 end
 
+-- Between life and Draw, until the first hand is kept or the player's first turn is over.
+local OPEN_X, OPEN_W = (WIDTH + 200) / 2 + 10, 118
+local function drawOpening(d, seat, y, h)
+  if seat.opening == "kept" or seat.turns > 0 then return end
+  if seat.opening == "new" then
+    Kit.button(d, "opening.draw", OPEN_X, y, OPEN_W, h, "Draw 7", 30, {background = "#4f6f3a", fontStyle = "bold"}, "Draw your opening hand")
+    return
+  end
+  local half, owed = (h - 6) / 2, State.owed(seat)
+  Kit.button(d, "opening.keep", OPEN_X, y, OPEN_W, half, owed > 0 and "Keep " .. State.HAND - owed or "Keep", 24, {background = "#4f6f3a", fontStyle = "bold"},
+    owed > 0 and "Choose " .. owed .. " to put on the bottom, and keep the rest" or "Keep this hand")
+  Kit.button(d, "opening.mulligan", OPEN_X, y + half + 6, OPEN_W, half, "Mulligan", 23, nil,
+    seat.mulligans == 0 and "Shuffle this hand back and draw 7 more. The first one is free" or "Shuffle this hand back and draw 7 more. You keep one card fewer")
+end
+
 -- Your life, in the middle of the board: clicked like the damage, or held to go on. What was just lost shows on its left, what
 -- was gained on its right, so the number stays in the middle.
 local LIFE_W = 200
@@ -336,6 +351,7 @@ function SeatPanel.document(s, colour, ctx)
     {fontStyle = "bold", textAlign = "center", color = late and "#ff8b7e" or mine and "#ffffff" or "#978a7a"})
 
   drawLife(d, s, colour, ctx, y, h)
+  drawOpening(d, seat, y, h)
   Kit.button(d, "board", ROW_START, y, 86, h, "", 36, nil, "Board Settings")
   Kit.button(d, "draw", LEFT_END - 550, y, 130, h, "Draw", 40)
   Kit.button(d, "untap", LEFT_END - 410, y, 140, h, "Untap", 40)

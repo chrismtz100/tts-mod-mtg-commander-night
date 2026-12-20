@@ -27,6 +27,21 @@ test("a life change edits only the life number", function()
   eq(Kit.diff(before, panel(s, "Red")), {{op = "property", id = "life", name = "label", value = "33"}})
 end)
 
+test("a control put in another container is moved there, and the others of that container after it, in order", function()
+  local function doc(inA, inB)
+    local d = Kit.new("t", 100, 100)
+    for _, parent in ipairs({"a", "b"}) do Kit.box(d, parent, 0, 0, 10, 10, "#000000") end
+    for _, list in ipairs({{"a", inA}, {"b", inB}}) do
+      d.parent = list[1]
+      for _, id in ipairs(list[2]) do Kit.box(d, id, 0, 0, 1, 1, "#ffffff") end
+    end
+    return d
+  end
+  eq(Kit.diff(doc({"x", "y"}, {"z"}), doc({"y"}, {"z", "x"})),
+    {{op = "move", id = "y", parent = "a"}, {op = "move", id = "z", parent = "b"}, {op = "move", id = "x", parent = "b"}})
+  eq(Kit.diff(doc({"x", "y"}, {}), doc({"y", "x"}, {})), {{op = "move", id = "y", parent = "a"}, {op = "move", id = "x", parent = "a"}})
+end)
+
 test("a different set of controls needs a whole new document", function()
   local s = game(2)
   local before = panel(s, "Red")

@@ -34,6 +34,14 @@ local function world()
           local node = o.doc and o.doc.nodes[e.id]
           if e.op == "remove" then w.renewed[#w.renewed + 1] = e.id end
           if e.op == "remove" or e.op == "add" then o.doc.nodes[e.id], node = e.value, nil end
+          if e.op == "move" and node then -- out of its container, and last into the one named
+            for _, other in pairs(o.doc.nodes) do
+              for i, child in ipairs(other.children or {}) do if child == e.id then table.remove(other.children, i); break end end
+            end
+            local into = o.doc.nodes[e.parent]
+            into.children = into.children or {}
+            into.children[#into.children + 1], node = e.id, nil
+          end
           if node then (e.op == "property" and node.props or node.style)[e.name] = e.value end
         end
       end,
@@ -41,7 +49,8 @@ local function world()
         if value == "https://refused/x.png" and name == "image" then error("Expected a valid image source") end
         w.seen[options.player_color .. "." .. id .. "." .. name] = value
       end,
-      setStyle = function() end}
+      setStyle = function() end,
+      scrollTo = function(id, x, y, options) o.scrolls = o.scrolls or {}; o.scrolls[#o.scrolls + 1] = {id, y, options.player_color} end}
     function o.getBoundsNormalized() return {size = o.size or {x = 2.2, y = 0.1, z = 3.1}} end
     function o.getObjects()
       local out = {}
@@ -112,7 +121,11 @@ local function world()
     function o.setValue(v) o.value = v end
     function o.getValue() return o.value end
     function o.setHiddenFrom() end
-    function o.isSmoothMoving() return false end
+    o.menu = {}
+    function o.addContextMenuItem(entry) o.menu[entry.label], o.entries = entry, (o.entries or 0) + 1 end
+    function o.isSmoothMoving() return w.now < (o.landing or 0) end
+    function o.setPositionSmooth(p) o.setPosition(p); o.landing = w.now + 0.5 end
+    function o.setRotationSmooth(r) o.setRotation(r) end
     function o.getData() if o.broken then error("no data") end
       return {GUID = o.guid, Name = data.Name, Nickname = o.name, Memo = o.memo, LuaScriptState = copy(o.saved), States = copy(data.States), Transform = {}} end
     for _, name in ipairs({"getStateId", "getPosition", "getRotation", "getZones", "getScale"}) do -- as TTS does
@@ -136,6 +149,7 @@ local function world()
     p.broadcast = p.print
     function p.getHoldingObjects() return p.held end
     function p.showConfirmDialog(_, action) w.confirm = action end
+    function p.showInputDialog(_, _, action) w.typed = action end
     function p.showColorDialog(_, action) w.pickColour = action end
     function p.lookAt(v) p.view = v end
     function p.getPointerPosition() return p.pointer end
@@ -168,7 +182,11 @@ local function world()
 
   Player = setmetatable({getPlayers = function() return w.people end}, {__index = function(_, colour)
     for _, p in ipairs(w.people) do
-      if p.color == colour then return setmetatable({seated = true, getHandObjects = function() return {} end}, {__index = p}) end
+      if p.color == colour then return setmetatable({seated = true, getHandObjects = function()
+        local out = {}
+        for _, o in ipairs(p.hand or {}) do if not o.gone then out[#out + 1] = o end end
+        return out
+      end}, {__index = p}) end
     end
     return {seated = false, getHandObjects = function() return {} end}
   end})
@@ -2936,4 +2954,370 @@ play("a hidden overlay stays hidden when the card is flipped, and is back after 
   press(red, o, "overlay"); eq(shows(o, "corner"), nil)
   o.zones = {{type = "Hand"}}; onObjectEnterZone(o.zones[1], o); eq({o.doc, o.saved.x}, {})
   o.zones = {}; onObjectDrop("Red", o); w.pass(1); eq(shows(o, "corner"), "3/4")
+end)
+
+-- The library. Decks as TTS has them: a face-down one lists its cards from the top, and one card left is a loose card.
+local function library(w, seat, list, spot)
+  local pose, at = MTG.Layout.compute(MTG.state()).seats[seat], MTG.SeatPanel.SPOTS[spot or "deck"]
+  local x, z = MTG.Layout.toWorld(pose, at.lx, at.lz)
+  local function place(o, p) o.at = {x = p[1], y = p[2], z = p[3]} end
+  local card, deck = nil, nil
+  function card(name, down)
+    local o = w.object({type = "Card", Nickname = name, LuaScriptState = {facts = {id = "ab-" .. name, name = name, kind = "other", parts = {}}}})
+    o.is_face_down = down
+    function o.deal(_, colour) for _, p in ipairs(w.people) do if p.color == colour then p.hand = p.hand or {}; table.insert(p.hand, o) end end end
+    function o.putObject(other) -- what is put on a card goes on top
+      o.gone, other.gone = true, true
+      local new = deck(down and {other.name, o.name} or {o.name, other.name}, down)
+      place(new, {o.at.x, o.at.y, o.at.z})
+      return new
+    end
+    return o
+  end
+  function deck(names, down)
+    local o = w.object({type = "Deck"})
+    o.names, o.is_face_down = names, down
+    local function shrink()
+      if #names == 1 then o.gone = true; o.remainder = card(names[1], down); place(o.remainder, {o.at.x, o.at.y, o.at.z}) end
+      if #names == 0 then o.gone = true end
+    end
+    function o.getObjects()
+      local out = {}
+      for i, n in ipairs(names) do out[i] = {nickname = n, guid = "", lua_script_state = {facts = {id = "ab-" .. n}}} end
+      return out
+    end
+    function o.takeObject(want)
+      local c = card(table.remove(names, want.index + 1), down and want.rotation == nil)
+      place(c, want.position)
+      if want.smooth then c.landing = w.now + 0.5 end
+      shrink()
+      return c
+    end
+    function o.putObject(c, index) c.gone = true; table.insert(names, index + 1, c.name) return o end
+    function o.deal(n, colour)
+      for _, p in ipairs(w.people) do if p.color == colour then
+        p.hand = p.hand or {}
+        for _ = 1, n do p.hand[#p.hand + 1] = card(table.remove(names, 1), false) end
+      end end
+      shrink()
+    end
+    function o.shuffle() o.shuffled = true; for i = 1, math.floor(#names / 2) do names[i], names[#names + 1 - i] = names[#names + 1 - i], names[i] end end
+    return o
+  end
+  local o = #list == 1 and card(list[1], true) or deck(list, not spot)
+  place(o, {x, 1, z})
+  MTG.Library.offer(o)
+  return o
+end
+-- Someone chooses this from a deck's right-click menu: use(w, red, deck, "Scry", 3), or "X".
+local function use(w, p, deck, tool, n)
+  for _, entry in ipairs(deck.menu[tool].children) do if entry.label == tostring(n) then entry.callback(p.color, deck.getPosition(), deck) end end
+  w.pass(tool == "Mill" and 3 or 0.3) -- the cards fly
+end
+local function inPile(seat, spot)
+  local o = MTG.Library.pile(seat, spot)
+  return o and (o.names or {o.name}) or {}
+end
+local function inHand(p) local out = {}; for _, o in ipairs(p.hand or {}) do if not o.gone then out[#out + 1] = o.name end end return out end
+local function letters(n) local out = {}; for i = 1, n do out[i] = string.char(64 + i) end return out end
+local function lib(w, p, id)
+  onPanelAction({object = MTG.Board.libraryWindow(p.color), actor = p.color, steam = p.steam_id, host = p.host, id = "lib." .. id})
+  w.pass(id == "done" and 4 or 0.3) -- the cards fly
+end
+local function libDoc(p) return MTG.Board.libraryWindow(p.color).doc end
+-- What the mouse does on the window: a press, a release, or going over a control. button: 0 left, 1 right.
+local function pointer(w, p, id, what, button)
+  onPanelAction({object = MTG.Board.libraryWindow(p.color), actor = p.color, steam = p.steam_id, host = p.host, id = "lib." .. id,
+    event = what, value = button})
+  w.pass(0.3)
+end
+-- Drags the card that was the key-th from the top onto "card.<key>" or "zone.<zone>". As in TTS, the release is told
+-- to the card that was pressed, not to what is under the mouse.
+local function drag(w, p, key, onto)
+  pointer(w, p, "card." .. key, "pointer-down", 0); pointer(w, p, "card." .. key, "pointer-exit")
+  pointer(w, p, onto, "pointer-enter"); pointer(w, p, "card." .. key, "pointer-up", 0)
+end
+local function click(w, p, key) pointer(w, p, "card." .. key, "pointer-down", 0); pointer(w, p, "card." .. key, "pointer-up", 0) end
+local function duel(w)
+  local red, blue = w.person("Host", "Red", true), w.person("Bo", "Blue")
+  start(w)
+  return red, blue
+end
+
+play("scry: kept cards in the order chosen, the others on the bottom, and everyone is told how many", function(w)
+  local red, blue = duel(w)
+  local deck = library(w, "Red", letters(6))
+  use(w, red, deck, "Scry", 3)
+  eq({libDoc(red).nodes["name.1"].props.text, libDoc(red).nodes["name.3"].props.text, libDoc(red).nodes["name.4"]}, {"A", "C"})
+  eq({libDoc(red).nodes.root.props.visibleTo, blue.heard[#blue.heard]}, {"Red", "Host scries 3."})
+  drag(w, red, 2, "card.1"); drag(w, red, 1, "zone.bottom"); lib(w, red, "done") -- B A C, A goes down
+  eq(inPile("Red", "deck"), {"B", "C", "D", "E", "F", "A"}); eq(libDoc(red), nil)
+  eq(blue.heard[#blue.heard], "Host put 2 on top, 1 on the bottom.")
+end)
+
+play("surveil and look send cards to the graveyard and the hand", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(6)); library(w, "Red", {"X", "Y"}, "grave")
+  use(w, red, deck, "Surveil", 1); drag(w, red, 1, "zone.grave"); lib(w, red, "done")
+  eq({inPile("Red", "deck"), inPile("Red", "grave")}, {{"B", "C", "D", "E", "F"}, {"X", "Y", "A"}})
+  use(w, red, deck, "Look", 5)
+  drag(w, red, 2, "zone.hand"); drag(w, red, 4, "zone.grave"); drag(w, red, 1, "zone.bottom"); lib(w, red, "done")
+  eq({inPile("Red", "deck"), inPile("Red", "grave"), inHand(red)}, {{"D", "F", "B"}, {"X", "Y", "A", "E"}, {"C"}})
+end)
+
+play("a pile of two can be put in another order, and used up", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", {"A", "B"}), "Scry", 1); drag(w, red, 1, "zone.bottom"); lib(w, red, "done")
+  eq(inPile("Red", "deck"), {"B", "A"})
+  local deck = MTG.Library.pile("Red", "deck"); MTG.Library.offer(deck)
+  use(w, red, deck, "Look", 2); drag(w, red, 2, "zone.hand"); drag(w, red, 1, "zone.grave"); lib(w, red, "done")
+  eq({inPile("Red", "deck"), inPile("Red", "grave"), inHand(red)}, {{}, {"B"}, {"A"}})
+end)
+
+play("mill more than there is takes the whole pile", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(3)), "Mill", 5)
+  eq({inPile("Red", "deck"), inPile("Red", "grave")}, {{}, {"A", "B", "C"}})
+end)
+
+play("a face-up pile is used from its top, which TTS lists last", function(w)
+  local red = duel(w)
+  local grave = library(w, "Red", letters(5), "grave") -- E on top
+  use(w, red, grave, "Scry", 2); eq(libDoc(red).nodes["name.1"].props.text, "E")
+  drag(w, red, 1, "zone.bottom"); lib(w, red, "done"); eq(inPile("Red", "grave"), {"E", "A", "B", "C", "D"})
+  use(w, red, grave, "Mill", 1); eq({#inPile("Red", "grave"), red.heard[#red.heard]}, {5, "That pile is the graveyard already."})
+  use(w, red, library(w, "Red", letters(3), "exile"), "Mill", 1)
+  eq(inPile("Red", "grave"), {"E", "A", "B", "C", "D", "C"})
+end)
+
+play("a pile off the boards is everyone's who plays, and its cards go to whoever asks", function(w)
+  local _, blue = duel(w)
+  local master, watcher = w.person("Gm", "Black"), w.person("Eve", "Grey")
+  local pile = library(w, "Red", letters(6))
+  pile.at = {x = 500, y = 1, z = 500}
+  use(w, blue, pile, "Mill", 2); eq({inPile("Blue", "grave"), pile.names}, {{"A", "B"}, {"C", "D", "E", "F"}})
+  use(w, blue, pile, "Look", 1); drag(w, blue, 1, "zone.hand"); lib(w, blue, "done"); eq({inHand(blue), pile.names}, {{"C"}, {"D", "E", "F"}})
+  use(w, watcher, pile, "Mill", 1); eq({#pile.names, watcher.heard[#watcher.heard]}, {3, "You're watching, so you can't change anything."})
+  use(w, master, pile, "Mill", 1); eq(#pile.names, 3) -- the Game Master has no graveyard, and no hand either
+  use(w, master, pile, "Look", 1); eq({libDoc(master).nodes["lib.zone.bottom"] ~= nil, libDoc(master).nodes["lib.zone.hand"], libDoc(master).nodes["lib.zone.grave"]}, {true})
+end)
+
+play("every deck gets the tools once, when it is made or when the table is loaded, and single cards don't", function(w)
+  local old = w.object({type = "Deck"})
+  duel(w)
+  local deck, card = w.object({type = "Deck"}), w.object({type = "Card"})
+  onObjectSpawn(deck); onObjectSpawn(card); w.pass(0.3)
+  eq({old.entries, deck.entries, card.entries}, {4, 4})
+end)
+
+play("tokens and the shared piles, which refill themselves, have no tools", function(w)
+  duel(w)
+  local function offered(memo) local o = library(w, "Red", letters(3)); o.menu, o.memo = {}, memo; MTG.Library.offer(o); return o.menu.Scry ~= nil end
+  eq({offered(""), offered("tokens:4"), offered("mtg-pile:status:1")}, {true, false, false})
+end)
+
+play("nothing moves if the pile changed while someone looked at it", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(5))
+  use(w, red, deck, "Scry", 1); drag(w, red, 1, "zone.bottom")
+  deck.deal(1, "Red"); lib(w, red, "done")
+  eq(inPile("Red", "deck"), {"B", "C", "D", "E"}); eq(red.heard[#red.heard]:find("has changed") ~= nil, true)
+  use(w, red, deck, "Scry", 1); deck.gone = true; lib(w, red, "done")
+  eq(red.heard[#red.heard], "That pile is gone."); eq(libDoc(red), nil)
+end)
+
+play("the host can't look at a pile on someone else's board, but can mill it; another player can do neither", function(w)
+  local red, blue = duel(w)
+  local deck = library(w, "Blue", letters(5))
+  use(w, red, deck, "Scry", 1); eq(libDoc(red), nil); eq(red.heard[#red.heard], "Only Blue can look at those cards.")
+  use(w, red, deck, "Mill", 1); eq({#deck.names, #inPile("Blue", "grave")}, {4, 1})
+  red.host = false
+  use(w, red, deck, "Mill", 1); eq(#deck.names, 4)
+end)
+
+play("cards are seen to fly, locked so nobody takes them, and the tools wait until they have landed", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(6))
+  use(w, red, deck, "Scry", 2); drag(w, red, 1, "zone.bottom")
+  onPanelAction({object = MTG.Board.libraryWindow("Red"), actor = "Red", steam = red.steam_id, host = true, id = "lib.done"}); w.pass(0.3)
+  local up = {}
+  for _, o in ipairs(w.objects) do if o.type == "Card" and not o.gone then up[#up + 1] = o end end
+  eq({#up, up[1].locked, up[1].isSmoothMoving(), #deck.names}, {2, true, true, 4})
+  use(w, red, deck, "Mill", 1); eq({red.heard[#red.heard], #inPile("Red", "grave")}, {"Wait a moment: cards are still moving.", 0})
+  w.pass(2)
+  eq({deck.names, up[1].locked, up[2].locked}, {{"B", "C", "D", "E", "F", "A"}, false, false})
+  use(w, red, deck, "Mill", 1); eq(#deck.names, 5)
+end)
+
+play("a held or searched pile is left alone", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(5))
+  local function try() use(w, red, deck, "Mill", 1); return #deck.names end
+  deck.held_by_color = "Red"; eq(try(), 5); deck.held_by_color = nil
+  onObjectSearchStart(deck, "Blue"); eq(try(), 5); onObjectSearchEnd(deck, "Blue")
+  eq(try(), 4)
+end)
+
+play("opening hand: the first mulligan is free, the second costs a card, and New game starts over", function(w)
+  local red = duel(w)
+  library(w, "Red", letters(20))
+  local function seat() return MTG.Board.seatObject("Red").doc.nodes end
+  local function opening(what) w.click(red, "mtg-seat", "opening." .. what); w.pass(3) end
+  eq({seat()["opening.draw"] ~= nil, seat()["opening.keep"]}, {true})
+  opening("draw"); eq({#inHand(red), #inPile("Red", "deck")}, {7, 13})
+  opening("draw"); eq(#inHand(red), 7)
+  opening("mulligan"); eq({#inHand(red), #inPile("Red", "deck"), seat()["opening.keep"].props.label}, {7, 13, "Keep"})
+  opening("mulligan"); eq({#inHand(red), seat()["opening.keep"].props.label}, {7, "Keep 6"})
+  opening("keep")
+  eq(libDoc(red).nodes["lib.done"].props.enabled, false); lib(w, red, "done"); eq(#inHand(red), 7)
+  local third = inHand(red)[3]
+  drag(w, red, 3, "zone.bottom"); drag(w, red, 4, "zone.bottom") -- only one has to go
+  eq(libDoc(red).nodes["lib.done"].props.enabled, false); drag(w, red, 4, "zone.hand")
+  eq(libDoc(red).nodes["lib.done"].props.enabled, true); lib(w, red, "done")
+  local pile = inPile("Red", "deck")
+  eq({#inHand(red), #pile, pile[#pile]}, {6, 14, third})
+  eq({seat()["opening.draw"], seat()["opening.keep"]}, {}); eq(red.heard[#red.heard], "Host keeps 6 cards after 2 mulligans.")
+  MTG.State.newGame(MTG.state()); MTG.refresh(); eq(seat()["opening.draw"] ~= nil, true)
+end)
+
+play("the opening hand's buttons go away after the first turn", function(w)
+  duel(w)
+  MTG.state().seats.Red.turns = 1; MTG.refresh()
+  eq(MTG.Board.seatObject("Red").doc.nodes["opening.draw"], nil)
+end)
+
+play("X takes a typed number, and nothing that isn't one", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(20))
+  use(w, red, deck, "Mill", "X"); eq(#deck.names, 20)
+  w.typed("seven"); w.typed("0"); w.typed(""); w.pass(0.3); eq(#deck.names, 20)
+  w.typed(" 7 "); w.pass(3); eq({#deck.names, #inPile("Red", "grave")}, {13, 7})
+end)
+
+play("a right click shows a card larger, and the window isn't drawn anew for it, nor for a drag", function(w)
+  local red = duel(w)
+  local function zoomed() return libDoc(red).nodes["lib.zoom.off"].props.visible end
+  use(w, red, library(w, "Red", letters(20)), "Scry", "X"); w.typed("15"); w.pass(0.3)
+  local drawn = MTG.Kit.timesDrawn(MTG.Board.libraryWindow("Red").guid)
+  eq(zoomed(), false)
+  pointer(w, red, "card.12", "pointer-down", 1); eq(zoomed(), true)
+  lib(w, red, "zoom.off"); eq(zoomed(), false)
+  pointer(w, red, "card.3", "pointer-down", 1); pointer(w, red, "zoom.picture", "pointer-down", 0); eq(zoomed(), false)
+  pointer(w, red, "card.3", "pointer-up", 1); eq(libDoc(red).nodes["back.3"].style.borderColor ~= "#e0b252", true) -- not selected
+  drag(w, red, 15, "zone.bottom"); click(w, red, 2)
+  eq(MTG.Kit.timesDrawn(MTG.Board.libraryWindow("Red").guid), drawn)
+end)
+
+play("a drag shows where the card would go, and a card dropped on another goes before it", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(6))
+  use(w, red, deck, "Scry", 4)
+  local nodes = function() return libDoc(red).nodes end
+  local function inRow(zone) return nodes()["row." .. zone].children end
+  pointer(w, red, "card.4", "pointer-enter"); eq(nodes()["marker.top"].props.visible, false) -- nothing held
+  pointer(w, red, "card.4", "pointer-down", 0); pointer(w, red, "card.4", "pointer-exit"); pointer(w, red, "card.2", "pointer-enter")
+  pointer(w, red, "zone.top", "pointer-enter") -- the zone too, as the card is in it
+  eq({nodes()["marker.top"].props.visible, nodes()["marker.top"].style.left < nodes()["slot.2"].style.left}, {true, true})
+  pointer(w, red, "card.2", "pointer-exit"); eq(nodes()["marker.top"].props.visible, true) -- after the last now
+  pointer(w, red, "card.2", "pointer-enter")
+  pointer(w, red, "zone.top", "pointer-up", 0); pointer(w, red, "card.4", "pointer-up", 0) -- A D B C
+  eq({nodes()["marker.top"].props.visible, nodes()["slot.4"].style.left < nodes()["slot.2"].style.left}, {false, true})
+  drag(w, red, 1, "zone.bottom"); drag(w, red, 3, "zone.bottom") -- D B on top; A then C on the bottom
+  eq({inRow("top"), inRow("bottom")}, {{"marker.top", "slot.4", "slot.2"}, {"marker.bottom", "slot.1", "slot.3"}})
+  lib(w, red, "done")
+  eq(inPile("Red", "deck"), {"D", "B", "E", "F", "A", "C"})
+end)
+
+play("selected cards move together, by drag or by the zone's button, and keep their order", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(8))
+  use(w, red, deck, "Look", "X"); w.typed("6"); w.pass(0.3)
+  local nodes = function() return libDoc(red).nodes end
+  eq(nodes()["lib.bring.bottom"].props.visible, false)
+  click(w, red, 5); click(w, red, 2); eq({nodes().picked.props.text, nodes()["lib.bring.bottom"].props.visible}, {"2 selected", true})
+  drag(w, red, 5, "zone.bottom"); eq(nodes().picked.props.text, "") -- B and E go, in their order
+  lib(w, red, "all"); lib(w, red, "invert"); eq(nodes().picked.props.text, "")
+  click(w, red, 1); click(w, red, 6); click(w, red, 1); lib(w, red, "bring.grave") -- F
+  lib(w, red, "invert"); lib(w, red, "none"); eq(nodes().picked.props.text, "")
+  lib(w, red, "done")
+  eq({inPile("Red", "deck"), inPile("Red", "grave")}, {{"A", "C", "D", "G", "H", "B", "E"}, {"F"}})
+end)
+
+play("in the window to choose for the bottom, a right click shows a card larger and doesn't choose it", function(w)
+  local red = duel(w)
+  library(w, "Red", letters(20))
+  w.click(red, "mtg-seat", "opening.draw"); w.pass(3)
+  w.click(red, "mtg-seat", "opening.mulligan"); w.pass(3); w.click(red, "mtg-seat", "opening.mulligan"); w.pass(3)
+  w.click(red, "mtg-seat", "opening.keep"); w.pass(0.3)
+  pointer(w, red, "card.2", "pointer-down", 1); pointer(w, red, "card.2", "pointer-up", 1)
+  eq({libDoc(red).nodes["lib.zoom.off"].props.visible, libDoc(red).nodes["lib.done"].props.enabled}, {true, false})
+end)
+
+play("each card shows its place in its zone, and the zones scroll down, not sideways", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(20)), "Scry", "X"); w.typed("20"); w.pass(0.3)
+  local nodes = function() return libDoc(red).nodes end
+  eq({nodes()["place.1"].props.text, nodes()["place.20"].props.text}, {"1", "20"})
+  eq(nodes()["row.top"].style.width < nodes()["scroll.top"].style.width, true) -- nothing to scroll sideways to
+  eq({nodes()["slot.2"].style.top, nodes()["slot.20"].style.top > nodes()["slot.1"].style.top}, {nodes()["slot.1"].style.top, true})
+  drag(w, red, 20, "card.1"); drag(w, red, 3, "zone.bottom")
+  eq({nodes()["place.20"].props.text, nodes()["place.1"].props.text, nodes()["place.3"].props.text}, {"1", "2", "1"})
+end)
+
+play("a card held at a zone's edge scrolls it, and stops when let go", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(30)), "Look", "X"); w.typed("30"); w.pass(0.3)
+  local o = MTG.Board.libraryWindow("Red")
+  local nodes = function() return libDoc(red).nodes end
+  eq(nodes()["lib.edge.top.down"].props.visible, false) -- nothing held
+  pointer(w, red, "card.30", "pointer-down", 0); eq(nodes()["lib.edge.top.down"].props.visible, true)
+  eq(nodes()["lib.edge.bottom.down"].props.visible, false) -- nothing to scroll there
+  pointer(w, red, "card.30", "pointer-exit"); pointer(w, red, "edge.top.down", "pointer-enter"); w.pass(10)
+  local last = o.scrolls[#o.scrolls]
+  eq({last[1], last[2] > 0, last[3]}, {"scroll.top", true, "Red"})
+  local far = #o.scrolls
+  w.pass(2); eq(#o.scrolls, far) -- at the end it stops
+  pointer(w, red, "edge.top.down", "pointer-exit"); pointer(w, red, "edge.top.up", "pointer-enter"); w.pass(12)
+  eq(o.scrolls[#o.scrolls][2], 0)
+  pointer(w, red, "card.1", "pointer-enter"); pointer(w, red, "card.30", "pointer-up", 0)
+  eq(nodes()["place.30"].props.text, "1") -- dropped before the first
+  local count = #o.scrolls; w.pass(2); eq(#o.scrolls, count)
+end)
+
+play("scry: Randomize puts one zone's cards in a random order and leaves the other alone", function(w)
+  local red = duel(w)
+  local deck = library(w, "Red", letters(12))
+  use(w, red, deck, "Scry", "X"); w.typed("10"); w.pass(0.3)
+  local nodes = function() return libDoc(red).nodes end
+  eq({nodes()["lib.random.top"].props.icon, nodes()["lib.random.top"].props.label, nodes()["lib.random.bottom"].props.enabled}, {"shuffle-variant", "Randomize", false})
+  for n = 7, 10 do drag(w, red, n, "zone.bottom") end
+  local function order(zone) local out = {} for _, id in ipairs(nodes()["row." .. zone].children) do out[#out + 1] = id end return out end
+  local bottom, moved = order("bottom"), false
+  for _ = 1, 10 do lib(w, red, "random.top"); if table.concat(order("top")) ~= "marker.topslot.1slot.2slot.3slot.4slot.5slot.6" then moved = true end end
+  eq({moved, order("bottom")}, {true, bottom})
+  local top = {}
+  for _, id in ipairs(order("top")) do top[#top + 1] = id end
+  table.sort(top); eq(top, {"marker.top", "slot.1", "slot.2", "slot.3", "slot.4", "slot.5", "slot.6"})
+  lib(w, red, "done")
+  eq(#inPile("Red", "deck"), 12)
+end)
+
+play("only scry windows have Randomize, and the window is drawn smaller than it is made", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(6)), "Look", 3)
+  eq(libDoc(red).nodes["lib.random.top"], nil)
+  lib(w, red, "close")
+  use(w, red, library(w, "Red", letters(8)), "Scry", "X"); w.typed("6"); w.pass(0.3)
+  local nodes = libDoc(red).nodes
+  eq({nodes.root.style.height <= 630, nodes["slot.1"].style.top, nodes["slot.4"].style.top > nodes["slot.3"].style.top}, {true, nodes["slot.3"].style.top, true}) -- room above it for TTS's menu, and three cards in a row
+  local top, bottom = nodes["lib.zone.top"].style, nodes["lib.zone.bottom"].style
+  eq({bottom.top, bottom.left >= top.left + top.width}, {top.top, true}) -- Top on the left, Bottom on the right
+end)
+
+play("the library window fits the screen with the most cards, which scroll", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(62)), "Look", "X"); w.typed("70"); w.pass(0.3)
+  local nodes = libDoc(red).nodes
+  eq({nodes["name.60"] ~= nil, nodes["name.61"], nodes["scroll.top"].component, nodes.root.style.height < 790}, {true, nil, "tts.scroll", true})
+  eq(red.heard[#red.heard - 1], "You can look at 60 cards at once.")
 end)

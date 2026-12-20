@@ -14,19 +14,20 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Commander tracking.** Two commanders per player, each with its own tax, and damage counted per commander. Damage shows each opponent's name: left-click the number to add 1, right-click to take 1 away. What your clicks add up to shows beside it for two seconds after the last one. Press **+ Partner**, the dashed outline above your commander, to make a place for the second, which sits behind the first. Each commander's tax is on the left of its own place: left-click adds 2, right-click takes 2 away.
 - **Deck importer.** Press **Import**, the square button below Exile on the right of your board, and paste an [Archidekt](https://archidekt.com) or [Moxfield](https://moxfield.com) link. Your commander, deck and a pile of tokens that never runs out land on your board.
 - **Find a card.** The **Find a card** tab in the same window takes part of a name, such as "Omnath", and shows up to eight cards it could be. Click one to put it on your mat.
+- **Scry, Surveil, Mill and Look**, in the right-click menu of any pile of two or more cards. Choose 1 to 5, or X for any number. See [Scry, surveil, mill and look](#scry-surveil-mill-and-look).
+- **Opening hand.** **Draw 7**, beside Draw, then **Keep** or **Mulligan**. The first mulligan is free.
 - **Controls on every card.** Creatures show their power and toughness, planeswalkers their loyalty. Point at a card for **+1/+1**, its loyalty abilities and **Tokens**, which brings out whatever the card makes, also the Monarch or Day and Night. **More** opens a window with counters, keywords, other printings, rulings and more. See [Card controls](#card-controls).
 - **Dice cannon.** Near the bottom of the column right of your mat. Click it to open its window: choose a die and how many, press **Fire!**, and they land in the middle of your mat. Every shot has a new color. The result shows just below the cannon. On a d10, 0 counts as 10. The chest on the community board has every kind of die, and the buttons below it put one on your mat.
 - **Free Aim.** A tab in the cannon's window. Choose slime, a paper ball, a fireball, an arrow, a rock, a sheep, a cat or a dog, press **Start aiming**, and click anywhere on the table. Shots touch nothing but the table, and fade away 3 seconds after they land.
 - **Chaos Aim.** For when you know you have won. Choose a player, then a **Dark orb**, which opens a dark hole that swallows everything on their board, or a **Nuke**, with a countdown on everyone's screen. Hands, life and other boards are left alone, and TTS's **Rewind** brings the board back.
 - **Turn counters.** Each board shows the turn its player is on. The console shows the **Board turn**, which goes up each time play comes back around to whoever went first.
 - **Mana.** The six official symbols, in the pentagon of a card's back with colorless in the middle, below the tokens in the column left of your mat. Left-click to add one, right-click to take one away.
-- **Life.** Left-click your life to add 1, right-click to take 1 away, or hold either button to keep going. The sum of your changes shows for two seconds: losses on its left, gains on its right. Life turns yellow at half of what you started with, orange at a quarter and red at an eighth, on your board, the scoreboard and the middle of a round table. At 0 or less, a blinking skull takes its place; click it to come back.
+- **Life.** Left-click your life to add 1, right-click to take 1 away, or hold either button to keep going. The sum of your changes shows for two seconds: losses on its left, gains on its right. Life turns yellow at half of what you started with, orange at a quarter and red at an eighth, on your board and in the middle of a round table. At 0 or less, a blinking skull takes its place; click it to come back.
 - **Your counters.** The row below your life shows commander damage or your own counters; two buttons at its left switch it. The side you don't see says its highest number, in red when it is close to losing you the game. Poison is always there. **+ Add** has energy, experience, rad, the Ring, speed and more, and takes any name you type. Left-click adds 1, right-click takes 1 away.
 - **Counters for cards.** On the community board: +1/+1, X/X, loyalty and others, and all fifteen keyword counters, such as lifelink and deathtouch. Drag one to a card, and another takes its place.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**. That is for corrections and counts no turn; giving it back to whoever just passed it undoes the pass.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
 - **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, the overlay on your cards, and **Change seat**.
-- **Scoreboard.** Everyone's life in the corner of the screen.
 
 ## Seats
 
@@ -59,6 +60,21 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 ## Prebuilt decks
 
 Press **Import** and choose **Prebuilts** for the Commander precons that Moxfield lists under [WizardsOfTheCoast](https://moxfield.com/users/WizardsOfTheCoast), newest first. Search by deck or set, then press **Import** beside a deck. It lands as it does from a link, with your card back and the **Include tokens** choice from the first tab. The list is fetched the first time someone opens the tab and kept until the table is loaded again, so new precons appear by themselves. This uses `api2.moxfield.com`, which the host must allow.
+
+## Scry, surveil, mill and look
+
+**Right-click any pile** of two or more cards, point at **Scry**, **Surveil**, **Mill** or **Look**, and choose 1 to 5, or **X** to type a number. Shuffle is in the same menu.
+
+- **Scry, Surveil and Look** open a window that only you see, with up to 60 cards. It has a zone for each place the cards can go: Top and Bottom; with Surveil, Top and Graveyard; with Look, those and your hand. Drag a card onto another to put it just before it, or onto a zone to put it last there; a gold bar shows where it will land. Each card shows its place in its zone: in Top, 1 is the card that ends on top. Click cards to select them (or use **Select all**, **Select none** and **Invert**), then drag one of them or press a zone's **Move selected here** to move them all, in their order. Right-click a card to see it larger. A zone holding many cards scrolls up and down with the mouse wheel; while you drag a card, hold it on a zone's top or bottom edge to scroll it. Nothing moves until you press **Done**. If the pile changes meanwhile, you are asked to look again.
+- **Cards go to the graveyard and hand** of the board the pile is on. A pile off the boards uses your own.
+- **Everyone sees the cards move.** The cards you looked at rise from the pile into a row, face down, then each flies to where you sent it: back on top, under the pile, to the graveyard or into your hand. Milled cards turn face up on their way to the graveyard. Until they have landed, the tools wait.
+- **Everyone is told** in the chat how many cards you looked at and how many went where, but not which ones. Milled cards are named, up to ten.
+- On a player's board, only they and the Game Master can look at the cards. The host can mill for someone else. Any player can use a pile off the boards.
+- Token piles and the shared piles on the community board refill themselves, so they don't have these tools.
+
+## Opening hand
+
+Press **Draw 7**, beside Draw, with your deck face down on its spot. **Mulligan** shuffles your hand back and draws seven more. The first is free, also with two players. After that, each one means a card fewer: press **Keep** and click the cards that go to the bottom. The buttons go away once you keep, or after your first turn, and come back with **Reset for a new game**.
 
 ## Card controls
 
@@ -189,6 +205,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 | `Global/mtg/importer.lua` | The import itself: web requests, then putting the cards down |
 | `Global/mtg/archidekt.lua`, `moxfield.lua`, `tokens.lua`, `cards.lua`, `room.lua` | Reading decks and tokens, building cards, finding clear mat. No TTS calls |
 | `Global/mtg/cardplay.lua` | The controls on cards: when they show, what their buttons do, and what each card keeps |
+| `Global/mtg/library.lua`, `panels/library.lua` | Scry, Surveil, Mill and Look in the menu of a pile, the window to choose cards in, and the opening hand |
 | `Global/mtg/facts.lua`, `extras.lua` | What a card is, read from Archidekt, Moxfield or Scryfall, and the rules for what is added to it. No TTS calls |
 | `Global/mtg/piles.lua` | The four shared piles, and finding the only Monarch, Initiative and Day and Night |
 | `Global/mtg/prebuilts.lua` | The list of prebuilt decks: where it is, reading it and searching it. No TTS calls |
@@ -208,7 +225,7 @@ If it cannot connect, check that TTS is running and that step 2 is on. The full 
 
 ### Still to do
 
-1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, swapping places, being Game Master without being the host (can they move other people's cards? TTS may need a permission switched on), changing a playmat, the ring, the scoreboard and collapsing it, not seeing settings, importing a deck as someone who isn't the host, the controls on cards (their own buttons, not seeing yours, nothing on cards in your hand, the window), firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. The spectators' strip has only been seen by showing it to a player.
+1. **Play with a friend.** Check from their screen: the seat window, joining (also two people about a second apart), setting Space in Game Keys, hidden hands while a Round table resizes, swapping places, being Game Master without being the host (can they move other people's cards? TTS may need a permission switched on), changing a playmat, the ring, not seeing settings, importing a deck as someone who isn't the host, the controls on cards (their own buttons, not seeing yours, nothing on cards in your hand, the window), firing the cannon and using counters as someone who isn't the host, Free Aim from their pointer, the Nuke's countdown and how smooth Chaos shots look on their screen, their Steam picture, and whether TTS's own turn marker behaves when the current player leaves. The spectators' strip has only been seen by showing it to a player.
 2. **Decide whether to make the Workshop item public.** It is private. The title is **Magic the Gathering: Commander Night** and its picture is `assets/thumbnail.jpg` (1024 x 1024), drawn by `assets/make_icon.py`.
 
 Approved by the owner: this public repository, working on and pushing to `main`, Lua, linking the folder, and the save `mtg-commander-night`. So is publishing it as a private Workshop item. **Not approved: Steam Cloud uploads.**
@@ -234,7 +251,6 @@ Each gives the reason and what it costs if wrong.
 - Settings and life totals have their own files (panels/settings.lua, panels/life.lua) and the settings panel its own object — one object holds one document — cost if wrong: none.
 - Settings turn to face the host's seat — readable wherever the host sits — cost if wrong: none.
 - Clock drift checked over about 70 s plus a pause, not five minutes — the clock adds real elapsed time, so error cannot build up — cost if wrong: none expected.
-- The scoreboard collapses by changing which colours may see it, not a per-player property — survives redraws — cost if wrong: all spectators share one setting.
 - People TTS seats at a colour without a seat are moved to their own seat, a free one, or to spectator — otherwise the host starts at a seat that doesn't exist — cost if wrong: none seen.
 - The host answers joiners through an on-screen panel, not TTS's dialog — that dialog never reports "no" — cost if wrong: none.
 - Two people joining at once is covered by the queue test and a double-click test, not two real clients — hotseat players share one Steam ID — cost if wrong: shows up when playing with friends.

@@ -241,7 +241,7 @@ function Board.sync(s, loading)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
   for _, tag in ipairs({"seat", "face", "importer", "mana", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
-  for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray"}) do removeExtra(tag, {}) end -- from older saves
+  for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray", "mtg-decktools"}) do removeExtra(tag, {}) end -- from older saves
   syncHub(layout.hub)
   if Board.stock then Board.stock(layout.hub) end
   if Board.piles then Board.piles(layout.hub) end
@@ -249,11 +249,14 @@ function Board.sync(s, loading)
   removeExtra("mtg-life", layout.life or {})
   local at, owners = {x = layout.hub.x, z = layout.hub.z, yaw = 0}, {Black = true} -- the Game Master has no seat
   for colour in pairs(s.seats) do owners[colour] = true end
-  for colour in pairs(owners) do Board.syncPanel("mtg-cardwindow", colour, at, loading) end
-  removeExtra("mtg-cardwindow", owners)
-  for _, name in ipairs({"settings", "scores", "join", "strip", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
-    Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading and name ~= "scores")
+  for _, tag in ipairs({"mtg-cardwindow", "mtg-libwindow"}) do
+    for colour in pairs(owners) do Board.syncPanel(tag, colour, at, loading) end
+    removeExtra(tag, owners)
   end
+  for _, name in ipairs({"settings", "join", "strip", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
+    Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading)
+  end
+  removeExtra("mtg-scores", {}) -- the scoreboard, from older saves
 end
 
 function Board.seatObject(colour) return tagged("mtg-seat", colour) end
@@ -261,7 +264,8 @@ function Board.sideObject(which, colour) return tagged("mtg-" .. which, colour) 
 function Board.diceObject() return tagged("mtg-dice", "dice") end
 function Board.lifeObject(colour) return tagged("mtg-life", colour) end
 function Board.cardWindow(colour) return tagged("mtg-cardwindow", colour) end
--- name: console, window, shelf or piles (on the community board), settings, scores, join (the seat window), strip (for those without a seat), picker (Board Settings),
+function Board.libraryWindow(colour) return tagged("mtg-libwindow", colour) end
+-- name: console, window, shelf or piles (on the community board), settings, join (the seat window), strip (for those without a seat), picker (Board Settings),
 -- import, counters, cannonwin (the cannon window), aimlayer or alarm (see panels/alarm.lua)
 function Board.panelObject(name) return tagged("mtg-" .. name, name) end
 

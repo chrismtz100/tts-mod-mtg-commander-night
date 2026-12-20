@@ -218,6 +218,11 @@ Not checked: another person's screen.
 - `pointer-down` on a control of a board's panel gives the mouse button as its value: 0 left, 1 right, 2 middle. A right click on a button there doesn't open TTS's own menu; beside the button it does.
 - `pointer-up` (with the button) and `pointer-exit` come too, and edits to the document meanwhile don't lose them, so a button can be held. If the control is hidden while it is held, the `pointer-up` goes to whatever is then under the pointer. Checked in TTS with the life total, both buttons.
 - Built-in icons draw anywhere on a board's panel, unlike pictures. The mana symbols are icons for that reason.
+- A press on one control and a release over another: `pointer-exit` and `pointer-enter` come as the mouse crosses over, but where the `pointer-up` goes differs. Between two plain stacks it went to the control under the mouse; in the library window, where the cards are transparent buttons inside a `tts.scroll`, it goes to the button that was pressed. So a drag drops where the mouse last entered, and works either way. Nothing follows the mouse. Checked in TTS, 2026-12-20.
+- A `tts.scroll` placed with `left`/`top` straight in the root ignores them and sits at the top left, and doesn't clip. Inside a positioned box at 0,0 it works, with its content in one flow child of known height whose own children are positioned. A style's `position` is only `flow` or `absolute`.
+- A `tts.scroll` whose content is wider than it scrolls sideways, with a bar, and the plain mouse wheel scrolls it so. An `edit` with `op = "move"` (id, parent) puts a control in another container without touching how far anything is scrolled; `Kit.diff` uses it when a container's controls change. Pressing a card in such a row and dragging sideways moves the card, not the row. Checked in TTS, 2026-12-20.
+- `VisualUI.scrollTo(id, x, y, {player_color = colour})` scrolls a `tts.scroll` nested inside boxes too, not only one at the top of the document. TTS doesn't say how far anything is scrolled, so the library window guesses from the last card the mouse went over. A `tts.scroll` whose content is exactly as wide as it still shows a sideways bar: leave about 30 on the right for the upright bar. While a card is held, the mouse wheel doesn't scroll its zone (reported, not checked), so the zone's top and bottom edges scroll it then. A drag simulated with `input.sequence` sends the same `pointer-enter`/`pointer-exit` as a real one here. Checked in TTS, 2026-12-20.
+- A screen document drawn anew (`setDocument`) scrolls back to the top. A window that scrolls keeps the same controls and size and changes only by edits, which `Kit.show` sends when nothing else changed.
 
 Checked in TTS, alone: left and right click on a mana symbol, seven counters beside three-digit mana, and the board turn on the console. Not checked: another person's screen.
 
@@ -441,3 +446,20 @@ Checked in TTS, alone: the list, a search for "tarkir" (5 decks), and importing 
 The four shared piles made a new table slow to open, so each is now loaded by **Click to load** in its place. A table that already has piles keeps them.
 
 Checked in TTS, alone: an empty table, with Game status and Common tokens loaded while the other two stayed buttons. The buttons were called from Lua, not clicked with the mouse. Not checked: another person's screen, and how much faster a new table opens.
+
+## Scry, Surveil, Mill, Look and the opening hand (2026-12-20)
+
+- A face-down deck lists its cards from the top: `getObjects()[1]` is the next draw. A face-up one lists them from the bottom. `takeObject` and `putObject` take their index from the same list.
+- `takeObject` and `putObject(card, index)` work within one frame, also many in a row, followed by `shuffle` and `deal`. Nobody sees a card move. The index to use for the end of the list is the number of cards in the deck by then.
+- Cards from a hand can be put straight into a face-down deck. They turn over by themselves. The hand still lists them until the next frame.
+- A deck of one becomes a loose card at once, as `deck.remainder`. What is put on a loose card with `putObject` goes on top, and the two make a new object.
+- Cards in a new deck have no GUID until they have been out of it, so a deck can only be recognized by its names and GUIDs in order.
+- `object.addContextMenuItem({label, icon, children})` makes a submenu like TTS's own Draw. Items aren't saved: they are added in `onLoad` and `onObjectSpawn`, which also comes for the deck that two cards make. `onObjectSpawn` doesn't come for what is in a loaded save, so nothing is there twice. An icon name TTS doesn't have shows no icon, without an error (`tombstone`, `eye-arrow-down`).
+- **Cards that fly:** `takeObject({smooth = true})` and `setPositionSmooth` take about 0.7 seconds. A card that falls onto a deck joins it by itself, on top, so cards in the air are locked: they then stay where they arrive, and nobody can take them. A locked card moves smoothly and can be dealt, and putting it into a deck works, but `card.putObject` on a locked card returns nothing: it is unlocked first. A card that leaves a deck is not locked.
+- `player.showInputDialog(question, text, callback)` opens with the cursor in its box, and Enter presses OK.
+
+First built as controls on the board: a column and a tab with a window, then words inside the Deck outline. The owner wanted neither, and chose the right-click menu, for any pile. Tables saved in between can have `mtg-decktools` objects, which `Board.sync` takes away.
+
+Then the owner wanted to see the cards move, also those that go back on top: they rise into a row beside the pile, face down, and fly on from there.
+
+Checked in TTS, alone. With the mouse, on a deck from a save: the menu, its numbers, X with a typed 3, and a card sent to the bottom. From Lua, with the entries of the menu: a face-up graveyard, piles of two (face down and face up), a pile off the boards, milling until empty; Draw 7, mulligans and Keep. With the cards flying: their positions every quarter second, a Look with each destination, Mill while cards were in the air (refused), piles of two, and the opening hand. Not checked: another person's screen, someone who isn't the host, and cards from another importer.

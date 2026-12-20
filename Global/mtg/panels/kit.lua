@@ -70,11 +70,16 @@ function Kit.only(node, colours)
 end
 
 -- Makes a whole document larger or smaller.
+local SIZES = {"left", "top", "width", "height", "fontSize", "radius", "borderWidth", "marginLeft", "marginRight"}
+local function scaleStyle(style, by)
+  for _, name in ipairs(SIZES) do
+    if style[name] then style[name] = style[name] * by end
+  end
+end
 function Kit.scale(doc, by)
   for _, node in pairs(doc.nodes) do
-    for _, name in ipairs({"left", "top", "width", "height", "fontSize", "radius", "borderWidth"}) do
-      if node.style[name] then node.style[name] = node.style[name] * by end
-    end
+    scaleStyle(node.style, by)
+    for _, part in pairs(node.parts or {}) do scaleStyle(part.style or {}, by) end -- an icon, say
   end
   return doc
 end
@@ -85,10 +90,24 @@ local function editsFor(op, id, old, new, edits)
   end
 end
 
--- The edits that turn one document into another, or nil when the controls themselves differ.
+local function same(a, b)
+  if #a ~= #b then return false end
+  for i = 1, #a do if a[i] ~= b[i] then return false end end
+  return true
+end
+
+-- The edits that turn one document into another, or nil when the controls themselves differ. A container whose
+-- controls changed gets them all moved into it again, in their order, which puts each where it belongs.
 function Kit.diff(old, new)
   for id in pairs(old.nodes) do if not new.nodes[id] then return nil end end
-  local edits = {}
+  local edits, changed = {}, {}
+  for id, node in pairs(new.nodes) do
+    if old.nodes[id] and not same(old.nodes[id].children or {}, node.children or {}) then changed[#changed + 1] = id end
+  end
+  table.sort(changed)
+  for _, id in ipairs(changed) do
+    for _, child in ipairs(new.nodes[id].children or {}) do edits[#edits + 1] = {op = "move", id = child, parent = id} end
+  end
   for id, node in pairs(new.nodes) do
     local before = old.nodes[id]
     if not before then return nil end

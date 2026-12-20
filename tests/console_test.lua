@@ -119,3 +119,8 @@ test("a scaled document keeps its proportions", function()
   local d = Kit.scale({nodes = {a = {style = {left = 10, width = 100, fontSize = 20, color = "#fff"}}}}, 0.5)
   eq(d.nodes.a.style, {left = 5, width = 50, fontSize = 10, color = "#fff"})
 end)
+
+test("a scaled document's icons shrink with it", function()
+  local d = Kit.scale({nodes = {a = {style = {}, parts = {icon = {style = {width = 18, height = 18, fontSize = 18, marginLeft = 6}}}}}}, 0.5)
+  eq(d.nodes.a.parts.icon.style, {width = 9, height = 9, fontSize = 9, marginLeft = 3})
+end)

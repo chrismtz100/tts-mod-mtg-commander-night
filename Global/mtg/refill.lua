@@ -12,7 +12,8 @@ local function holds(container, kind)
 end
 
 Refill.PILE = "mtg-pile:" -- how the memo of a pile on the community board starts: see piles.lua
-local function keeps(container)
+-- How many of each kind it keeps, or nothing if it doesn't refill.
+function Refill.keeps(container)
   local memo = container.memo or ""
   return tonumber(memo:match("^tokens:(%d+)$") or memo:match("^mtg%-pile:%a+:(%d+)$")) or container.hasTag("refill") and 1
 end
@@ -21,7 +22,7 @@ local function single(kind) return kind:match("^%a+:one:") ~= nil end
 
 -- Has it as many of this kind as it should, counting those on their way?
 function Refill.full(container, kind)
-  return holds(container, kind) + (coming[container.guid .. " " .. kind] or 0) >= (single(kind) and 1 or keeps(container))
+  return holds(container, kind) + (coming[container.guid .. " " .. kind] or 0) >= (single(kind) and 1 or Refill.keeps(container))
 end
 
 local searched = {} -- player colour -> the container they look through
@@ -29,14 +30,14 @@ local searched = {} -- player colour -> the container they look through
 function Refill.searching(colour, container) searched[colour] = container and container.guid or nil end
 
 -- TTS throws a card out again if the container is being searched or held.
-local function ready(container)
+function Refill.ready(container)
   if container.isDestroyed() then return true end
   for _, guid in pairs(searched) do if guid == container.guid then return false end end
   return not container.held_by_color
 end
 
 function Refill.left(container, thing)
-  local kind, wanted = thing.memo, keeps(container)
+  local kind, wanted = thing.memo, Refill.keeps(container)
   if not wanted or not kind or kind == "" or single(kind) then return end
   local data, key = thing.getData(), container.guid .. " " .. kind
   local function refill()
@@ -49,13 +50,13 @@ function Refill.left(container, thing)
     spawnObjectData({data = data, callback_function = function(copy)
       coming[key] = coming[key] > 1 and coming[key] - 1 or nil
       if container.isDestroyed() then return copy.destruct() end
-      if ready(container) then return container.putObject(copy) end
+      if Refill.ready(container) then return container.putObject(copy) end
       copy.destruct() -- someone opened or took it meanwhile
-      Wait.condition(refill, function() return ready(container) end)
+      Wait.condition(refill, function() return Refill.ready(container) end)
     end})
   end
   Wait.frames(function()
-    if ready(container) then refill() else Wait.condition(refill, function() return ready(container) end) end
+    if Refill.ready(container) then refill() else Wait.condition(refill, function() return Refill.ready(container) end) end
   end, 1)
 end
 

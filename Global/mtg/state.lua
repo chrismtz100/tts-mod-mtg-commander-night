@@ -21,6 +21,7 @@ local function newSeat(life)
     counters = {{name = State.POISON, n = 0}}, mana = {W = 0, U = 0, B = 0, R = 0, G = 0, C = 0}, die = "d20", dice = 1,
     low = "dmg", -- what the row below their life shows: commander damage, or "count" for their counters
     overlay = true, -- whether the cards on this board show their controls: see cardplay.lua
+    opening = "new", mulligans = 0, -- their first hand: "new", then "open" until they keep it, then "kept": see library.lua
     last = 0, total = 0, turns = 0}
 end
 
@@ -179,6 +180,10 @@ function State.addMana(s, colour, kind, by)
   local mana = s.seats[colour] and s.seats[colour].mana
   if mana and mana[kind] and by then mana[kind] = math.max(0, math.min(999, mana[kind] + by)) end
 end
+
+-- How many cards of their first hand a player puts on the bottom when they keep it: one for each mulligan after the first.
+State.HAND = 7
+function State.owed(seat) return math.max(0, math.min(State.HAND, seat.mulligans - 1)) end
 
 function State.poison(seat) return seat.counters[1] and seat.counters[1].n or 0 end
 
