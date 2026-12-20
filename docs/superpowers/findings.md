@@ -448,6 +448,15 @@ Checked in TTS, alone: the list, a search for "tarkir" (5 decks), and importing 
 
 Checked in TTS, alone: pages 1 and 21, all eight pictures showing on each. Not checked: someone who isn't the host.
 
+## A faster Import window (2026-12-20)
+
+- **`VisualUI.setProperty` is slow: 10 to 60 ms a call**, longer for `image` and `visible` than for `text`, whether or not the value changed, and with `player_color` or without. `setProperties` is no faster. One `edit` with 32 property changes for one colour took 94 ms, and with 8 changes for everyone 5 ms.
+- `edit` takes `{player_color = ...}` like `setProperty`, and is all or nothing: one picture TTS refuses rejects every change in it.
+- The Import window set about 75 properties for each person on every refresh, so any click with it open took 1.4 to 1.6 s. Now each person gets one `edit` with only what changed, and only for the tab they have open: Next takes 125 ms, a refresh with nothing new 43 ms (34 ms with the window closed). The card back is still sent alone, since its link can be refused.
+- A text box put in anew after Enter (`ImportPanel.renew`) is empty, so it is sent its text again even though that didn't change.
+
+Checked in TTS, alone: paging Prebuilts, going between tabs, the card back. Not checked: someone who isn't the host.
+
 ## Shared piles load on a click (2026-12-19)
 
 The four shared piles made a new table slow to open, so each is now loaded by **Click to load** in its place. A table that already has piles keeps them.

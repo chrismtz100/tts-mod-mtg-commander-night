@@ -29,7 +29,13 @@ local function world()
     o.VisualUI = {setDocument = function(d, place)
         if place and place.anchor and not ANCHORS[place.anchor] then error("TTS has no anchor " .. place.anchor) end
         o.doc = d ~= "" and d or nil end,
-      edit = function(edits) -- as TTS does: change the document on screen in place
+      edit = function(edits, options) -- as TTS does: change the document on screen in place, or for one colour
+        if options and options.player_color then
+          w.edits = (w.edits or 0) + 1
+          for _, e in ipairs(edits) do if e.value == "https://refused/x.png" and e.name == "image" then error("Expected a valid image source") end end
+          for _, e in ipairs(edits) do w.seen[options.player_color .. "." .. e.id .. "." .. e.name] = e.value end
+          return
+        end
         for _, e in ipairs(edits) do
           local node = o.doc and o.doc.nodes[e.id]
           if e.op == "remove" then w.renewed[#w.renewed + 1] = e.id end
@@ -46,6 +52,7 @@ local function world()
         end
       end,
       setProperty = function(id, name, value, options)
+        w.sets = (w.sets or 0) + 1
         if value == "https://refused/x.png" and name == "image" then error("Expected a valid image source") end
         w.seen[options.player_color .. "." .. id .. "." .. name] = value
       end,
@@ -1236,7 +1243,8 @@ play("a deck that lands while its player looks for a card leaves the window open
   local host = table2(w)
   press(w, host); w.click(host, "mtg-import", "importtab.card")
   answer(w, deckOf(1, 5)); answer(w, SILENT)
-  eq(w.panel("mtg-import").doc ~= nil, true); eq(#host.heard, 1); eq(w.seen["Red.importlink.Red.value"], "")
+  eq(w.panel("mtg-import").doc ~= nil, true); eq(#host.heard, 1)
+  w.click(host, "mtg-import", "importtab.deck"); eq(w.seen["Red.importlink.Red.value"], "") -- emptied once its tab is back
 end)
 
 -- Prebuilt decks
@@ -1301,6 +1309,22 @@ play("a prebuilt deck that can't be opened says so in its tab, and browsing goes
   w.click(host, "mtg-import", "importtab.deck"); press(w, host); w.click(host, "mtg-import", "importtab.prebuilt")
   answer(w, deckOf(1, 5)); answer(w, SILENT)
   eq(w.panel("mtg-import").doc ~= nil, true); eq({#host.heard, w.seen["Red.prename.1.text"]}, {1, "Deck 1"})
+end)
+
+play("the Import window sends each person only what changed, in one edit", function(w)
+  local host, bo = table2(w)
+  prebuilts(w, host); prebuilts(w, bo); answer(w, shelfOf(1, 20, 1))
+  w.edits, w.sets = 0, 0
+  w.click(host, "mtg-import", "prepage.next")
+  eq({w.edits, w.sets, w.seen["Red.prename.1.text"], w.seen["Blue.prename.1.text"]}, {1, 0, "Deck 9", "Deck 1"}) -- Blue had nothing new
+  w.edits = 0; MTG.refresh(); eq(w.edits, 0)
+  w.click(host, "mtg-import", "importtab.card"); w.click(host, "mtg-import", "importtab.prebuilt")
+  eq({w.seen["Red.prename.1.text"], w.seen["Red.prefind.Red.value"]}, {"Deck 9", ""})
+  w.click(host, "mtg-import", "prefind", "late"); w.pass(0.4); w.seen["Red.prefind.Red.value"] = nil
+  w.click(host, "mtg-import", "prefind", "late"); w.pass(0.4)
+  eq(w.seen["Red.prefind.Red.value"], "late") -- the box put in anew gets its text back
+  w.click(host, "mtg-import", "importtab.deck"); w.click(host, "mtg-import", "importback", "https://refused/x.png"); w.pass(0.4)
+  eq(w.seen["Red.backpreview.image"], "") -- TTS refused it
 end)
 
 play("saves with smaller boards are carried over once, with nothing on another board", function(w)
