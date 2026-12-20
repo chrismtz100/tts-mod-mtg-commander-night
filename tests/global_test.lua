@@ -1244,7 +1244,10 @@ end)
 -- Decks from..to of a list with this many pages, as Moxfield sends them.
 local function shelfOf(from, to, pages)
   local data = {}
-  for i = from, to do data[#data + 1] = {publicId = "id" .. i, name = "Deck " .. i .. (i > 9 and " (Late" or " (Early") .. " Commander Precon Decklist)"} end
+  for i = from, to do
+    data[#data + 1] = {publicId = "id" .. i, mainCardId = i ~= 2 and "art" .. i or nil,
+      name = "Deck " .. i .. (i > 9 and " (Late" or " (Early") .. " Commander Precon Decklist)"}
+  end
   return {response_code = 200, text = {totalPages = pages, data = data}}
 end
 local function prebuilts(w, p)
@@ -1262,9 +1265,11 @@ play("prebuilt decks are asked for once, then searched, paged through and import
   eq(answer(w, shelfOf(10, 20, 2)).url, MTG.Prebuilts.url(2)); eq(#w.asked, 0) -- deck 10 came twice
   eq({w.seen["Blue.prename.1.text"], w.seen["Blue.preset.1.text"], w.seen["Blue.prestatus.text"], w.seen["Blue.prepages.text"]},
     {"Deck 1", "Early", "20 decks, newest first.", "Page 1 of 3"})
+  eq({w.seen["Blue.prepic.1.image"], w.seen["Blue.prepic.2.image"]}, {"https://assets.moxfield.net/cards/card-art1-art_crop.jpg", ""})
   for _ = 1, 4 do w.click(host, "mtg-import", "prepage.next") end
   eq({w.seen["Red.prename.1.text"], w.seen["Red.prerow.5.visible"], w.seen["Red.prepages.text"], w.seen["Red.prepage.next.enabled"]},
     {"Deck 17", false, "Page 3 of 3", false})
+  eq({w.seen["Red.prepic.1.image"], w.seen["Red.prepic.5.image"]}, {"https://assets.moxfield.net/cards/card-art17-art_crop.jpg", ""})
   eq(w.seen["Blue.prename.1.text"], "Deck 1")
   w.click(host, "mtg-import", "prefind", " late "); w.click(host, "mtg-import", "preimport.1") -- the click that left the box
   eq(#w.asked, 0); w.pass(0.4)

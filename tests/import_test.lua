@@ -151,6 +151,7 @@ test("prebuilt decks are read with their set, and found by words of either", fun
     data.data[i] = {publicId = "id" .. i, name = name}
   end
   data.data[6] = {name = "No id"}
+  data.data[1].mainCardId, data.data[2].mainCardId = "d6ywG", "../x"
   local decks, pages = Prebuilts.read(data)
   local seen = {}
   for i, d in ipairs(decks) do seen[i] = d.name .. "/" .. d.set end
@@ -159,6 +160,8 @@ test("prebuilt decks are read with their set, and found by words of either", fun
   eq(names(Prebuilts.search(decks, " TARKIR roar")), {"Temur Roar"}); eq(names(Prebuilts.search(decks, "collectors")), {"Klingon Fury"})
   eq({#Prebuilts.search(decks, ""), #Prebuilts.search(decks, "%w zzz")}, {5, 0})
   eq(Moxfield.deckId(Prebuilts.link({id = "RT6Ka5-_9"})), "RT6Ka5-_9")
+  eq({Prebuilts.picture(decks[1]), Prebuilts.picture(decks[2]), Prebuilts.picture(decks[3])},
+    {"https://assets.moxfield.net/cards/card-d6ywG-art_crop.jpg", "", ""})
 end)
 
 test("something that isn't a list of decks reads as nothing", function()

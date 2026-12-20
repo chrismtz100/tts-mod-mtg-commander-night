@@ -13,6 +13,7 @@ local PAGE_TOP, PAGE_W = 100, 620
 local DIM, TAB_ON = "#d3c7b5", "#4f6f3a"
 local TABS = {{key = "deck", label = "Import a deck"}, {key = "card", label = "Find a card"}, {key = "prebuilt", label = "Prebuilts"}}
 local ROW_H = 50
+local ART_W = 76 -- a deck's picture in the Prebuilts tab
 local COLS, GAP = 4, 12
 local CARD_W = (PAGE_W - (COLS - 1) * GAP) / COLS
 local CARD_H = math.floor(CARD_W * Cards.D / Cards.W)
@@ -79,7 +80,9 @@ function pages.prebuilt(d)
     local row = Kit.box(d, "prerow." .. i, 0, 100 + (i - 1) * ROW_H, PAGE_W, ROW_H - 4, "#1a1512", {radius = 8})
     row.props.visible = false -- until there is a deck for it
     d.parent = "prerow." .. i
-    for _, text in ipairs({Kit.text(d, "prename." .. i, 12, 2, 490, 24, "", 17), Kit.text(d, "preset." .. i, 12, 25, 490, 18, "", 13, {color = DIM})}) do
+    Kit.add(d, "prepic." .. i, "tts.image", 4, 4, ART_W, ROW_H - 12, {image = "", scale = "crop"}, {background = "#2a221c", radius = 6})
+    local x = ART_W + 14
+    for _, text in ipairs({Kit.text(d, "prename." .. i, x, 2, 504 - x, 24, "", 17), Kit.text(d, "preset." .. i, x, 25, 504 - x, 18, "", 13, {color = DIM})}) do
       text.style.textOverflow, text.style.overflow = "ellipsis", "hidden"
     end
     Kit.button(d, "preimport." .. i, 514, 5, 100, 36, "Import", 17, {background = "#4f6f3a"})
@@ -153,6 +156,7 @@ function ImportPanel.update(windows, view)
       local deck = v.pre.decks[i]
       set("prerow." .. i, "visible", deck ~= nil)
       set("prename." .. i, "text", deck and deck.name or ""); set("preset." .. i, "text", deck and deck.set or "")
+      if not pcall(set, "prepic." .. i, "image", deck and Prebuilts.picture(deck) or "") then set("prepic." .. i, "image", "") end
       set("preimport." .. i, "enabled", not v.busy)
     end
     set("prepages", "text", v.pre.pages > 0 and "Page " .. v.pre.page .. " of " .. v.pre.pages or "")

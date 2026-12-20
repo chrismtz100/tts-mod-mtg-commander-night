@@ -8,6 +8,13 @@ end
 
 function Prebuilts.link(deck) return "https://moxfield.com/decks/" .. deck.id end
 
+-- The art Moxfield shows for the deck, cropped from its main card, or "" if it has none. Its site uses the .webp; the
+-- .jpg is the same picture, in a format TTS is sure to show.
+function Prebuilts.picture(deck)
+  if not deck.art then return "" end
+  return "https://assets.moxfield.net/cards/card-" .. deck.art .. "-art_crop.jpg"
+end
+
 -- "Temur Roar (Tarkir Dragonstorm Commander Precon Decklist)" is Temur Roar, of Tarkir Dragonstorm.
 local function split(title)
   title = title:gsub("%s+", " ")
@@ -20,14 +27,15 @@ end
 -- Small letters and numbers only, so that "collectors" finds Collector's.
 local function plain(text) return (text:lower():gsub("[^%w%s\128-\255]", "")) end
 
--- One answer: its decks {id, name, set, words}, and how many pages there are. Nil if it isn't a list of decks.
+-- One answer: its decks {id, name, set, words, art (Moxfield's id for its main card, or nil)}, and how many pages there are. Nil if it isn't a list of decks.
 function Prebuilts.read(data)
   if type(data) ~= "table" or type(data.data) ~= "table" then return nil end
   local decks = {}
   for _, d in ipairs(data.data) do
     if type(d) == "table" and type(d.publicId) == "string" and type(d.name) == "string" then
       local name, set = split(d.name)
-      decks[#decks + 1] = {id = d.publicId, name = name, set = set, words = plain(d.name)}
+      local art = type(d.mainCardId) == "string" and d.mainCardId:match("^[%w_-]+$") or nil
+      decks[#decks + 1] = {id = d.publicId, name = name, set = set, words = plain(d.name), art = art}
     end
   end
   return decks, math.min(tonumber(data.totalPages) or 1, Prebuilts.PAGES)

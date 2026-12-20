@@ -441,6 +441,13 @@ Checked in TTS, alone: a board 16 table with a commander, a deck and a token pil
 
 Checked in TTS, alone: the list, a search for "tarkir" (5 decks), and importing Temur Roar (commander on its spot, 99 cards, 8 tokens). The buttons were called from Lua, not clicked with the mouse. Not checked: paging, and someone who isn't the host.
 
+## Pictures in the Prebuilts list (2026-12-20)
+
+- Each deck in the list has `mainCardId`, Moxfield's own id for the card it shows. Its site's thumbnail is `https://assets.moxfield.net/cards/card-<mainCardId>-art_crop.webp`, and the same address with `.jpg` gives a JPEG. Both answered 200 in TTS, as did `-normal` in both formats. All 208 precons had one.
+- `assets.moxfield.net` is a website of its own: the host is asked to allow it the first time the pictures load.
+
+Checked in TTS, alone: pages 1 and 21, all eight pictures showing on each. Not checked: someone who isn't the host.
+
 ## Shared piles load on a click (2026-12-19)
 
 The four shared piles made a new table slow to open, so each is now loaded by **Click to load** in its place. A table that already has piles keeps them.

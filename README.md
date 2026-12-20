@@ -59,7 +59,7 @@ Press **Import**, choose **Find a card**, type part of a name and press Enter or
 
 ## Prebuilt decks
 
-Press **Import** and choose **Prebuilts** for the Commander precons that Moxfield lists under [WizardsOfTheCoast](https://moxfield.com/users/WizardsOfTheCoast), newest first. Search by deck or set, then press **Import** beside a deck. It lands as it does from a link, with your card back and the **Include tokens** choice from the first tab. The list is fetched the first time someone opens the tab and kept until the table is loaded again, so new precons appear by themselves. This uses `api2.moxfield.com`, which the host must allow.
+Press **Import** and choose **Prebuilts** for the Commander precons that Moxfield lists under [WizardsOfTheCoast](https://moxfield.com/users/WizardsOfTheCoast), newest first. Search by deck or set, then press **Import** beside a deck. It lands as it does from a link, with your card back and the **Include tokens** choice from the first tab. The list is fetched the first time someone opens the tab and kept until the table is loaded again, so new precons appear by themselves. Each deck shows the art Moxfield shows for it. This uses `api2.moxfield.com` and, for the pictures, `assets.moxfield.net`, which the host must allow.
 
 ## Scry, surveil, mill and look
 
