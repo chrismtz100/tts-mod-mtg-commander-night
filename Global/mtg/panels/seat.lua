@@ -84,14 +84,17 @@ local function drawSpot(d, id, labelId, b, size)
   if b[3] then Kit.text(d, labelId, b[1], b[2], SPOT_W, SPOT_H, b[3], size or 28, OUTLINED) end -- under the card
 end
 
--- Right of deck, grave and exile: a square joined to the spot's frame, with how many cards lie there. It
--- shares the frame's right edge and starts below its rounded corner, as far from the board's edge as LEFT.
-SeatPanel.COUNT = 50 * Layout.SIDE - (SIDE_COLUMN - MAT_R) - SPOT_W - LEFT + FRAME.borderWidth
-local function drawCount(d, name, b, n)
-  local size, x, y = SeatPanel.COUNT, b[1] + SPOT_W - FRAME.borderWidth, b[2] + FRAME.radius + 4
-  Kit.box(d, "count." .. name, x, y, size, size, "#00000048", FRAME)
+-- Deck, grave and exile: one frame around the spot and a cell on its right with how many cards lie there,
+-- as the command zone has its tax. The cell ends as far from the board's edge as LEFT.
+SeatPanel.COUNT = 50 * Layout.SIDE - (SIDE_COLUMN - MAT_R) - SPOT_W - LEFT -- the cell's width, right of the spot
+local function drawPile(d, name, b, n)
+  local x, y, line = b[1], b[2], FRAME.borderWidth
+  Kit.box(d, "zone." .. name, x, y, SPOT_W + SeatPanel.COUNT, SPOT_H, "#00000048", FRAME)
+  Kit.box(d, "spot." .. name, x, y, SPOT_W, SPOT_H, "#00000000")
+  Kit.box(d, "line." .. name, x + SPOT_W - line, y + line, line, SPOT_H - 2 * line, FRAME.borderColor)
+  Kit.text(d, "label." .. name, x, y, SPOT_W, SPOT_H, b[3], 28, OUTLINED) -- under the card
   local text = tostring(n or 0)
-  Kit.text(d, "count." .. name .. ".n", x, y, size, size, text, #text >= 3 and 18 or 24,
+  Kit.text(d, "count." .. name, x + SPOT_W, y, SeatPanel.COUNT - line, SPOT_H, text, #text >= 3 and 18 or 24,
     {textAlign = "center", fontStyle = "bold", color = (n or 0) > 0 and "#ffffff" or "#978a7a"})
 end
 
@@ -344,8 +347,7 @@ function SeatPanel.document(s, colour, ctx)
   drawCommandZone(d, seat)
   local piles = (ctx.piles or {})[colour] or {}
   for _, name in ipairs({"deck", "grave", "exile"}) do
-    drawSpot(d, "spot." .. name, "label." .. name, BOXES[name])
-    drawCount(d, name, BOXES[name], piles[name])
+    drawPile(d, name, BOXES[name], piles[name])
   end
   local y, h = MAT + 10, ROW_H -- one row: the gear and who, life in the middle, on the right the buttons
   local name, picture = ctx.names[colour] or colour, (ctx.pictures or {})[colour]

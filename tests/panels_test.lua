@@ -547,24 +547,24 @@ test("the cannon window's tabs show each person their own part", function()
   for _, tab in ipairs({"dice", "free", "chaos"}) do eq(n["aimtab." .. tab].props.visibleTo, nil) end -- the tabs are for all
 end)
 
-test("deck, grave and exile each have a square on their right with how many cards lie there", function()
+test("deck, grave and exile each share one frame with a cell on their right that says how many cards lie there", function()
   local s = game(2)
   local nodes = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0}}}).nodes
   for name, n in pairs({deck = "92", grave = "3", exile = "0"}) do
-    local spot, square = nodes["spot." .. name].style, nodes["count." .. name].style
-    eq(nodes["count." .. name .. ".n"].props.text, n)
-    eq(square.left, spot.left + spot.width - spot.borderWidth) -- joined to the frame's right edge
-    eq(square.width, square.height)
-    eq(square.left + square.width <= 50 * Layout.W - 8, true) -- clear of the board's edge
+    local spot, zone, count = nodes["spot." .. name].style, nodes["zone." .. name].style, nodes["count." .. name].style
+    eq(nodes["count." .. name].props.text, n)
+    eq(zone.left, spot.left); eq(zone.top, spot.top); eq(zone.height, spot.height)
+    eq(count.left, spot.left + spot.width) -- right of the spot, inside the frame
+    eq(zone.left + zone.width, 50 * Layout.W - 8) -- clear of the board's edge
   end
-  eq(panel(s, "Red").nodes["count.deck.n"].props.text, "0")
+  eq(panel(s, "Red").nodes["count.deck"].props.text, "0")
 end)
 
 test("a new count edits only that number", function()
   local s = game(2)
   local before = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0}}})
   local after = panel(s, "Red", {piles = {Red = {deck = 91, grave = 3, exile = 0}}})
-  eq(Kit.diff(before, after), {{op = "property", id = "count.deck.n", name = "text", value = "91"}})
+  eq(Kit.diff(before, after), {{op = "property", id = "count.deck", name = "text", value = "91"}})
 end)
 
 test("pile counts add up the cards and decks on each spot, but not what is held over one", function()
