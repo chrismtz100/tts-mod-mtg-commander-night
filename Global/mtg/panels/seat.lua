@@ -59,7 +59,7 @@ function SeatPanel.spotAt(lx, lz, partner)
   return found
 end
 
--- For the seat's object, so they move with it. Cards turn to face the seat's player.
+-- For the seat's object, so they move with it: the piles, the commanders and the token pile. Cards turn to face the seat's player.
 function SeatPanel.snapPoints(partner)
   local points = {}
   for _, name in ipairs({"deck", "grave", "exile", "cmdr1", "cmdr2"}) do
@@ -68,6 +68,7 @@ function SeatPanel.snapPoints(partner)
       points[#points + 1] = {position = {spot.lx, 0.6, spot.lz}, rotation = {0, 180, 0}, rotation_snap = true}
     end
   end
+  points[#points + 1] = {position = {Layout.TOKENS.x, 0.6, Layout.TOKENS.z}, rotation = {0, 180, 0}, rotation_snap = true}
   return points
 end
 

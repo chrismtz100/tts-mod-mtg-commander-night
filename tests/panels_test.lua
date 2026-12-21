@@ -196,7 +196,7 @@ end)
 test("without a partner there is no partner spot, snap point or tax", function()
   local back = SeatPanel.SPOTS.cmdr2
   eq(SeatPanel.spotAt(back.lx, back.lz), "cmdr1"); eq(SeatPanel.spotAt(back.lx, back.lz + 2), nil)
-  eq(#SeatPanel.snapPoints(false), 4); eq(#SeatPanel.snapPoints(true), 5)
+  eq(#SeatPanel.snapPoints(false), 5); eq(#SeatPanel.snapPoints(true), 6)
   eq(panel(game(2), "Red").nodes["tax.2"], nil)
 end)
 
