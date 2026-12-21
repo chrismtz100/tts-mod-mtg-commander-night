@@ -7,7 +7,7 @@ local Settings = {}
 
 Settings.ON, Settings.OFF = "#4f6f3a", "#4a3d33"
 local BORDER, ROW = 12, 96
-local WIDTH, HEIGHT = 900 + 2 * BORDER, 1012 + 2 * BORDER -- positions count from inside the border
+local WIDTH, HEIGHT = 900 + 2 * BORDER, 916 + 2 * BORDER -- positions count from inside the border
 local SCALE = 0.7 -- drawn large, shown at this size on screen
 
 local function choice(d, id, x, y, w, label, on)
@@ -33,7 +33,7 @@ end
 
 -- Whose turn should it be? In turn order.
 local function chooseTurn(d, s, ctx)
-  Kit.text(d, "which", 30, 112, 840, 60, "Whose turn is it? Their turn clock starts from zero.", 34, {color = "#d3c7b5"})
+  Kit.text(d, "which", 30, 112, 840, 60, "Whose turn is it?", 34, {color = "#d3c7b5"})
   for i, c in ipairs(s.order) do
     local x, y = 30 + ((i - 1) % 2) * 425, 190 + math.floor((i - 1) / 2) * 120
     Kit.button(d, "turn." .. c, x, y, 415, 100, (ctx.names[c] or c .. " (empty)") .. (s.turn == c and " – now" or ""), 34,
@@ -89,8 +89,6 @@ function Settings.document(s, ctx)
   choice(d, "alarm.on", 450, at, 205, "On", s.alarm.on)
   choice(d, "alarm.off", 665, at, 205, "Off", not s.alarm.on)
   stepper(d, "minutes", "minutes", row("minutes", "Remind after"), s.alarm.min .. " min")
-  at = row("clocks", "Clocks")
-  choice(d, "clocks", 450, at, 420, s.clocks.running and "Pause" or s.turn and "Resume" or ctx.rolling and "Rolling" or "Start", false)
   Kit.box(d, "line.background", 30, y, 840, 2, "#4a3d33")
   Kit.text(d, "label.background", 30, y + 4, 400, 48, "Background", 40)
   backgrounds(d, y + 54, ctx.background)

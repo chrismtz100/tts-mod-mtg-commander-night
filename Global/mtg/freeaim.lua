@@ -102,7 +102,14 @@ function FreeAim.fire(job)
       if sort.middle then return tip(o, {p[1], p[2] + high * t, p[3]}, high, 720 * t, yaw) end
       local ahead = Flight.arc(from, to, t + 0.01, peak)
       o.setPosition(p)
-      if t < 0.99 then o.setRotation({math.deg(math.atan((p[2] - ahead[2]) / math.max(0.001, far * 0.01))) % 360, yaw, 0}) end
+      local pitch = math.deg(math.atan((p[2] - ahead[2]) / math.max(0.001, far * 0.01))) % 360
+      if job.kind == "fireball" then
+        -- Turn about the flight axis and let the flames stretch in short, uneven pulses.
+        local pulse = math.sin(43*t) + .5*math.sin(73*t)
+        local width = sort.scale * (1 - .037*pulse)
+        o.setScale({width, width, sort.scale * (1 + .123*pulse)})
+        o.setRotation({pitch, yaw, (411*t + 8*math.sin(17*t)) % 360})
+      elseif t < 0.99 then o.setRotation({pitch, yaw, 0}) end
     end, function()
       if not shot.over and not o.isDestroyed() then land(shot, sort, to, yaw, high) end
     end)

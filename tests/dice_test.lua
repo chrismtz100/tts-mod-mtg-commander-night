@@ -13,16 +13,6 @@ test("a shot comes down where it should", function()
   end
 end)
 
-test("a shot's colour is never the one before it, and every colour comes up", function()
-  local last, seen, kinds = nil, {}, 0
-  for _ = 1, 1000 do
-    local n = Dice.nextColour(last)
-    eq({Dice.COLOURS[n] ~= nil, n ~= last}, {true, true})
-    if not seen[n] then seen[n], kinds = true, kinds + 1 end
-    last = n
-  end
-  eq(kinds, #Dice.COLOURS)
-end)
 
 test("every cannon faces the middle of its own mat", function()
   for _, shape in ipairs({"rect", "round"}) do
@@ -49,7 +39,7 @@ test("the cannon fits inside its place, in the middle", function()
   local pose, cannon = Layout.compute(s).seats[colour], Layout.cannon(s, colour)
   local a, size = math.rad(cannon.yaw), Layout.CANNON_SIZE
   local x1, x2, z1, z2 = math.huge, -math.huge, math.huge, -math.huge
-  for line in io.lines("assets/mesh/cannon.obj") do
+  for line in io.lines("assets/mesh/arcane/cannon.obj") do
     local x, z = line:match("^v (%S+) %S+ (%S+)")
     if x then
       x, z = x * size, z * size

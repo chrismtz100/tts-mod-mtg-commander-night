@@ -3,7 +3,7 @@
 -- commander damage or the player's counters. Down the column left of the mat: the player's time, the command zone, the place for the
 -- token pile and mana. Down the column right of it: deck, grave, exile, Import, the cannon and what it rolled.
 local Kit = require("mtg.panels.kit")
-local Clocks = require("mtg.clocks")
+local TurnsLogic = require("mtg/turns")
 local Mats = require("mtg.mats")
 local Board = require("mtg.board")
 local Layout = require("mtg.layout")
@@ -36,7 +36,9 @@ local LEFT, LEFT_R = 8, MAT_L - 8
 local SIDE_COLUMN = MAT_R + (50 * Layout.SIDE - PILE.w) / 2
 local function pile(i, label) return {SIDE_COLUMN, PILE.top + (i - 1) * PILE.step, label} end
 local ZONE = (MAT_L - SPOT_W) / 2
+SeatPanel.PILES = {"deck", "grave", "exile", "tokens"}
 local BOXES = {
+  tokens = {ZONE, HEIGHT / 2 - 50 * Layout.TOKENS.z - SPOT_H / 2, "Tokens"},
   cmdr2 = {ZONE, 60}, cmdr1 = {ZONE, 105, "Commander"},
   deck = pile(1, "Deck"), grave = pile(2, "Grave"), exile = pile(3, "Exile"),
 }
@@ -48,6 +50,7 @@ SeatPanel.MAT_BOTTOM = (HEIGHT / 2 - MAT) / 50
 
 -- The spot at this place. Where the two commander spots overlap, the nearer one.
 function SeatPanel.spotAt(lx, lz, partner)
+  if lx >= Layout.MAT_LEFT and lx <= Layout.MAT_RIGHT then return end -- all spots are in the side columns
   local found, best = nil, nil
   for name, spot in pairs(SeatPanel.SPOTS) do
     local dx, dz = lx - spot.lx, lz - spot.lz
@@ -62,56 +65,48 @@ end
 -- For the seat's object, so they move with it: the piles, the commanders and the token pile. Cards turn to face the seat's player.
 function SeatPanel.snapPoints(partner)
   local points = {}
-  for _, name in ipairs({"deck", "grave", "exile", "cmdr1", "cmdr2"}) do
-    if name ~= "cmdr2" or partner then
-      local spot = SeatPanel.SPOTS[name]
-      points[#points + 1] = {position = {spot.lx, 0.6, spot.lz}, rotation = {0, 180, 0}, rotation_snap = true}
-    end
+  local function add(name)
+    local spot = SeatPanel.SPOTS[name]
+    points[#points + 1] = {position = {spot.lx, 0.6, spot.lz}, rotation = {0, 180, 0}, rotation_snap = true}
   end
-  points[#points + 1] = {position = {Layout.TOKENS.x, 0.6, Layout.TOKENS.z}, rotation = {0, 180, 0}, rotation_snap = true}
+  for _, name in ipairs(SeatPanel.PILES) do add(name) end
+  add("cmdr1")
+  if partner then add("cmdr2") end
   return points
 end
-
-function SeatPanel.ringColour(s, colour)
-  local ring = s.seats[colour].ring
-  return ring ~= "" and ring or HEX[colour]
-end
-
 local OUTLINED = {textAlign = "center", textOutlineWidth = 2, textOutlineColor = "#000000c0", textOverflow = "ellipsis", overflow = "hidden"}
 
 local FRAME = {borderWidth = 3, borderColor = "#ffffff80", radius = 10}
-local function drawSpot(d, id, labelId, b, size)
-  Kit.box(d, id, b[1], b[2], SPOT_W, SPOT_H, "#00000048", FRAME)
-  if b[3] then Kit.text(d, labelId, b[1], b[2], SPOT_W, SPOT_H, b[3], size or 28, OUTLINED) end -- under the card
-end
-
--- Deck, grave and exile: one frame around the spot and a cell on its right with how many cards lie there,
--- as the command zone has its tax. The cell ends as far from the board's edge as LEFT.
-SeatPanel.COUNT = 50 * Layout.SIDE - (SIDE_COLUMN - MAT_R) - SPOT_W - LEFT -- the cell's width, right of the spot
+-- Each pile shares a frame with its count on the edge facing the mat.
+local CELL, LINE = ZONE - LEFT, FRAME.borderWidth
+SeatPanel.COUNT = CELL
+local function divider(d, id, x, y, h) Kit.box(d, id, x, y, LINE, h, FRAME.borderColor) end
 local function drawPile(d, name, b, n)
-  local x, y, line = b[1], b[2], FRAME.borderWidth
-  Kit.box(d, "zone." .. name, x, y, SPOT_W + SeatPanel.COUNT, SPOT_H, "#00000048", FRAME)
+  local x, y = b[1], b[2]
+  local onLeft = x < MAT_L
+  local frame = onLeft and x or x - CELL
+  local split = onLeft and x + SPOT_W or x
+  local count = onLeft and split + LINE or frame + LINE
+  Kit.box(d, "zone." .. name, frame, y, SPOT_W + CELL, SPOT_H, "#00000048", FRAME)
   Kit.box(d, "spot." .. name, x, y, SPOT_W, SPOT_H, "#00000000")
-  Kit.box(d, "line." .. name, x + SPOT_W - line, y + line, line, SPOT_H - 2 * line, FRAME.borderColor)
-  Kit.text(d, "label." .. name, x, y, SPOT_W, SPOT_H, b[3], 28, OUTLINED) -- under the card
-  local text = tostring(n or 0)
-  Kit.text(d, "count." .. name, x + SPOT_W, y, SeatPanel.COUNT - line, SPOT_H, text, #text >= 3 and 18 or 24,
-    {textAlign = "center", fontStyle = "bold", color = (n or 0) > 0 and "#ffffff" or "#978a7a"})
+  divider(d, "line." .. name, split, y + LINE, SPOT_H - 2 * LINE)
+  Kit.text(d, "label." .. name, x, y, SPOT_W, SPOT_H, b[3], 28, OUTLINED)
+  local text = tostring(n)
+  Kit.text(d, "count." .. name, count, y, CELL - LINE, SPOT_H, text, #text >= 3 and 18 or 24,
+    {textAlign = "center", fontStyle = "bold", color = n > 0 and "#ffffff" or "#978a7a"})
 end
 
--- The frame of each command spot is wider than the card: the cell on its left is that commander's tax. Left
+-- The frame of each command spot is wider than the card: the cell on its right is that commander's tax. Left
 -- click adds 2, right click takes 2 away, as for mana. TAX: how the words are placed in each cell.
 -- The partner's cell is low, so its words are smaller and closer together, to be in the middle of it.
 local TAX = {
   {word = 15, size = 30, top = 99, above = 82, gap = 0, below = 82},
   {word = 14, size = 21, top = 9, above = 0, gap = 4, below = 0},
 }
-local CELL, LINE = ZONE - LEFT, FRAME.borderWidth
-local function divider(d, id, x, y, h) Kit.box(d, id, x, y, LINE, h, FRAME.borderColor) end
 local function drawTax(d, seat, i, y, h)
   local whose = i == 1 and "Commander" or "Partner"
   local help = whose .. " tax: left-click to add 2, right-click to take 2 away"
-  local x, w, at = LEFT + LINE, CELL - LINE, TAX[i]
+  local x, w, at = ZONE + SPOT_W, CELL - LINE, TAX[i]
   local label = Kit.button(d, "tax." .. i .. ".word", x, y, w, at.top, "Tax", at.word,
     {radius = 0, borderWidth = 0, background = "#00000000", color = "#d3c7b5", paddingTop = at.above}, help)
   local n = Kit.button(d, "tax." .. i, x, y + at.top, w, h - at.top, tostring(seat.tax[i]), at.size,
@@ -137,26 +132,25 @@ local function drawPartnerOutline(d)
     "Add a second commander: makes a place for their card here")
 end
 
--- In the left column, below the time. Of the partner's spot, only what shows above the commander's is drawn, with
--- the button that removes it in a cell on its right: a card in the spot covers everything inside it.
+-- Only the top of the partner spot shows. Keep the remove button on the left, clear of both cards.
 local function drawCommandZone(d, seat)
   local front, back = BOXES.cmdr1, BOXES.cmdr2
   local strip, right = front[2] - back[2], ZONE + SPOT_W
   if seat.partner then
     Kit.box(d, "zone.cmdr2", LEFT, back[2], 2 * CELL + SPOT_W, strip + LINE, "#00000048", FRAME)
     Kit.box(d, "spot.cmdr2", ZONE, back[2], SPOT_W, strip, "#00000000")
-    divider(d, "line.cmdr2", ZONE, back[2] + LINE, strip - LINE)
-    divider(d, "line.remove", right - LINE, back[2] + LINE, strip - LINE)
+    divider(d, "line.cmdr2", right - LINE, back[2] + LINE, strip - LINE)
+    divider(d, "line.remove", ZONE, back[2] + LINE, strip - LINE)
     Kit.text(d, "label.cmdr2", ZONE, back[2] + 4, SPOT_W, 36, "Partner", 24, OUTLINED)
     drawTax(d, seat, 2, back[2] + LINE, strip - LINE)
-    Kit.button(d, "partner", right, back[2] + LINE, CELL - LINE, strip - LINE, "×", 30, {radius = 0, background = "#00000000"},
+    Kit.button(d, "partner", LEFT + LINE, back[2] + LINE, CELL - LINE, strip - LINE, "×", 30, {radius = 0, background = "#00000000"},
       "Remove the partner's place and tax")
   else
     drawPartnerOutline(d)
   end
-  Kit.box(d, "zone.cmdr1", LEFT, front[2], CELL + SPOT_W, SPOT_H, "#00000048", FRAME)
+  Kit.box(d, "zone.cmdr1", ZONE, front[2], CELL + SPOT_W, SPOT_H, "#00000048", FRAME)
   Kit.box(d, "spot.cmdr1", ZONE, front[2], SPOT_W, SPOT_H, "#00000000")
-  divider(d, "line.cmdr1", ZONE, front[2] + LINE, SPOT_H - 2 * LINE)
+  divider(d, "line.cmdr1", right - LINE, front[2] + LINE, SPOT_H - 2 * LINE)
   Kit.text(d, "label.cmdr1", ZONE, front[2] + SPOT_H - 42, SPOT_W, 36, front[3], 23, OUTLINED) -- at the foot, under the card
   drawTax(d, seat, 1, front[2] + LINE, SPOT_H - 2 * LINE)
 end
@@ -195,7 +189,7 @@ end
 -- The row below shows the commander damage or the seat's own counters. These two buttons switch it. The one that
 -- isn't shown says the number that could lose the game: the most damage from one commander, or the poison.
 local SWITCH_W, CHIPS = 200, ROW_START + 210 -- where the row itself starts
-local LOW_Y = MAT + 10 + ROW_H + 10
+local LOW_Y = MAT + 28 + ROW_H + 30
 local function drawSwitch(d, seat)
   local counters, h = seat.low == "count", (ROW_H - 6) / 2
   local function one(id, y, on, label, hidden, danger, help)
@@ -299,12 +293,6 @@ local function drawLife(d, s, colour, ctx, y, h)
   end
 end
 
--- In the left column, below the command zone: the place for the token pile.
-local function drawTokens(d)
-  local top = HEIGHT / 2 - 50 * Layout.TOKENS.z - SPOT_H / 2
-  drawSpot(d, "tokenspot", "tokenlabel", {WIDTH / 2 + 50 * Layout.TOKENS.x - SPOT_W / 2, top, "Tokens"})
-end
-
 -- Near the foot of the right column: a click area over the cannon, which opens the cannon's window. Below it,
 -- what the last shot showed: the total, and under it the dice, if there were several.
 local function corner(spot) return 50 * spot.x + WIDTH / 2, HEIGHT / 2 - 50 * spot.z end
@@ -339,18 +327,18 @@ local WHO_W = (WIDTH - LIFE_W) / 2 - 12 - WHO
 -- ctx: names and pictures = {[colour] = the player sitting there}, flash = true on every other
 -- second, places = {[colour] = how many turns until theirs}, rolled = {[colour] = what their last shot showed},
 -- recent = {[colour] = {["Blue.1"] = how much the last clicks changed the damage from Blue's first commander, life = the same for life, ["count.Rad"] = for a counter}},
--- blink = true on every other half second while someone has no life left, piles = {[colour] = {deck = how many cards, grave = ..., exile = ...}}
+-- blink = true on every other half second while someone has no life left, piles = {[colour] = {deck = how many cards, grave = ..., exile = ..., tokens = ...}}
 function SeatPanel.document(s, colour, ctx)
   local seat, mine = s.seats[colour], s.turn == colour
-  local late = mine and Clocks.isLate(s)
+  local late = mine and TurnsLogic.isLate(s)
   local d = Kit.new("seat", WIDTH, HEIGHT)
 
   drawCommandZone(d, seat)
   local piles = (ctx.piles or {})[colour] or {}
-  for _, name in ipairs({"deck", "grave", "exile"}) do
-    drawPile(d, name, BOXES[name], piles[name])
+  for _, name in ipairs(SeatPanel.PILES) do
+    drawPile(d, name, BOXES[name], piles[name] or 0)
   end
-  local y, h = MAT + 10, ROW_H -- one row: the gear and who, life in the middle, on the right the buttons
+  local y, h = MAT + 28, ROW_H -- one row: the gear and who, life in the middle, on the right the buttons
   local name, picture = ctx.names[colour] or colour, (ctx.pictures or {})[colour]
   local fx, fy = 50 * Layout.FACE.x + (WIDTH - FACE) / 2, (HEIGHT - FACE) / 2 - 50 * Layout.FACE.z
   Kit.box(d, "dot", fx, fy, FACE, FACE, HEX[colour], {radius = FACE / 2}).props.visible = not picture
@@ -358,14 +346,13 @@ function SeatPanel.document(s, colour, ctx)
     {textAlign = "center", fontStyle = "bold", textOutlineWidth = 2, textOutlineColor = "#000000c0"}).props.visible = not picture
   Kit.text(d, "name", WHO, y + 12, WHO_W, 52, name, 38,
     {fontStyle = "bold", overflow = "hidden", textOverflow = "ellipsis"}).props.visible = not late
-  local average = Clocks.average(seat)
-  Kit.text(d, "average", WHO, y + 66, WHO_W, 38, "Turn " .. (Clocks.turnNumber(s, colour) or "–") .. " · avg " .. (average and Clocks.format(average) or "–"), 25,
+  Kit.text(d, "turnnumber", WHO, y + 66, WHO_W, 38, "Turn " .. (TurnsLogic.turnNumber(s, colour) or "-"), 25,
     {color = "#d3c7b5"}).props.visible = not late
   Kit.box(d, "hurry", WHO, y + 3, 246, h - 6, ctx.flash and "#e8352c" or "#b3140f",
     {radius = 8, overflow = "hidden"}).props.visible = late
   Kit.text(d, "hurrytext", WHO + 2, y + 3, 242, h - 6, "HURRY UP", 43,
     {fontStyle = "bold", textAlign = "center", overflow = "hidden"}).props.visible = late
-  Kit.text(d, "timer", LEFT, 2, LEFT_R - LEFT, 56, Clocks.format(mine and s.clocks.turn or seat.last), 43, -- above the command zone
+  Kit.text(d, "timer", LEFT, 2, LEFT_R - LEFT, 56, TurnsLogic.format(mine and s.alarm.elapsed or seat.last), 43, -- above the command zone
     {fontStyle = "bold", textAlign = "center", color = late and "#ff8b7e" or mine and "#ffffff" or "#978a7a"})
 
   drawLife(d, s, colour, ctx, y, h)
@@ -381,7 +368,6 @@ function SeatPanel.document(s, colour, ctx)
   d.nodes.board.parts = {icon = {style = {width = 64, height = 64, fontSize = 64, color = "#ffffff"}}}
   drawSwitch(d, seat)
   if seat.low == "count" then drawCounters(d, seat, (ctx.recent or {})[colour] or {}) else drawDamage(d, s, colour, ctx) end
-  drawTokens(d)
   drawDice(d, (ctx.rolled or {})[colour])
   return d
 end
@@ -465,16 +451,16 @@ function SeatPanel.update(s, colour, ctx)
   if mana then Kit.show(mana.VisualUI, mana.guid, SeatPanel.mana(s.seats[colour]), Kit.flat(Layout.MANA.w, Layout.MANA.h)) end
   showFace(colour, (ctx.pictures or {})[colour])
   Board.syncMat(colour, Mats.url(s.seats[colour].mat, colour))
-  Board.setRing(colour, s.turn == colour and SeatPanel.ringColour(s, colour) or nil)
+  Board.setRing(colour, s.turn == colour and HEX[colour] or nil)
   local partner = s.seats[colour].partner
   if snapped[o.guid] ~= partner then o.setSnapPoints(SeatPanel.snapPoints(partner)); snapped[o.guid] = partner end
 end
 
 -- Two quick blinks, then solid. Stops if the turn has already moved on.
-function SeatPanel.pulse(colour, ring, stillCurrent)
+function SeatPanel.pulse(colour, stillCurrent)
   for i = 0, 3 do
     Wait.time(function()
-      if stillCurrent() then Board.setRing(colour, i % 2 == 0 and "#ffe9a8" or ring) end
+      if stillCurrent() then Board.setRing(colour, i % 2 == 0 and "#ffe9a8" or HEX[colour]) end
     end, 0.02 + i * 0.3)
   end
 end

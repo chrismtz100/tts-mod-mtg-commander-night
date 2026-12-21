@@ -283,7 +283,7 @@ function CardWindow.update(view)
   local o = Board.cardWindow(view.colour)
   if not o then return end
   local d = CardWindow.document(view)
-  Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "top-right", width = WIDTH, height = d.nodes.root.style.height, x = 256, y = 84})
+  Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "top-right", width = WIDTH, height = d.nodes.root.style.height, x = 16, y = 84})
 end
 
 function CardWindow.hide(colour)

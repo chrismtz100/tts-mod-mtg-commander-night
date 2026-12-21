@@ -570,7 +570,8 @@ local inWindow = {
   bring = function(a, window, zone)
     if a.event or not isZone(window, zone) then return QUIET end
     local moving = {}
-    for _, card in ipairs(window.cards) do if card.picked then moving[card.key] = true end end
+    for _, card in ipairs(window.cards) do if card.picked and (window.mode ~= "scry" or card.to ~= zone) then moving[card.key] = true end end
+    if not next(moving) then return QUIET end
     moveTo(window, moving, zone)
     for _, card in ipairs(window.cards) do card.picked = nil end
   end,

@@ -1,6 +1,6 @@
--- Token piles and the dice chest never run out: when something leaves, a copy goes back in. Things of
+-- Token and shared piles never run out: when something leaves, a copy goes back in. Things of
 -- one kind share a memo. A pile is an ordinary deck whose own memo says how many of each kind it keeps
--- (TTS doesn't put untagged cards into a tagged deck); anything else is tagged "refill" and keeps one.
+-- (TTS doesn't put untagged cards into a tagged deck).
 local Refill = {}
 
 local coming = {} -- container and kind -> how many copies are on their way
@@ -15,7 +15,7 @@ Refill.PILE = "mtg-pile:" -- how the memo of a pile on the community board start
 -- How many of each kind it keeps, or nothing if it doesn't refill.
 function Refill.keeps(container)
   local memo = container.memo or ""
-  return tonumber(memo:match("^tokens:(%d+)$") or memo:match("^mtg%-pile:%a+:(%d+)$")) or container.hasTag("refill") and 1
+  return tonumber(memo:match("^tokens:(%d+)$") or memo:match("^mtg%-pile:%a+:(%d+)$"))
 end
 
 local function single(kind) return kind:match("^%a+:one:") ~= nil end

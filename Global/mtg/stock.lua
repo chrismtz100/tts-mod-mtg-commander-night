@@ -28,6 +28,7 @@ local HEIGHT = Board.SURFACE_Y + 0.03
 
 local function spawn(hub, memo, item)
   local x, z = Stock.place(hub, item)
+  if hub.hidden then return end
   local data = Marker.data(item.name, item.hex, {x = x, y = HEIGHT, z = z, yaw = hub.yaw}, item.kind)
   data.Memo, data.Tags = memo, {Stock.TAG}
   data.Description = "Drag it to a card, or click it to put it on your mat."
@@ -44,7 +45,7 @@ function Stock.sync(hub)
   local seen = {}
   for _, o in ipairs(getObjectsWithTag(Stock.TAG)) do
     local item = Stock.ITEMS[o.memo]
-    if not item or seen[o.memo] then o.destruct()
+    if hub.hidden or not item or seen[o.memo] then o.destruct()
     else
       seen[o.memo] = true
       local x, z = Stock.place(hub, item)

@@ -35,7 +35,7 @@ local BAR = 30 -- right of the cards, for the scroll bar
 local ABOVE = 12 -- over the first row, for the half of each card's place that is above it
 local ACROSS = 3 -- cards in a row of a zone
 local WIDE = 186 -- how wide a card is
-local W = 2 * (2 * ZONE_PAD + INSET + BAR + ACROSS * (WIDE + SPACE) - SPACE) + GAP -- how wide the zones are, together: two side by side
+local ZONES_WIDTH = 2 * (2 * ZONE_PAD + INSET + BAR + ACROSS * (WIDE + SPACE) - SPACE) + GAP -- how wide the zones are, together: two side by side
 local TALL = math.floor(WIDE * Cards.D / Cards.W)
 local PITCH = TALL + 16 -- from one row of cards to the next, with room between for each card's place
 local SEEN = ABOVE + PITCH + 40 -- how tall the part of a zone is that shows cards: a row and the top of the next, so that it is clear there are more
@@ -43,7 +43,7 @@ local EDGE = 22 -- below it, where a held card scrolls the zone down
 local ZONE_TALL = ZONE_HEAD + SEEN + EDGE
 local RANDOM = 190 -- the Randomize button, with the space before it
 local BUTTON_Y, BUTTON_H = 6, 46 -- a zone's buttons: TTS draws a button no shorter than this, shown at the window's size
-local LARGEST, FIT = 0.8, 630 -- shown at most this size, and at most this tall on TTS's 800-tall screen, so that its menu at the top doesn't cover it
+local LARGEST = 0.8 -- shown at most this size, and at most this tall on TTS's 800-tall screen, so that its menu at the top doesn't cover it
 LibraryPanel.PITCH, LibraryPanel.SEEN, LibraryPanel.TALL = PITCH, SEEN, TALL
 
 -- Where card number n of a zone this many across goes: x and y in its zone's rows.
@@ -56,8 +56,9 @@ end
 local function arrange(view)
   local zones = LibraryPanel.zones(view)
   local across = math.min(2, #zones) -- side by side; four go two by two
-  local w = (W - (across - 1) * GAP) / across
-  local out = {zones = {}, cards = {}, rows = math.ceil(#zones / across)}
+  local gap = view.mode == "scry" and 86 or GAP
+  local w = (ZONES_WIDTH - (across - 1) * GAP) / across
+  local out = {width = ZONES_WIDTH + gap - GAP, zones = {}, cards = {}, rows = math.ceil(#zones / across)}
   for i, zone in ipairs(zones) do
     local fit = math.max(1, math.floor((w - 2 * ZONE_PAD - INSET - BAR + SPACE) / (WIDE + SPACE)))
     local k = 0
@@ -68,7 +69,7 @@ local function arrange(view)
         out.cards[card.key] = {x = x, y = y, n = k}
       end
     end
-    out.zones[zone] = {x = (i - 1) % across * (w + GAP), y = math.floor((i - 1) / across) * (ZONE_TALL + GAP), w = w, count = k,
+    out.zones[zone] = {x = (i - 1) % across * (w + gap), y = math.floor((i - 1) / across) * (ZONE_TALL + GAP), w = w, count = k,
       across = fit, tall = math.max(SEEN, ABOVE + math.ceil(k / fit) * PITCH)}
   end
   return out
@@ -143,7 +144,7 @@ local function zoneBox(d, view, at, zone, chosen)
   local name = (keep and zone == "hand" and "Keep" or LibraryPanel.ZONES[zone]) .. " · " .. z.count
     .. (z.count == 0 and " · drag cards here" or LAST[zone] and z.count > 1 and " · " .. LAST[zone] or "")
   local mix = LibraryPanel.MODES[view.mode].randomize and RANDOM or 0
-  local room = z.w - 2 * ZONE_PAD - 4 - mix - (chosen > 0 and 244 or 0) -- the name has the room the buttons leave
+  local room = z.w - 2 * ZONE_PAD - 4 - mix - (view.mode ~= "scry" and chosen > 0 and 244 or 0) -- the name has the room the buttons leave
   Kit.text(d, "zonename." .. zone, ZONE_PAD + 4, BUTTON_Y, room, BUTTON_H, name, 21, {fontStyle = "bold", color = DIM, overflow = "hidden", textOverflow = "ellipsis"})
   if mix > 0 then
     local random = Kit.button(d, "lib.random." .. zone, z.w - ZONE_PAD - mix + 8, BUTTON_Y, mix - 8, BUTTON_H, "Randomize", 20, nil, "Put these cards in a random order")
@@ -152,8 +153,10 @@ local function zoneBox(d, view, at, zone, chosen)
     random.parts = {icon = {style = {width = 26, height = 26, fontSize = 26, color = "#ffffff", marginLeft = 8}}}
     random.props.enabled, random.style.opacity = z.count > 1, z.count > 1 and 1 or 0.45
   end
-  local bring = Kit.button(d, "lib.bring." .. zone, z.w - ZONE_PAD - mix - 236, BUTTON_Y, 236, BUTTON_H, "Move selected here", 20)
-  bring.props.visible = chosen > 0
+  if view.mode ~= "scry" then
+    local bring = Kit.button(d, "lib.bring." .. zone, z.w - ZONE_PAD - mix - 236, BUTTON_Y, 236, BUTTON_H, "Move selected here", 20)
+    bring.props.visible = chosen > 0
+  end
   local inside = z.w - 2 * ZONE_PAD
   Kit.box(d, "holder." .. zone, ZONE_PAD, ZONE_HEAD, inside, SEEN, "#00000000") -- a scroll goes where its parent is
   d.parent = "holder." .. zone
@@ -212,6 +215,7 @@ end
 function LibraryPanel.window(view)
   local keep, n = view.mode == "keep", #view.cards
   local at = arrange(view)
+  local W = at.width
   local d = Kit.new("library", W + 2 * MARGIN + 2 * BORDER, 0, {background = "#241d18", radius = 14, borderWidth = BORDER, borderColor = "#6a4a34"})
   Kit.only(d.nodes.root, {view.colour})
   Kit.text(d, "title", MARGIN, 14, 300, 38, title(view), 24, {fontStyle = "bold", overflow = "hidden", textOverflow = "ellipsis"})
@@ -233,6 +237,20 @@ function LibraryPanel.window(view)
     d.parent = "zones"
     zoneBox(d, view, at, zone, chosen)
   end
+  if view.mode == "scry" then
+    d.parent = "zones"
+    for i, zone in ipairs({"bottom", "top"}) do
+      local enabled = false
+      for _, card in ipairs(view.cards) do
+        if card.picked and card.to ~= zone then enabled = true end
+      end
+      local arrow = Kit.button(d, "lib.bring." .. zone, at.zones.top.w + 8, ZONE_TALL / 2 - 78 + (i - 1) * 86,
+        70, 70, "", 32, nil, "Move selected cards to " .. LibraryPanel.ZONES[zone])
+      arrow.props.icon, arrow.props.iconOnly = i == 1 and "arrow-right" or "arrow-left", true
+      arrow.props.enabled, arrow.style.opacity = enabled, enabled and 1 or 0.35
+    end
+    d.parent = nil
+  end
   local group = false -- a selected card that is dragged takes the others along
   for _, card in ipairs(view.cards) do if card.key == view.held then group = card.picked == true end end
   for _, card in ipairs(view.cards) do cardBox(d, view, at, card, group) end
@@ -243,7 +261,7 @@ function LibraryPanel.window(view)
   done.props.enabled, done.style.opacity = ready, ready and 1 or 0.45
   d.nodes.root.style.height = y + 46 + 18 + 2 * BORDER
   zoom(d, view)
-  d.scale = math.min(LARGEST, FIT / d.nodes.root.style.height) -- how much smaller it is shown: see library.lua
+  d.scale = math.min(LARGEST, Kit.fit(d.nodes.root.style.width, d.nodes.root.style.height)) -- how much smaller it is shown: see library.lua
   return d
 end
 

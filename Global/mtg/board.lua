@@ -4,7 +4,6 @@
 -- So whatever lies behind cards is a solid object, and the panels only hold controls. From below:
 -- felt, turn highlight, board back, playmat, the surface cards rest on (not drawn), panels.
 local Layout = require("mtg.layout")
-local Dice = require("mtg.dice")
 local Board = {}
 
 Board.SURFACE_Y = 1 -- what cards rest on. Panels must be above it, or their buttons don't work
@@ -26,7 +25,6 @@ function act(player, event)
     id = event.id, event = event.event, value = event.value})
 end]]
 
-Board.CHEST = {Layout.HUB.parts.dice[1] + 88, Layout.HUB.parts.dice[2] + 94} -- the middle of the dice chest, in pixels of the community board
 
 local function tagged(tag, memo)
   for _, o in ipairs(getObjectsWithTag(tag)) do
@@ -68,16 +66,14 @@ local function syncTop(top, layout)
   place(o, position)
 end
 
--- A model from this project's own files. bag: what is in it, if it is a bag. solid: the mesh that
--- things bump into, if it isn't simply the outline of the model.
-local function model(tag, memo, mesh, picture, pose, y, scale, colour, bag, solid)
+-- A model from this project's own files.
+local function model(tag, memo, mesh, picture, pose, y, scale, colour)
   local url = Board.BASE .. "mesh/" .. mesh .. ".obj"
-  return spawnObjectData({data = {Name = bag and "Custom_Model_Bag" or "Custom_Model", Transform = transform({pose.x, y, pose.z}, pose.yaw, scale),
-    ColorDiffuse = colour, Locked = true, Grid = false, Snap = false, Tags = {tag}, Memo = memo, ContainedObjects = bag,
-    Bag = bag and {Order = 1} or nil, -- first in, first out
+  return spawnObjectData({data = {Name = "Custom_Model", Transform = transform({pose.x, y, pose.z}, pose.yaw, scale),
+    ColorDiffuse = colour, Locked = true, Grid = false, Snap = false, Tags = {tag}, Memo = memo,
     CustomMesh = {MeshURL = url, DiffuseURL = picture, NormalURL = "",
-      ColliderURL = solid and Board.BASE .. "mesh/" .. solid .. ".obj" or url, Convex = not solid,
-      MaterialIndex = 3, TypeIndex = bag and 6 or 0, CastShadows = true}}})
+      ColliderURL = url, Convex = true,
+      MaterialIndex = 3, TypeIndex = 0, CastShadows = true}}})
 end
 
 local function syncModel(tag, memo, pose, y, make)
@@ -120,22 +116,6 @@ function Board.setRing(colour, hex)
   if hex then o.setColorTint(Color.fromHex(hex)) end
 end
 
--- One of each die, and never empty: see refill.lua.
-local function syncChest(hub)
-  local at = {yaw = hub.yaw}
-  at.x, at.z = Layout.onHub(hub, Board.CHEST[1], Board.CHEST[2])
-  local o = syncModel("mtg-chest", "chest", at, Board.SURFACE_Y + 0.02, function()
-    local dice = {}
-    for i, kind in ipairs(Dice.KINDS) do dice[i] = Dice.data(kind, {0, 0, 0}) end
-    local new = model("mtg-chest", "chest", "chest", Board.BASE .. "mesh/palette.png", at,
-      Board.SURFACE_Y + 0.02, nil, WHITE, dice)
-    new.addTag("refill"); new.setName("Dice chest"); new.setDescription("Drag a die out, or right-click and Search. It never runs out.")
-    return new
-  end)
-  o.setScale({hub.scale, hub.scale, hub.scale})
-  o.interactable = true
-end
-
 -- The community board: something solid to look at and to lie things on, then a panel for each part.
 local WOOD, HUB_RIM, HUB_Y = {r = 0.42, g = 0.29, b = 0.2}, 0.2, 0.96
 local function syncHub(hub)
@@ -143,7 +123,6 @@ local function syncHub(hub)
   slab("mtg-hubrim", "hub", hub, HUB_Y, w + 2 * HUB_RIM, d + 2 * HUB_RIM, WOOD)
   slab("mtg-hub", "hub", hub, BASE_Y, w, d, BASE_COLOUR)
   for name in pairs(Layout.HUB.parts) do Board.syncPanel("mtg-" .. name, name, Layout.hubPart(hub, name)) end
-  syncChest(hub)
 end
 
 local function syncSeat(s, colour, pose)
@@ -165,8 +144,11 @@ local function syncSeat(s, colour, pose)
   Board.syncPanel("mtg-mana", colour, side(Layout.MANA.x, Layout.MANA.z)) -- the mana symbols
   local cannon = Layout.cannon(s, colour)
   local size = Layout.CANNON_SIZE
+  local old = tagged("mtg-cannon", colour)
+  local enamel = Board.BASE .. "mesh/arcane/enamel.png"
+  if old and old.getCustomObject().diffuse ~= enamel then old.destruct() end
   local o = syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
-    return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
+    return model("mtg-cannon", colour, "arcane/cannon", enamel, cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
   end)
   o.setScale({size, size, size}) -- it may be from an older save
 end
@@ -232,6 +214,18 @@ function Board.syncHands(s)
   end
 end
 
+function Board.community(hub)
+  if hub.hidden then
+    for name in pairs(Layout.HUB.parts) do removeExtra("mtg-" .. name, {}) end
+    removeExtra("mtg-hubrim", {})
+    removeExtra("mtg-hub", {})
+  else
+    syncHub(hub)
+  end
+  if Board.stock then Board.stock(hub) end
+  if Board.piles then Board.piles(hub) end
+end
+
 -- loading: TTS saves what each panel shows, so pop-ups left open in the save are made again, closed.
 function Board.sync(s, loading)
   local layout = Layout.compute(s)
@@ -241,10 +235,8 @@ function Board.sync(s, loading)
   rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
   for _, tag in ipairs({"seat", "face", "importer", "mana", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
-  for _, tag in ipairs({"mtg-left", "mtg-right", "mtg-tray", "mtg-decktools"}) do removeExtra(tag, {}) end -- from older saves
-  syncHub(layout.hub)
-  if Board.stock then Board.stock(layout.hub) end
-  if Board.piles then Board.piles(layout.hub) end
+  for _, tag in ipairs({"mtg-chest", "mtg-left", "mtg-right", "mtg-tray", "mtg-decktools"}) do removeExtra(tag, {}) end -- from older saves
+  Board.community(layout.hub)
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})
   local at, owners = {x = layout.hub.x, z = layout.hub.z, yaw = 0}, {Black = true} -- the Game Master has no seat
@@ -253,7 +245,7 @@ function Board.sync(s, loading)
     for colour in pairs(owners) do Board.syncPanel(tag, colour, at, loading) end
     removeExtra(tag, owners)
   end
-  for _, name in ipairs({"settings", "join", "strip", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
+  for _, name in ipairs({"window", "settings", "join", "strip", "picker", "import", "counters", "cannonwin", "aimlayer", "alarm"}) do
     Board.syncPanel("mtg-" .. name, name, {x = layout.hub.x, z = layout.hub.z, yaw = 0}, loading)
   end
   removeExtra("mtg-scores", {}) -- the scoreboard, from older saves

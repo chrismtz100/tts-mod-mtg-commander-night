@@ -121,8 +121,25 @@ local shown, scales = {}, {} -- owner key -> the document last sent, and at what
 local times = {} -- owner key -> how often a whole document was sent
 function Kit.timesDrawn(key) return times[key] or 0 end
 
+-- TTS scales screen-fit placements for each client. Keep the complete window
+-- inside its reference canvas, leaving space for the top menu and bottom bar.
+function Kit.fit(width, height)
+  return math.min(1, 980 / width, 630 / height)
+end
+
 function Kit.show(ui, key, doc, placement)
-  local size = table.concat({placement.units_per_pixel or 0, placement.y or 0, placement.height or 0, placement.position and placement.position[2] or 0}, ",") -- what can change without a new layout
+  if placement.space == "screen-fit" then
+    local by = Kit.fit(placement.width, placement.height)
+    if by < 1 then
+      Kit.scale(doc, by)
+      placement.width, placement.height = placement.width * by, placement.height * by
+    end
+    if placement.anchor == "center" and placement.y then
+      local limit = (720 - placement.height) / 2
+      placement.y = math.max(-limit, math.min(limit, placement.y))
+    end
+  end
+  local size = table.concat({placement.width or 0, placement.units_per_pixel or 0, placement.y or 0, placement.height or 0, placement.position and placement.position[2] or 0}, ",") -- what can change without a new layout
   local same = shown[key] and scales[key] == size
   local edits = same and Kit.diff(shown[key], doc)
   if not edits then

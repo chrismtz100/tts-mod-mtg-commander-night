@@ -19,12 +19,12 @@ local SLOW = 2              -- inches and radians a second: below both, a die ha
 local HOLD = 0.25           -- seconds every die must be that slow, its number unchanged, before they are read
 local PATIENCE = 6          -- seconds to wait for that
 
-local painted = {} -- seat -> the place in Dice.COLOURS of its last shot's colour
-
--- The colour of this seat's next shot, never the same twice in a row. All the dice in a shot share it.
+local HEX = require("mtg.panels.seat").HEX
 function Cannon.colour(seat)
-  painted[seat] = Dice.nextColour(painted[seat])
-  return Dice.COLOURS[painted[seat]]
+  local hex = HEX[seat] or "#ffffff"
+  local rgb = {}
+  for i = 2, 6, 2 do rgb[#rgb + 1] = tonumber(hex:sub(i, i + 1), 16) / 255 end
+  return rgb
 end
 
 -- How fast a shot must leave to land `distance` away.
@@ -112,7 +112,7 @@ end
 
 -- job: seat, kind, count, cannon {x, z, yaw}, x and z (where to), done(values).
 function Cannon.fire(job)
-  local dice, launched, colour = {}, 0, Cannon.colour(job.seat)
+  local dice, launched, colour = {}, 0, Cannon.colour(HEX[job.actor] and job.actor or job.seat)
   for i = 1, job.count do
     Wait.time(function()
       local x, y, z = Cannon.mouth(job.cannon)

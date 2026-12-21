@@ -68,10 +68,10 @@ end)
 
 test("the cannon's silly things stand on the table and are small enough for TTS", function()
   local files = Things.files()
-  for _, name in ipairs({"slime", "splat", "paper", "fireball", "scorch", "arrow", "rock", "sheep", "cat", "dog", "orb", "hole", "nuke", "blast", "cloud"}) do
+  for _, name in ipairs({"cannon", "slime", "splat", "paper", "fireball-v2", "scorch", "arrow", "rock-v2", "sheep", "cat", "dog", "orb", "hole", "nuke", "blast", "cloud"}) do
     local low, count = math.huge, 0
-    for y in files[name]:gmatch("\nv %S+ (%S+)") do low, count = math.min(low, tonumber(y)), count + 1 end
-    near(low, 0, 0.001)
+    for y in files["arcane/" .. name]:gmatch("\nv %S+ (%S+)") do low, count = math.min(low, tonumber(y)), count + 1 end
+    if name == "fireball-v2" then eq(low < -.5, true) else near(low, 0, 0.001) end
     eq(count > 0 and count < 12000, true)
   end
 end)

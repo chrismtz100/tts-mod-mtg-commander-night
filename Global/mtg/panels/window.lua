@@ -1,16 +1,13 @@
--- The window on the community board, for everyone to look at: life over the game as a graph, or the
--- counters of all players. What it shows is the same for everyone. Numbers are changed on the players' own boards.
+-- On-demand player statistics.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
-local Layout = require("mtg.layout")
 local State = require("mtg.state")
 local History = require("mtg/history")
 local SeatPanel = require("mtg.panels.seat")
 local HEX = SeatPanel.HEX
 local Window = {}
 
-local PART = Layout.HUB.parts.window
-local WIDTH, HEIGHT = PART[3], PART[4]
+local WIDTH, HEIGHT = 690, 374
 local TOP = 52 -- below the tabs
 local INK, DIM, GRID, BACK = "#e7dccd", "#a8998a", "#33291f", "#120e0b"
 local ON, OFF = {background = "#e7dccd", color = "#1a1512"}, {background = "#4a3d33", color = "#ffffff"}
@@ -176,10 +173,18 @@ function Window.document(s, ctx)
   return d
 end
 
-function Window.update(s, ctx)
+function Window.update(s, ctx, viewers)
   local o = Board.panelObject("window")
   if not o then return end
-  Kit.show(o.VisualUI, o.guid, Window.document(s, ctx), Kit.flat(WIDTH, HEIGHT, Layout.compute(s).hub.scale))
+  local colours = {}
+  for _, c in ipairs(s.order) do if viewers[c] then colours[#colours + 1] = c end end
+  if viewers.Black then colours[#colours + 1] = "Black" end
+  if #colours == 0 then return Kit.hide(o.VisualUI, o.guid) end
+  local d = Window.document(s, ctx)
+  Kit.only(d.nodes.root, colours)
+  d.nodes.root.style.background = "#241d18"
+  Kit.button(d, "graphclose", 244, 0, 120, 44, "Close", 21)
+  Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = HEIGHT})
 end
 
 return Window

@@ -14,7 +14,8 @@ function PilesPanel.document(s)
   for i, pile in ipairs(Piles.LIST) do
     local x, y = Piles.spot(i)
     local left, top = Piles.name(i)
-    Kit.text(d, "label." .. pile.key, left, top, Piles.W + 28, Piles.LABEL, pile.label, 22, {color = "#e7dccd", textAlign = "center"})
+    Kit.icon(d, "icon." .. pile.key, left, top, 26, Piles.LABEL, ({"flag", "castle", "shield", "cards"})[i], 22, "#e7dccd")
+    Kit.text(d, "label." .. pile.key, left + 28, top, Piles.W, Piles.LABEL, pile.label, 20, {color = "#e7dccd", textAlign = "center"})
     Kit.box(d, "frame." .. pile.key, x, y, Piles.W, Piles.H, "#2f2620", {radius = 10, borderWidth = 3, borderColor = "#ffffff40"})
     if Piles.loading(pile.key) then
       Kit.text(d, "loading." .. pile.key, x, y, Piles.W, Piles.H, "Loading…", 22, {color = "#e7dccd", textAlign = "center"})

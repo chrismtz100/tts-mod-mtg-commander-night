@@ -2,7 +2,7 @@
 -- x is right, z runs from the bottom row to the top row, yaw is clockwise from above.
 -- A seat with yaw 0 is at the bottom, facing +z. A pose is {x, z, yaw}.
 -- A seat is a board of W x D; HALF is half its width. The playmat (12:7) is at the end
--- nearest the middle, between two columns, and the strip below it, as deep as they are wide, holds the controls
+-- nearest the middle, between two columns, and the strip below it,  holds the controls
 -- and commander damage or counters. Down the left column, from the top: the command zone, the token pile's
 -- place and mana. Down the right one: the deck, the grave, exile, Import, the dice cannon and what it rolled.
 local Layout = {}
@@ -10,17 +10,17 @@ local Layout = {}
 -- The mat is a real 24 x 14 inch playmat in proportion to the cards (see Cards.SCALE): about ten
 -- cards across and four deep. 18.68 rather than 18.67 keeps the panel's pixels whole.
 Layout.MAT_W, Layout.MAT_D = 32, 18.68 -- the playmat, at the end nearest the middle
-Layout.SIDE = 5.4 -- the column down each side of the board, and the strip below the mat
-Layout.W, Layout.D, Layout.GAP, Layout.RIM = Layout.MAT_W + 2 * Layout.SIDE, Layout.MAT_D + Layout.SIDE, 2, 1.8
+Layout.SIDE = 5.6 -- each side column
+Layout.W, Layout.D, Layout.GAP, Layout.RIM = Layout.MAT_W + 2 * Layout.SIDE, (Layout.MAT_W + 2 * Layout.SIDE) * 7 / 12, 2, 1.8
 Layout.HALF = Layout.W / 2
 Layout.MAT_X = 0 -- the playmat's middle is the board's
 Layout.MAT_LEFT = Layout.MAT_X - Layout.MAT_W / 2 -- its left edge, where the left column ends
 Layout.MAT_RIGHT = Layout.MAT_X + Layout.MAT_W / 2 -- its right edge, where the right column starts
 Layout.SIDE_X = Layout.HALF - Layout.SIDE / 2 -- the middle of the right column
 Layout.MAT_BOTTOM = Layout.D / 2 - Layout.MAT_D -- its bottom edge; the strip is below it
-Layout.RECT_HALF_GAP, Layout.MIN_R = 1, 16.5
+Layout.RECT_HALF_GAP, Layout.MIN_R = 8, 16.5
 Layout.EXTRAS_W = 18 -- the strip added on the left for the community board and loose pieces
-Layout.FACE = {size = 96, x = Layout.MAT_LEFT + 3.28, z = Layout.MAT_BOTTOM - 1.4} -- the player's picture: pixels across, and its middle on the board
+Layout.FACE = {size = 96, x = Layout.MAT_LEFT + 3.28, z = Layout.MAT_BOTTOM - 1.76} -- the player's picture: pixels across, and its middle on the board
 local W, D, GAP, RIM, HALF = Layout.W, Layout.D, Layout.GAP, Layout.RIM, Layout.HALF
 
 -- Columns of seats, in the order they are filled. The third to sixth seats go on the left, so that
@@ -71,12 +71,17 @@ function Layout.toWorld(pose, lx, lz)
   return pose.x + lx * math.cos(a) + lz * math.sin(a), pose.z - lx * math.sin(a) + lz * math.cos(a)
 end
 
--- half, deep: half the width and depth of a seat, if they aren't today's.
-function Layout.seatAt(seats, x, z, half, deep)
+-- Returns the colour and local coordinates. half, deep: half the width and depth of a seat, if they aren't today's.
+function Layout.locate(seats, x, z, half, deep)
   for colour, pose in pairs(seats) do
     local lx, lz = Layout.toLocal(pose, x, z)
-    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= (deep or D / 2) then return colour end
+    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= (deep or D / 2) then return colour, lx, lz end
   end
+end
+
+function Layout.seatAt(seats, x, z, half, deep)
+  local colour = Layout.locate(seats, x, z, half, deep)
+  return colour
 end
 
 -- Where the community board and loose pieces go on a rectangle: the empty seat furthest to
@@ -101,12 +106,10 @@ local function extrasPlace(state)
   return {x = x, z = 0, w = Layout.EXTRAS_W / 2, d = Layout.RECT_HALF_GAP + D, added = true}, left, right
 end
 
--- The community board: the clock, the window with the life graph, the counters for cards, the dice, and the piles of shared cards. It lies flat
--- and is one board to look at, but each part is a panel of its own. In pixels, 50 to the inch: each part's
--- left, top, width and height. hw and hd: half its size in inches.
-local HUB = {w = 1578, h = 830, parts = {
-  console = {26, 24, 400, 374}, window = {444, 24, 690, 374}, shelf = {26, 412, 918, 394}, dice = {958, 412, 176, 394},
-  piles = {1152, 24, 400, 782},
+-- Community center sections in pixels, at 50 pixels per inch.
+local HUB = {w = 1578, h = 630, parts = {
+  console = {26, 24, 1108, 174}, shelf = {26, 212, 918, 394}, dice = {958, 212, 176, 394},
+  piles = {1152, 24, 400, 582},
 }}
 HUB.hw, HUB.hd = HUB.w / 100, HUB.h / 100
 Layout.HUB = HUB
@@ -146,17 +149,18 @@ local function rectSpares(extras)
 end
 
 local function rect(state)
-  local seats = {}
+  local seats, life = {}, {}
   for colour, slot in pairs(state.slots) do
     local top = slot % 2 == 1
     local z = Layout.RECT_HALF_GAP + D / 2
+    life[colour] = {x = COLUMN_X[math.floor(slot / 2)], z = top and 4 or -4, yaw = top and 180 or 0}
     seats[colour] = {x = COLUMN_X[math.floor(slot / 2)], z = top and z or -z, yaw = top and 180 or 0}
   end
   local extras, left, right = extrasPlace(state)
   local low = extras.added and extras.x - extras.w or COLUMN_X[LEFT_TO_RIGHT[left]] - HALF
   local high = COLUMN_X[LEFT_TO_RIGHT[right]] + HALF
   return {
-    seats = seats, extras = extras, spares = rectSpares(extras),
+    seats = seats, life = life, lifeSize = 4, rectangular = true, extras = extras, spares = rectSpares(extras),
     table = {sides = 4, x = (low + high) / 2, scaleX = (high - low) / 2 + 2.2, scaleZ = Layout.RECT_HALF_GAP + D + RIM},
     hub = {x = extras.x, z = extras.z, yaw = hubYaw(state, extras), scale = 1},
   }
@@ -193,7 +197,7 @@ end
 
 local function onTable(layout, x, z)
   local t, edge = layout.table, 2.4
-  if not layout.life then return math.abs(x - t.x) <= t.scaleX - edge and math.abs(z) <= t.scaleZ - edge end
+  if layout.rectangular then return math.abs(x - t.x) <= t.scaleX - edge and math.abs(z) <= t.scaleZ - edge end
   for i = 0, t.sides - 1 do
     local a = math.rad(360 / t.sides * i)
     if -x * math.sin(a) - z * math.cos(a) > t.scaleX - edge then return false end
@@ -285,13 +289,15 @@ function Layout.view(state, colour)
 end
 
 function Layout.compute(state)
-  return Layout.usesRound(state) and round(state) or rect(state)
+  local layout = Layout.usesRound(state) and round(state) or rect(state)
+  layout.hub.hidden = state.hideHub
+  return layout
 end
 
 -- The places for cards. In panel pixels, 50 to the inch: each is a card (154 x 214) with 5 around it.
 -- Down the right column are deck, grave, exile and the square Import button, and each starts 12 below the last.
 -- The space above the deck is the same as between it and the playmat.
-Layout.PILE = {w = 164, h = 224, top = 53, step = 236}
+Layout.PILE = {w = 164, h = 224, top = 58, step = 236}
 -- The token pile's place (hx, hz: half its size) is in the left column, 12 below the commander's. At the
 -- foot of the right column is the cannon, with its result below it, which fires at the middle of the mat. Clicking the cannon opens its window.
 local PILE = Layout.PILE
@@ -339,6 +345,7 @@ local OLD = {
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 18.7, deep = 12.34, step = 39.4, z = 13.34},
   {half = 21.4, deep = 12.34, step = 44.8, z = 13.34},
+  {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},
   {half = 21.4, deep = 12.04, step = 44.8, z = 13.04},

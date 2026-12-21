@@ -1,19 +1,19 @@
 local Window = require("mtg/panels/window")
 local Kit = require("mtg.panels.kit")
 local State = require("mtg.state")
-local Clocks = require("mtg.clocks")
+local TurnsLogic = require("mtg/turns")
 local Console = require("mtg.panels.console")
 local Shelf = require("mtg/panels/shelf")
-local Chest = require("mtg.panels.chest")
+local DicePanel = require("mtg.panels.dice")
 local PilesPanel = require("mtg/panels/piles")
 
 local function game(n, turns)
   local s = State.new()
   for _ = 1, n do State.addSeat(s) end
-  Clocks.startTurn(s, s.order[1], false)
+  TurnsLogic.startTurn(s, s.order[1], false)
   for t = 1, turns or 0 do
     for i, c in ipairs(s.order) do State.setLife(s, c, s.seats[c].life - (t * i) % 4) end
-    Clocks.startTurn(s, s.order[t % n + 1], true)
+    TurnsLogic.startTurn(s, s.order[t % n + 1], true)
   end
   return s
 end
@@ -48,13 +48,13 @@ test("everything on the community board fits its part, also with eight players a
       end
     end
   end
-  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(Chest.document(), "dice"); check(PilesPanel.document(State.new()), "piles")
+  check(Console.document(game(8, 3), ctx), "console"); check(Shelf.document(), "shelf"); check(DicePanel.document(), "dice"); check(PilesPanel.document(State.new()), "piles")
 end)
 
 test("a line runs from each point to the next, and level stretches are one piece", function()
   local s = game(2)
-  Clocks.startTurn(s, "Blue", true); Clocks.startTurn(s, "Red", true)
-  State.setLife(s, "Blue", 20); Clocks.startTurn(s, "Blue", true)
+  TurnsLogic.startTurn(s, "Blue", true); TurnsLogic.startTurn(s, "Red", true)
+  State.setLife(s, "Blue", 20); TurnsLogic.startTurn(s, "Blue", true)
   local n, reds, blues = Window.document(s, ctx).nodes, 0, {}
   for id, node in pairs(n) do
     if id:find("^line%.1%.") then reds = reds + 1; eq(node.style.rotateZ, 0) end
@@ -78,7 +78,7 @@ end)
 
 test("pointing at the graph tells the turn and everyone's life", function()
   local s = game(2)
-  State.setLife(s, "Blue", 33); Clocks.startTurn(s, "Blue", true)
+  State.setLife(s, "Blue", 33); TurnsLogic.startTurn(s, "Blue", true)
   eq(Window.document(s, {names = {Red = "Sam"}}).nodes["point.2"].props.help, "After Sam's turn, board turn 1\nSam: 40\nBlue: 33 (−7)")
 end)
 
@@ -92,13 +92,13 @@ end)
 test("a clock tick changes nothing in the window", function()
   local s = game(4, 9)
   local before = Window.document(s, ctx)
-  Clocks.setRunning(s, true); Clocks.advance(s, 1)
+  TurnsLogic.advance(s, 1)
   eq(Kit.diff(before, Window.document(s, ctx)), {})
 end)
 
 -- In TTS a bare "local x" keeps whatever its place held before, such as a table from an earlier loop.
 test("every local in the mod starts with a value", function()
-  local files, bare = io.popen("find Global -name '*.lua'"), {}
+  local files, bare = io.popen(package.config:sub(1, 1) == "\\" and "dir /s /b Global\\*.lua" or "find Global -name '*.lua'"), {}
   for path in files:lines() do
     local n = 0
     for line in io.lines(path) do

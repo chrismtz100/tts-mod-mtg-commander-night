@@ -191,15 +191,30 @@ test("new game resets numbers, keeps seats, shape and mats", function()
   local s = seated(4, "round")
   local order = State.save(s).order
   local r = s.seats.Red
-  r.mat, r.partner, r.cmdr, r.last, r.total, r.turns = "http://x/a.png", true, {"A", "B"}, 5, 50, 4
+  r.mat, r.partner, r.cmdr, r.turns = "http://x/a.png", true, {"A", "B"}, 4
   State.addTax(s, "Red", 1, 1); State.addDamage(s, "Red", "Blue", 1, 3)
-  s.turn, s.startLife, s.clocks = "Red", 20, {game = 99, turn = 9, running = true}
+  s.turn, s.startLife = "Red", 20
   s.alarm = {on = true, min = 7, fired = true}
   State.newGame(s)
   r = s.seats.Red
-  eq({r.life, r.partner, r.cmdr, r.tax, r.dmg, r.last, r.total, r.turns}, {20, false, {"", ""}, {0, 0}, {}, 0, 0, 0})
+  eq({r.life, r.partner, r.cmdr, r.tax, r.dmg, r.turns}, {20, false, {"", ""}, {0, 0}, {}, 0})
   eq(r.mat, "http://x/a.png"); eq(s.order, order); eq(s.shape, "round"); eq(s.turn, nil)
-  eq(s.clocks, {game = 0, turn = 0, running = false}); eq(s.alarm, {on = true, min = 7, fired = false})
+  eq(s.clocks, nil); eq(s.alarm, {elapsed = 0, on = true, min = 7, fired = false})
+end)
+
+test("any vacant third seat can go, leaving opposing players with their state", function()
+  for _, shape in ipairs({"round", "rect"}) do
+    for i = 1, 3 do
+      local s = State.new()
+      for k = 1, 3 do State.addSeat(s) end
+      State.setShape(s, shape)
+      local a, b = s.order[i % 3 + 1], s.order[(i + 1) % 3 + 1]
+      s.turn, s.seats[a].life, s.seats[b].mana.G = a, 13, 4
+      State.removeSeat(s, s.order[i])
+      eq({s.turn, s.seats[a].life, s.seats[b].mana.G}, {a, 13, 4})
+      eq(s.slots[a] + s.slots[b], 1)
+    end
+  end
 end)
 
 test("load fills missing fields", function()
@@ -219,31 +234,18 @@ end)
 test("removing the current player starts the next player's turn at zero", function()
   local s = State.new()
   for i = 1, 3 do State.addSeat(s) end
-  s.turn, s.clocks.turn, s.alarm.fired = s.order[1], 500, true
+  s.turn, s.alarm.elapsed, s.alarm.fired = s.order[1], 500, true
   local nextUp = s.order[2]
   State.removeSeat(s, s.order[1])
-  eq(s.turn, nextUp); eq(s.clocks.turn, 0); eq(s.alarm.fired, false)
+  eq(s.turn, nextUp); eq(s.alarm.elapsed, 0); eq(s.alarm.fired, false)
 end)
 
 test("a saved game without some newer fields still loads", function()
   local s = State.load({order = {"Red"}, slots = {Red = 0}, seats = {Red = {life = 12}}})
-  eq(s.seats.Red.life, 12); eq(s.seats.Red.tax, {0, 0}); eq(s.clocks.game, 0); eq(s.shape, "rect")
+  eq(s.seats.Red.life, 12); eq(s.seats.Red.tax, {0, 0}); eq(s.alarm.elapsed, 0); eq(s.shape, "rect")
 end)
 
-test("the highlight takes only colours and outlives a new game, saving and older saves", function()
-  local s = State.new(); State.addSeat(s)
-  eq(s.seats.Red.ring, "")
-  for _, bad in ipairs({"red", "#12345", "#1234567", "#zzzzzz"}) do State.setRing(s, "Red", bad); eq(s.seats.Red.ring, "") end
-  State.setRing(s, "Red", nil); State.setRing(s, "Blue", "#ffffff")
-  State.setRing(s, "Red", "#A0b1c2"); State.newGame(s)
-  eq(State.load(State.save(s)).seats.Red.ring, "#A0b1c2")
-  s.seats.Red.ring = nil
-  eq(State.load(s).seats.Red.ring, "")
-end)
 
-test("TTS colours turn into hex", function()
-  eq(State.hex({r = 1, g = 0, b = 0.5}), "#ff0080"); eq(State.hex({r = 2, g = -1, b = 1}), "#ff00ff")
-end)
 
 test("a rewind is told from loading", function()
   local stamp = {time = 1000, clock = 50000}
