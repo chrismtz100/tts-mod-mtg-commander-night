@@ -6,7 +6,7 @@ local Room = {}
 
 local HX, HZ, GAP = Cards.W / 2 + 0.05, Cards.D / 2 + 0.1, 0.35 -- half a card, and the space left around it
 Room.HX, Room.HZ = HX, HZ
-Room.TOKENS = {lx = Layout.TOKENS.x, lz = Layout.TOKENS.z} -- the marked place in the left column
+Room.TOKENS = SeatPanel.SPOTS.tokens -- the marked place in the left column
 -- Where a new pile's middle may be: on the mat. Every marked place is in a column beside it.
 local LEFT = Layout.MAT_LEFT + 0.3 + HX
 local RIGHT = Layout.MAT_RIGHT - 0.3 - HX

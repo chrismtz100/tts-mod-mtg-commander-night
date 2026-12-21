@@ -22,7 +22,7 @@ local function newSeat(life)
     low = "dmg", -- what the row below their life shows: commander damage, or "count" for their counters
     overlay = true, -- whether the cards on this board show their controls: see cardplay.lua
     opening = "new", mulligans = 0, -- their first hand: "new", then "open" until they keep it, then "kept": see library.lua
-    turns = 0}
+    last = 0, turns = 0}
 end
 
 local function fill(target, defaults)
@@ -275,7 +275,7 @@ function State.load(saved)
   local s = fill(copy(saved or {}), State.new())
   for _, seat in pairs(s.seats) do
     fill(seat, newSeat(s.startLife))
-    seat.ring, seat.last, seat.total = nil, nil, nil
+    seat.ring, seat.total = nil, nil
   end
   if s.clocks then s.alarm.elapsed, s.clocks = s.clocks.turn or 0, nil end
   s.held = nil -- older saves: who was the monarch and so on. There are cards for that now

@@ -59,6 +59,7 @@ local function world()
       setStyle = function() end,
       scrollTo = function(id, x, y, options) o.scrolls = o.scrolls or {}; o.scrolls[#o.scrolls + 1] = {id, y, options.player_color} end}
     function o.getBoundsNormalized() return {size = o.size or {x = 2.2, y = 0.1, z = 3.1}} end
+    function o.getQuantity() return #(data.ContainedObjects or {}) end
     function o.getObjects()
       local out = {}
       for i, c in ipairs(data.ContainedObjects or {}) do out[i] = {nickname = c.Nickname, memo = c.Memo} end
@@ -736,6 +737,17 @@ local function onSpot(w, name, y)
   return card
 end
 
+play("the Tokens count refreshes on its own before turns start", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  local function count() return MTG.Board.seatObject("Red").doc.nodes["count.tokens"].props.text end
+  w.pass(1.1); eq(count(), "0")
+  local card = onSpot(w, "tokens", 1)
+  w.pass(1.1); eq(count(), "1")
+  card.held_by_color = "Red"
+  w.pass(1.1); eq(count(), "0")
+end)
+
 play("the commander ends up on the partner in either order, and they never merge", function(w)
   for _, last in ipairs({"cmdr1", "cmdr2"}) do
     w.people = {}; w.objects = {}; w.jobs = {}; loadGlobal()
@@ -903,6 +915,20 @@ play("the playmat gallery turns its pages and opens on the seat's mat", function
   w.click(host, "mtg-picker", "close"); w.click(host, "mtg-seat", "board"); eq(page(2), "Red")
 end)
 
+play("an older cannon is replaced once and keeps the same seat", function(w)
+  w.person("Host", "Red", true)
+  start(w)
+  local old = MTG.Board.sideObject("cannon", "Red")
+  old.data.CustomMesh.DiffuseURL = MTG.Board.BASE .. "mesh/palette.png"
+  MTG.Board.sync(MTG.state(), true)
+  eq(old.gone, true)
+  local new = MTG.Board.sideObject("cannon", "Red")
+  eq(new.data.CustomMesh.MeshURL, MTG.Board.BASE .. "mesh/arcane/cannon.obj")
+  eq(new.data.CustomMesh.DiffuseURL, MTG.Board.BASE .. "mesh/arcane/enamel.png")
+  MTG.Board.sync(MTG.state(), true)
+  eq(new.gone, nil)
+end)
+
 play("a mat from an older save, whose model mirrored its picture, is made again", function(w)
   w.person("Host", "Red", true)
   start(w)
@@ -980,11 +1006,15 @@ local function table2(w)
 end
 play("the center can be hidden and restored from either board", function(w)
   local red, blue = table2(w)
-  w.click(red, "mtg-seat", "hub")
+  w.click(red, "mtg-seat", "board")
+  eq(w.panel("mtg-picker").doc.nodes.hub.props.label, "Hide center")
+  w.click(red, "mtg-picker", "hub")
   for _, tag in ipairs({"mtg-hub", "mtg-hubrim", "mtg-stock", "mtg-dice", "mtg-console", "mtg-shelf", "mtg-piles"}) do
     eq(#getObjectsWithTag(tag), 0)
   end
-  w.click(blue, "mtg-seat", "hub")
+  w.click(blue, "mtg-seat", "board")
+  eq(w.panel("mtg-picker").doc.nodes.hub.props.label, "Show center")
+  w.click(blue, "mtg-picker", "hub")
   eq(#getObjectsWithTag("mtg-hub"), 1)
   eq(#getObjectsWithTag("mtg-stock"), 30)
 end)
@@ -1818,6 +1848,29 @@ play("the piles follow the community board when a seat is added", function(w)
   end
 end)
 
+play("the highlight pulses, settles on the seat color and follows the turn", function(w)
+  local red = table2(w)
+  local rings = {}
+  for _, o in ipairs(getObjectsWithTag("mtg-ring")) do rings[o.memo] = o end
+  w.click(red, "mtg-seat", "board")
+  local nodes = w.panel("mtg-picker").doc.nodes
+  eq(nodes["tab.ring"], nil)
+  eq(nodes.ringcustom, nil)
+  w.click(red, "mtg-picker", "ring.2")
+  eq(MTG.state().seats.Red.ring, nil)
+  w.click(red, "mtg-settings", "turn.Red")
+  w.pass(0.1)
+  eq(rings.Red.tint, "#ffe9a8")
+  w.pass(2)
+  eq(rings.Red.tint, MTG.SeatPanel.HEX.Red)
+  eq(rings.Red.at.y > rings.Blue.at.y, true)
+  w.click(red, "mtg-seat", "endturn")
+  w.pass(1)
+  eq(rings.Blue.at.y > rings.Red.at.y, true)
+  eq(rings.Blue.tint, MTG.SeatPanel.HEX.Blue)
+  eq(MTG.Board.seatObject("Red").doc.nodes.timer.props.text, "0:02")
+end)
+
 play("the graph gets a point each time a turn is passed", function(w)
   local host, bo = table2(w)
   w.click(host, "mtg-settings", "turn.Red")
@@ -2328,6 +2381,21 @@ play("without a rewind point no Chaos shot is fired, and the table is free again
   late(); w.pass(10); eq(card.gone, nil) -- an answer after that is too late
   storeRewindState = store
   doom(w, host, "Blue", "orb"); w.pass(10); eq(card.gone, true)
+end)
+
+play("the fireball twists and flickers in flight before leaving a scorch mark", function(w)
+  local host = table2(w)
+  takeAim(w, host, "fireball"); aimAt(w, host, 20, -10); w.pass(0.3)
+  local ball = getObjectsWithTag("mtg-ghost")[1]
+  local url = MTG.Board.BASE .. "mesh/arcane/"
+  eq(ball.data.CustomMesh.MeshURL, url .. "fireball-v2.obj")
+  eq(ball.data.CustomMesh.DiffuseURL, url .. "fireball-v2.png")
+  local roll, length = ball.turned.z, ball.scale.z
+  w.pass(0.2)
+  eq(ball.turned.z ~= roll and ball.scale.z ~= length, true)
+  w.pass(1)
+  eq(getObjectsWithTag("mtg-ghost")[1].data.CustomMesh.MeshURL, url .. "scorch.obj")
+  w.pass(5); eq(ghosts(), 0)
 end)
 
 play("a mark that loads while its shot is fading doesn't stay", function(w)
@@ -3056,6 +3124,7 @@ local function library(w, seat, list, spot)
       if #names == 1 then o.gone = true; o.remainder = card(names[1], down); place(o.remainder, {o.at.x, o.at.y, o.at.z}) end
       if #names == 0 then o.gone = true end
     end
+    function o.getQuantity() return #names end
     function o.getObjects()
       local out = {}
       for i, n in ipairs(names) do out[i] = {nickname = n, guid = "", lua_script_state = {facts = {id = "ab-" .. n}}} end

@@ -96,7 +96,7 @@ test("everything on a board fits, off the mat, and no control overlaps another",
         if id ~= "root" then
           if b.left < 0 or b.top < 0 or b.left + b.width > 50 * Layout.W or b.top + b.height > 50 * Layout.D + 0.01 then error(id .. " is outside the board") end
           if b.left + b.width > 50 * Layout.SIDE and b.left < 50 * (Layout.SIDE + Layout.MAT_W) and b.top < 50 * Layout.MAT_D then error(id .. " is on the mat") end
-          if (node.component == "tts.button" or node.component == "tts.input" or id == "tokenspot" or id:find("^spot%.") and id ~= "spot.cmdr2"
+          if (node.component == "tts.button" or node.component == "tts.input" or id:find("^spot%.") and id ~= "spot.cmdr2"
             or id == "rolled" or id == "rolleddice") and node.props.visible ~= false then controls[#controls + 1] = {id = id, b = b} end
         end
       end
@@ -123,8 +123,12 @@ test("the reminder shows only on the late seat", function()
   local s = game(2)
   TurnsLogic.setAlarm(s, true, 1); TurnsLogic.startTurn(s, "Red", false); TurnsLogic.advance(s, 61)
   local red, blue = panel(s, "Red").nodes, panel(s, "Blue").nodes
-  eq(red.hurry.props.visible, true); eq(red.turnnumber.props.visible, false); eq(red.timer, nil)
+  eq(red.hurry.props.visible, true); eq(red.turnnumber.props.visible, false); eq(red.timer.props.text, "1:01"); eq(red.hub, nil)
   eq(blue.hurry.props.visible, false); eq(blue.turnnumber.props.visible, true)
+  TurnsLogic.startTurn(s, "Blue", true)
+  TurnsLogic.advance(s, 3)
+  eq(panel(s, "Red").nodes.timer.props.text, "1:01")
+  eq(panel(s, "Blue").nodes.timer.props.text, "0:03")
 end)
 
 test("names come from the people sitting there", function()
@@ -192,7 +196,7 @@ test("without a partner there is no partner spot, snap point or tax", function()
   eq(panel(game(2), "Red").nodes["tax.2"], nil)
 end)
 
-test("each commander's tax is on the left of its own place, and the places are in the middle of the column", function()
+test("each commander's tax is on the right of its own place, and the places are in the middle of the column", function()
   local s = game(2)
   s.seats.Red.tax = {4, 2}
   for _, partner in ipairs({false, true}) do
@@ -207,7 +211,7 @@ test("each commander's tax is on the left of its own place, and the places are i
       local zone, spot = n["zone.cmdr" .. i].style, n["spot.cmdr" .. i].style
       for _, id in ipairs({"tax." .. i, "tax." .. i .. ".word"}) do
         local b = n[id].style
-        eq(b.left >= zone.left and b.left + b.width <= spot.left and b.top >= zone.top and b.top + b.height <= zone.top + zone.height, true)
+        eq(b.left == spot.left + spot.width and b.left + b.width == zone.left + zone.width - 3 and b.top >= zone.top and b.top + b.height <= zone.top + zone.height, true)
       end
       eq(n["tax." .. i].props.label, tostring(s.seats.Red.tax[i]))
     end
@@ -234,8 +238,8 @@ test("+ Partner is the dashed outline of the partner's spot, and pressing it mak
   eq({add.left, add.top, add.width, add.top + add.height}, {back.left, back.top, back.width, front.top}) -- all that shows above the commander
   for id in pairs(n) do eq(id:find("^dash%."), nil) end
   local remove, zone = n.partner.style, n["zone.cmdr2"].style
-  eq(n.partner.props.label, "×"); eq(remove.left >= back.left + back.width, true) -- a card in the spot can't cover it
-  eq({remove.left + remove.width + 3, remove.top + remove.height <= front.top}, {zone.left + zone.width, true}) -- 3: the border
+  eq(n.partner.props.label, "×"); eq(remove.left + remove.width == back.left, true) -- a card in the spot can't cover it
+  eq({remove.left - 3, remove.top + remove.height <= front.top}, {zone.left, true}) -- 3: the border
 end)
 
 test("the bottom row has a gear", function()
@@ -402,12 +406,12 @@ test("the cannon opens its window, what it rolled is just below it, and Add hide
     near(b.left + b.width / 2, n.cannon.style.left + n.cannon.style.width / 2)
   end
   near((n.cannon.style.left + n.cannon.style.width / 2 - 50 * Layout.HALF) / 50, Layout.CANNON.x)
-  near((n.tokenspot.style.left + n.tokenspot.style.width / 2 - 50 * Layout.HALF) / 50, Layout.TOKENS.x)
-  for _, at in ipairs({{"spot.deck", "label.deck"}, {"spot.grave", "label.grave"}, {"spot.exile", "label.exile"}, {"tokenspot", "tokenlabel"}}) do
+  near((n["spot.tokens"].style.left + n["spot.tokens"].style.width / 2 - 50 * Layout.HALF) / 50, Layout.TOKENS.x)
+  for _, at in ipairs({{"spot.deck", "label.deck"}, {"spot.grave", "label.grave"}, {"spot.exile", "label.exile"}, {"spot.tokens", "label.tokens"}}) do
     local frame, label = n[at[1]].style, n[at[2]].style -- the name is in the middle of its place
     near(label.left + label.width / 2, frame.left + frame.width / 2); near(label.top + label.height / 2, frame.top + frame.height / 2)
   end
-  near((25 * Layout.D - n.tokenspot.style.top - n.tokenspot.style.height / 2) / 50, Layout.TOKENS.z)
+  near((25 * Layout.D - n["spot.tokens"].style.top - n["spot.tokens"].style.height / 2) / 50, Layout.TOKENS.z)
   local w = require("mtg.panels.cannon").document({Red = {seat = "Red"}}).nodes
   eq({w.root.props.visibleTo, w["aimdie.d20"].component, w.aimfire.component, w.aimclear.component}, {"Red", "tts.button", "tts.button", "tts.button"})
   s.seats.Red.low = "count"
@@ -439,10 +443,10 @@ test("eight seats dealt at random never share a mat", function()
   end
 end)
 
-test("down the left column: center toggle, commander, tokens, then mana", function()
+test("down the left column: timer, commander, tokens, then mana", function()
   local s = game(2)
   local n, bottom = panel(s, "Red").nodes, 0
-  for _, ids in ipairs({{"hub", "hub"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"tokenspot", "tokenspot"}}) do
+  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"zone.tokens", "zone.tokens"}}) do
     local first, last = n[ids[1]].style, n[ids[2]].style
     if first.top < bottom then error(ids[1] .. " is too high") end
     bottom = last.top + last.height
@@ -534,15 +538,22 @@ test("the cannon window's tabs show each person their own part", function()
   for _, tab in ipairs({"dice", "free", "chaos"}) do eq(n["aimtab." .. tab].props.visibleTo, nil) end -- the tabs are for all
 end)
 
-test("deck, grave and exile each share one frame with a cell on their right that says how many cards lie there", function()
+test("each pile shares a frame with its count facing the mat", function()
   local s = game(2)
-  local nodes = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0}}}).nodes
-  for name, n in pairs({deck = "92", grave = "3", exile = "0"}) do
+  local nodes = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0, tokens = 103}}}).nodes
+  for name, n in pairs({deck = "92", grave = "3", exile = "0", tokens = "103"}) do
     local spot, zone, count = nodes["spot." .. name].style, nodes["zone." .. name].style, nodes["count." .. name].style
     eq(nodes["count." .. name].props.text, n)
-    eq(zone.left, spot.left); eq(zone.top, spot.top); eq(zone.height, spot.height)
-    eq(count.left, spot.left + spot.width) -- right of the spot, inside the frame
-    eq(zone.left + zone.width, 50 * Layout.W - 8) -- clear of the board's edge
+    eq(zone.top, spot.top); eq(zone.height, spot.height)
+    if name == "tokens" then
+      eq(zone.left, spot.left)
+      eq({count.left, count.left + count.width}, {spot.left + spot.width + 3, zone.left + zone.width})
+      eq(zone.left + zone.width, 50 * Layout.SIDE - 8)
+    else
+      eq(zone.left + zone.width, spot.left + spot.width)
+      eq({count.left, count.left + count.width}, {zone.left + 3, spot.left})
+      eq(zone.left, 50 * (Layout.W - Layout.SIDE) + 8)
+    end
   end
   eq(panel(s, "Red").nodes["count.deck"].props.text, "0")
 end)
@@ -560,13 +571,11 @@ test("pile counts add up the cards and decks on each spot, but not what is held 
   local pose = Layout.compute(s).seats.Red
   local function at(spot, kind, n, held)
     local x, z = Layout.toWorld(pose, SeatPanel.SPOTS[spot].lx, SeatPanel.SPOTS[spot].lz)
-    local inside = {}
-    for i = 1, n or 1 do inside[i] = {} end
     return {type = kind, held_by_color = held, getPosition = function() return {x = x, y = 1, z = z} end,
-      getObjects = function() return inside end}
+      getQuantity = function() return n end}
   end
   local counts = Tools.pileCounts(s, {at("deck", "Deck", 60), at("grave", "Card"), at("grave", "Deck", 4),
-    at("exile", "Card", 1, "Red"), at("cmdr1", "Card")})
-  eq(counts.Red, {deck = 60, grave = 5, exile = 0})
-  eq(counts.Blue, {deck = 0, grave = 0, exile = 0})
+    at("exile", "Card", 1, "Red"), at("cmdr1", "Card"), at("tokens", "Deck", 12), at("tokens", "Card"), at("tokens", "Deck", 9, "Red")})
+  eq(counts.Red, {deck = 60, grave = 5, exile = 0, tokens = 13})
+  eq(counts.Blue, {deck = 0, grave = 0, exile = 0, tokens = 0})
 end)

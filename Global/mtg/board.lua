@@ -2,7 +2,7 @@
 -- Objects are found by tag and memo, never by GUID, so saves and rewinds keep working.
 -- TTS draws its measuring line under any panel that is nearer to the camera, but over solid things.
 -- So whatever lies behind cards is a solid object, and the panels only hold controls. From below:
--- felt, board back, playmat, the surface cards rest on (not drawn), panels.
+-- felt, turn highlight, board back, playmat, the surface cards rest on (not drawn), panels.
 local Layout = require("mtg.layout")
 local Board = {}
 
@@ -15,7 +15,8 @@ local TOPS = { -- the rim sits a hair lower, so cards lie flat across the join
   {tag = "mtg-table", colour = {r = 0.02, g = 0.02, b = 0.02}, inset = 1.2, drop = 0},
   {tag = "mtg-rim", colour = {r = 0.3, g = 0.18, b = 0.1}, inset = 0, drop = 0.02},
 }
-local BASE_Y, MAT_Y = 0.97, 0.98
+local LIT, UNLIT, BASE_Y, MAT_Y = 0.96, 0.5, 0.97, 0.98 -- the highlight hides inside the tabletop
+local RING = 0.7 -- how far the highlight reaches beyond the seat
 local BASE_COLOUR = {r = 0.11, g = 0.085, b = 0.065}
 local WHITE = {r = 1, g = 1, b = 1}
 local FORWARDER = [[
@@ -105,6 +106,16 @@ function Board.syncMat(colour, url)
   slab("mtg-mat", colour, pose, MAT_Y, Layout.MAT_W, Layout.MAT_D, WHITE, "mat", url)
 end
 
+local rings = {} -- highlight object -> the colour it shows, or false
+function Board.setRing(colour, hex)
+  local o = tagged("mtg-ring", colour)
+  if not o or rings[o.guid] == (hex or false) then return end
+  rings[o.guid] = hex or false
+  local p = o.getPosition()
+  o.setPosition({p.x, hex and LIT or UNLIT, p.z})
+  if hex then o.setColorTint(Color.fromHex(hex)) end
+end
+
 -- The community board: something solid to look at and to lie things on, then a panel for each part.
 local WOOD, HUB_RIM, HUB_Y = {r = 0.42, g = 0.29, b = 0.2}, 0.2, 0.96
 local function syncHub(hub)
@@ -119,6 +130,7 @@ local function syncSeat(s, colour, pose)
     local wx, wz = Layout.toWorld(pose, x, z or 0)
     return {x = wx, z = wz, yaw = pose.yaw}
   end
+  slab("mtg-ring", colour, pose, UNLIT, 2 * (Layout.HALF + RING), Layout.D + 2 * RING, WHITE)
   slab("mtg-base", colour, pose, BASE_Y, 2 * Layout.HALF, Layout.D, BASE_COLOUR)
   local mat = tagged("mtg-mat", colour)
   if mat then
@@ -132,8 +144,11 @@ local function syncSeat(s, colour, pose)
   Board.syncPanel("mtg-mana", colour, side(Layout.MANA.x, Layout.MANA.z)) -- the mana symbols
   local cannon = Layout.cannon(s, colour)
   local size = Layout.CANNON_SIZE
+  local old = tagged("mtg-cannon", colour)
+  local enamel = Board.BASE .. "mesh/arcane/enamel.png"
+  if old and old.getCustomObject().diffuse ~= enamel then old.destruct() end
   local o = syncModel("mtg-cannon", colour, cannon, Board.SURFACE_Y + 0.02, function()
-    return model("mtg-cannon", colour, "cannon", Board.BASE .. "mesh/palette.png", cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
+    return model("mtg-cannon", colour, "arcane/cannon", enamel, cannon, Board.SURFACE_Y + 0.02, nil, WHITE)
   end)
   o.setScale({size, size, size}) -- it may be from an older save
 end
@@ -217,9 +232,10 @@ function Board.sync(s, loading)
   for _, top in ipairs(TOPS) do syncTop(top, layout) end
   Wait.condition(clearOld, Board.tableReady, 60, clearOld)
   Board.syncHands(s)
+  rings = {}
   for colour, pose in pairs(layout.seats) do syncSeat(s, colour, pose) end
-  for _, tag in ipairs({"seat", "face", "importer", "mana", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
-  for _, tag in ipairs({"mtg-ring", "mtg-chest", "mtg-left", "mtg-right", "mtg-tray", "mtg-decktools"}) do removeExtra(tag, {}) end -- from older saves
+  for _, tag in ipairs({"seat", "face", "importer", "mana", "ring", "base", "mat", "cannon"}) do removeExtra("mtg-" .. tag, s.seats) end
+  for _, tag in ipairs({"mtg-chest", "mtg-left", "mtg-right", "mtg-tray", "mtg-decktools"}) do removeExtra(tag, {}) end -- from older saves
   Board.community(layout.hub)
   for colour, pose in pairs(layout.life or {}) do Board.syncPanel("mtg-life", colour, pose) end
   removeExtra("mtg-life", layout.life or {})

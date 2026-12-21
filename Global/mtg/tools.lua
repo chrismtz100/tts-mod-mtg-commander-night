@@ -28,19 +28,23 @@ function Tools.draw(s, colour)
   return pile ~= nil
 end
 
--- How many cards lie on each seat's deck, grave and exile: {[colour] = {deck = n, grave = n, exile = n}}.
+-- How many cards lie on each seat's marked piles, keyed by colour and spot.
 -- What someone is holding over a spot is not on it. things: what is on the table, if that is known.
 function Tools.pileCounts(s, things)
   local out, seats = {}, Layout.compute(s).seats
-  for colour in pairs(s.seats) do out[colour] = {deck = 0, grave = 0, exile = 0} end
+  for colour in pairs(s.seats) do
+    local counts = {}
+    for _, name in ipairs(SeatPanel.PILES) do counts[name] = 0 end
+    out[colour] = counts
+  end
   for _, o in ipairs(things or Mover.looseObjects()) do
     if (o.type == "Card" or o.type == "Deck") and not o.held_by_color then
       local p = o.getPosition()
-      local colour = Layout.seatAt(seats, p.x, p.z)
+      local colour, lx, lz = Layout.locate(seats, p.x, p.z)
       local counts = colour and out[colour]
       if counts then
-        local spot = SeatPanel.spotAt(Layout.toLocal(seats[colour], p.x, p.z))
-        if counts[spot] then counts[spot] = counts[spot] + (o.type == "Deck" and #o.getObjects() or 1) end
+        local spot = SeatPanel.spotAt(lx, lz)
+        if counts[spot] then counts[spot] = counts[spot] + (o.type == "Deck" and o.getQuantity() or 1) end
       end
     end
   end
@@ -62,9 +66,8 @@ end
 function Tools.commanderAt(s, o)
   local p = o.getPosition()
   local seats = Layout.compute(s).seats
-  local colour = Layout.seatAt(seats, p.x, p.z)
+  local colour, lx, lz = Layout.locate(seats, p.x, p.z)
   if not colour or o.type ~= "Card" or o.is_face_down then return end
-  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
   local spot = SeatPanel.spotAt(lx, lz, s.seats[colour].partner)
   local i = spot == "cmdr1" and 1 or spot == "cmdr2" and 2
   local name = o.getName():match("^[^\n]+")
@@ -74,9 +77,8 @@ end
 -- The seat and the spot something lies on, if any.
 local function whereIs(s, o)
   local p, seats = o.getPosition(), Layout.compute(s).seats
-  local colour = Layout.seatAt(seats, p.x, p.z)
+  local colour, lx, lz = Layout.locate(seats, p.x, p.z)
   if not colour then return end
-  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
   return colour, SeatPanel.spotAt(lx, lz, s.seats[colour].partner)
 end
 
@@ -151,9 +153,8 @@ end
 function Tools.liftImported(s, o)
   if o.type ~= "Card" and o.type ~= "Deck" then return end
   local p, seats = o.getPosition(), Layout.compute(s).seats
-  local colour = Layout.seatAt(seats, p.x, p.z)
+  local colour, lx, lz = Layout.locate(seats, p.x, p.z)
   if not colour or o.held_by_color then return end
-  local lx, lz = Layout.toLocal(seats[colour], p.x, p.z)
   if lz >= SeatPanel.MAT_BOTTOM or lx < Layout.MAT_LEFT or lx > Layout.MAT_RIGHT or p.y < 0 then return end
   local x, z = Layout.toWorld(seats[colour], lx, lz + 10)
   o.setPosition({x, math.max(p.y, 1.5), z})

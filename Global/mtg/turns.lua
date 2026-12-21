@@ -41,6 +41,7 @@ function TurnsLogic.startTurn(s, colour, record)
   s.passed = nil
   if record and seat then
     s.starter = s.starter or s.turn -- none in a game from an older save
+    seat.last = s.alarm.elapsed
     seat.turns = seat.turns + 1
     s.passed = {from = s.turn, elapsed = s.alarm.elapsed, round = s.round}
     local around = comesAround(s, colour)
@@ -50,7 +51,7 @@ function TurnsLogic.startTurn(s, colour, record)
     local back = passed and passed.from == colour and s.seats[colour]
     if back then
       back.turns = back.turns - 1
-      s.round, resumed = passed.round, passed.elapsed or 0
+      s.round, resumed = passed.round, passed.elapsed or back.last
       History.undo(s)
     end
     if not s.starter or nobodyFinished(s) then s.starter = colour end
@@ -71,6 +72,13 @@ function TurnsLogic.setAlarm(s, on, min)
   local n = tonumber(min)
   if n and n == n then s.alarm.min = math.floor(math.max(1, math.min(60, n))) end
   s.alarm.fired = s.alarm.fired and TurnsLogic.isLate(s)
+end
+
+function TurnsLogic.format(seconds)
+  local t = math.floor(seconds)
+  local h, m, sec = math.floor(t / 3600), math.floor(t % 3600 / 60), t % 60
+  if h > 0 then return string.format("%d:%02d:%02d", h, m, sec) end
+  return string.format("%d:%02d", m, sec)
 end
 
 return TurnsLogic

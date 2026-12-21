@@ -39,7 +39,7 @@ test("the cannon fits inside its place, in the middle", function()
   local pose, cannon = Layout.compute(s).seats[colour], Layout.cannon(s, colour)
   local a, size = math.rad(cannon.yaw), Layout.CANNON_SIZE
   local x1, x2, z1, z2 = math.huge, -math.huge, math.huge, -math.huge
-  for line in io.lines("assets/mesh/cannon.obj") do
+  for line in io.lines("assets/mesh/arcane/cannon.obj") do
     local x, z = line:match("^v (%S+) %S+ (%S+)")
     if x then
       x, z = x * size, z * size

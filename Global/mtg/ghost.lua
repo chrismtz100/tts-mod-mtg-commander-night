@@ -17,15 +17,18 @@ function Ghost.make(object)
   end
 end
 
--- mesh: a file in assets/mesh. at = {x, y, z}. options: yaw, scale, colour {r, g, b}, memo. ready(object) is
+-- mesh: a model in assets/mesh/arcane. at = {x, y, z}. options: yaw, scale, colour {r, g, b}, memo. ready(object) is
 -- called once it is in its place.
 function Ghost.spawn(mesh, at, options, ready)
   local yaw, scale, colour = options.yaw or 0, options.scale or 1, options.colour or WHITE
   local url = Board.BASE .. "mesh/"
+  local custom = mesh == "fireball" or mesh == "rock"
+  local file = custom and mesh .. "-v2" or mesh
+  local texture = custom and file or "enamel"
   spawnObjectData({data = {Name = "Custom_Model", Tags = {Ghost.TAG}, Memo = options.memo or "", Locked = true, Grid = false, Snap = false,
     ColorDiffuse = {r = colour[1], g = colour[2], b = colour[3]},
     Transform = {posX = at[1], posY = HIDDEN, posZ = at[3], rotX = 0, rotY = yaw, rotZ = 0, scaleX = scale, scaleY = scale, scaleZ = scale},
-    CustomMesh = {MeshURL = url .. mesh .. ".obj", DiffuseURL = url .. "fun.png", NormalURL = "", ColliderURL = url .. "marker.obj",
+    CustomMesh = {MeshURL = url .. "arcane/" .. file .. ".obj", DiffuseURL = url .. "arcane/" .. texture .. ".png", NormalURL = "", ColliderURL = url .. "marker.obj",
       Convex = true, MaterialIndex = 3, TypeIndex = 0, CastShadows = true}}, callback_function = function(o)
     Wait.condition(function()
       if o.isDestroyed() then return end

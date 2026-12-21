@@ -1,5 +1,5 @@
 -- Board Settings, in tabs: the playmat (from the gallery, or a pasted link that the player checks in a preview
--- first), and a way to change seat.
+-- first) and card controls. Seat and center buttons stay available on every tab.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Mats = require("mtg.mats")
@@ -90,7 +90,7 @@ end
 -- matOf(seat) gives a seat's mat setting, to mark the one it uses; without it nothing is marked.
 -- overlayOf(seat) tells whether its cards show their controls; without it they do.
 -- Everyone choosing shares one window: each sees the tab they are on, and it is as tall as the tallest tab in use.
-function Picker.document(choosing, tries, matOf, overlayOf)
+function Picker.document(choosing, tries, matOf, overlayOf, hideHub)
   local with, without = {}, {}
   local all, linked, on, tabOf, viewers, picked = {}, {}, {}, {}, {}, {}
   for _, t in ipairs(Picker.TABS) do on[t.key] = {} end
@@ -114,6 +114,7 @@ function Picker.document(choosing, tries, matOf, overlayOf)
   local d = Kit.new("picker", WIDTH, 0, {background = "#241d18", radius = 16, borderWidth = BORDER, borderColor = "#6a4a34"})
   Kit.only(d.nodes.root, all)
   Kit.text(d, "title", 30, 18, 500, 50, "Board Settings", 30, {fontStyle = "bold"})
+  Kit.button(d, "hub", 550, 22, 200, 42, hideHub and "Show center" or "Hide center", 20, nil, "Changes the center board for everyone")
   Kit.button(d, "close", 770, 22, 100, 42, "Close", 20)
 
   local tallest = 0
@@ -136,11 +137,11 @@ function Picker.document(choosing, tries, matOf, overlayOf)
   return d
 end
 
-function Picker.update(choosing, tries, matOf, overlayOf)
+function Picker.update(choosing, tries, matOf, overlayOf, hideHub)
   local o = Board.panelObject("picker")
   if not o then return end
   if not next(choosing) then return Kit.hide(o.VisualUI, o.guid) end
-  local d = Picker.document(choosing, tries, matOf, overlayOf)
+  local d = Picker.document(choosing, tries, matOf, overlayOf, hideHub)
   Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = d.nodes.root.style.height})
   for colour, choice in pairs(choosing) do
     if choice.link then o.VisualUI.setProperty("preview", "image", choice.link, {player_color = colour}) end

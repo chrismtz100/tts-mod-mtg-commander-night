@@ -71,12 +71,17 @@ function Layout.toWorld(pose, lx, lz)
   return pose.x + lx * math.cos(a) + lz * math.sin(a), pose.z - lx * math.sin(a) + lz * math.cos(a)
 end
 
--- half, deep: half the width and depth of a seat, if they aren't today's.
-function Layout.seatAt(seats, x, z, half, deep)
+-- Returns the colour and local coordinates. half, deep: half the width and depth of a seat, if they aren't today's.
+function Layout.locate(seats, x, z, half, deep)
   for colour, pose in pairs(seats) do
     local lx, lz = Layout.toLocal(pose, x, z)
-    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= (deep or D / 2) then return colour end
+    if math.abs(lx) <= (half or HALF) and math.abs(lz) <= (deep or D / 2) then return colour, lx, lz end
   end
+end
+
+function Layout.seatAt(seats, x, z, half, deep)
+  local colour = Layout.locate(seats, x, z, half, deep)
+  return colour
 end
 
 -- Where the community board and loose pieces go on a rectangle: the empty seat furthest to

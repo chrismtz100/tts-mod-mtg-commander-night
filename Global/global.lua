@@ -45,7 +45,7 @@ local s = State.new()
 local graphs, nextNudge = {}, 0
 local flash = false -- flips each second while someone is late
 local blink = false -- flips each half second while someone has no life left
-local piles = {} -- colour -> how many cards lie on their deck, grave and exile: see Tools.pileCounts
+local piles = {} -- colour -> how many cards lie on each marked pile: see Tools.pileCounts
 local settingsOpen = false
 local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
@@ -138,7 +138,7 @@ local function refresh()
   LifePanel.update(s, ctx)
   Seats.update(s, ctx)
   Library.update(s)
-  Picker.update(choosing, linkTries, function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
+  Picker.update(choosing, linkTries, function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end, s.hideHub)
   ImportPanel.update(importing, importView)
 end
 
@@ -186,6 +186,7 @@ function setTurn(colour, passed)
   TurnsLogic.startTurn(s, colour, passed)
   syncTurns()
   refresh()
+  SeatPanel.pulse(colour, function() return s.turn == colour end)
 end
 
 function onPlayerTurn(player, previous)
@@ -319,11 +320,6 @@ local function hold(a, step)
 end
 
 local seatActions = {
-  hub = function(a)
-    if Mover.moving() then return tell(a.actor, "Wait until the boards stop moving.") end
-    s.hideHub = not s.hideHub
-    Board.community(Layout.compute(s).hub)
-  end,
   count = function(a, c, i)
     local counter = s.seats[c].counters[tonumber(i)]
     if counter then changed(c, "count." .. counter.name, State.count(s, c, tonumber(i), clicked(a))) end
@@ -430,27 +426,26 @@ local function startGame(a)
   rollRound(rollOff, colours)
 end
 
--- Counts the cards on each deck, grave and exile, and redraws the boards where that changed.
-local function countPiles()
-  local now, changed = Tools.pileCounts(s), {}
-  for colour, counts in pairs(now) do
-    local was = piles[colour] or {}
-    if was.deck ~= counts.deck or was.grave ~= counts.grave or was.exile ~= counts.exile then changed[#changed + 1] = colour end
-  end
-  piles = now
-  if #changed == 0 then return end
-  local ctx = context()
-  for _, colour in ipairs(changed) do SeatPanel.update(s, colour, ctx) end
+local function pilesChanged(was, counts)
+  if not was then return true end
+  for name, n in pairs(counts) do if was[name] ~= n then return true end end
+  return false
 end
 
+-- The active seat already needs a clock refresh. Update each other seat only if a pile changed.
 local function tick()
   catchUp()
-  countPiles()
-  if not s.turn then return end
-  flash = TurnsLogic.isLate(s) and not flash
-  local ctx = context()
-  if s.turn then SeatPanel.update(s, s.turn, ctx) end
-  Console.update(s, ctx)
+  local previous = piles
+  piles = Tools.pileCounts(s)
+  if s.turn then flash = TurnsLogic.isLate(s) and not flash end
+  local ctx = nil
+  for colour, counts in pairs(piles) do
+    if colour == s.turn or pilesChanged(previous[colour], counts) then
+      ctx = ctx or context()
+      SeatPanel.update(s, colour, ctx)
+    end
+  end
+  if s.turn then Console.update(s, ctx or context()) end
 end
 
 -- The skulls in place of life totals.
@@ -853,6 +848,13 @@ local screenActions = {
   prefind = typed("prefind", findPrebuilt), prego = function(a) if importing[a.actor] then loadPrebuilts(importing[a.actor]) end end,
   preimport = pickPrebuilt, prepage = turnPrebuilts,
   findname = typed("findname", findCard), findgo = function(a) findCard(a, true) end, findpick = pickCard,
+  hub = function(a)
+    local choice = choosing[a.actor]
+    if not choice or not s.seats[choice.seat] or not Roles.board(a.actor, a.host, choice.seat) then return end
+    if Mover.moving() then return tell(a.actor, "Wait until the boards stop moving.") end
+    s.hideHub = not s.hideHub
+    Board.community(Layout.compute(s).hub)
+  end,
   changeseat = function(a)
     choosing[a.actor] = nil
     if not s.seats[a.actor] then return tell(a.actor, "Press Stop at the bottom of the screen first.") end
