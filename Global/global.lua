@@ -44,6 +44,7 @@ local View = require("mtg.view")
 local s = State.new()
 local flash = false -- flips each second while someone is late
 local blink = false -- flips each half second while someone has no life left
+local piles = {} -- colour -> how many cards lie on their deck, grave and exile: see Tools.pileCounts
 local settingsOpen = false
 local removing, turning = false, false -- the settings window is asking which seat should go, or have the turn
 local choosing = {}  -- colour -> {seat, tab, page, link} while their Board Settings are open
@@ -84,7 +85,7 @@ local function context()
   local hostColour = h and h.color or "Black"
   local ctx = {names = names, pictures = pictures, places = places, turning = turning, flash = flash, blink = blink, host = hostColour,
     hosts = hostColour == Roles.MASTER and hostColour or hostColour .. ", " .. Roles.MASTER, settingsOpen = settingsOpen, removing = removing,
-    rolled = rolled, recent = sums, rolling = rollOff ~= nil, background = View.shown()}
+    rolled = rolled, recent = sums, rolling = rollOff ~= nil, background = View.shown(), piles = piles}
   Seating.context(ctx)
   return ctx
 end
@@ -431,8 +432,22 @@ local function toggleClocks(a)
   rollRound(rollOff, colours)
 end
 
+-- Counts the cards on each deck, grave and exile, and redraws the boards where that changed.
+local function countPiles()
+  local now, changed = Tools.pileCounts(s), {}
+  for colour, counts in pairs(now) do
+    local was = piles[colour] or {}
+    if was.deck ~= counts.deck or was.grave ~= counts.grave or was.exile ~= counts.exile then changed[#changed + 1] = colour end
+  end
+  piles = now
+  if #changed == 0 then return end
+  local ctx = context()
+  for _, colour in ipairs(changed) do SeatPanel.update(s, colour, ctx) end
+end
+
 local function tick()
   catchUp()
+  countPiles()
   if not s.clocks.running then return end
   flash = Clocks.isLate(s) and not flash
   local ctx = context()

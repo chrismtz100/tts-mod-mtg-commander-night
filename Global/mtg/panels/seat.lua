@@ -84,6 +84,17 @@ local function drawSpot(d, id, labelId, b, size)
   if b[3] then Kit.text(d, labelId, b[1], b[2], SPOT_W, SPOT_H, b[3], size or 28, OUTLINED) end -- under the card
 end
 
+-- Right of deck, grave and exile: a square joined to the spot's frame, with how many cards lie there. It
+-- shares the frame's right edge and starts below its rounded corner, as far from the board's edge as LEFT.
+SeatPanel.COUNT = 50 * Layout.SIDE - (SIDE_COLUMN - MAT_R) - SPOT_W - LEFT + FRAME.borderWidth
+local function drawCount(d, name, b, n)
+  local size, x, y = SeatPanel.COUNT, b[1] + SPOT_W - FRAME.borderWidth, b[2] + FRAME.radius + 4
+  Kit.box(d, "count." .. name, x, y, size, size, "#00000048", FRAME)
+  local text = tostring(n or 0)
+  Kit.text(d, "count." .. name .. ".n", x, y, size, size, text, #text >= 3 and 18 or 24,
+    {textAlign = "center", fontStyle = "bold", color = (n or 0) > 0 and "#ffffff" or "#978a7a"})
+end
+
 -- The frame of each command spot is wider than the card: the cell on its left is that commander's tax. Left
 -- click adds 2, right click takes 2 away, as for mana. TAX: how the words are placed in each cell.
 -- The partner's cell is low, so its words are smaller and closer together, to be in the middle of it.
@@ -324,14 +335,18 @@ local WHO_W = (WIDTH - LIFE_W) / 2 - 12 - WHO
 -- ctx: names and pictures = {[colour] = the player sitting there}, flash = true on every other
 -- second, places = {[colour] = how many turns until theirs}, rolled = {[colour] = what their last shot showed},
 -- recent = {[colour] = {["Blue.1"] = how much the last clicks changed the damage from Blue's first commander, life = the same for life, ["count.Rad"] = for a counter}},
--- blink = true on every other half second while someone has no life left
+-- blink = true on every other half second while someone has no life left, piles = {[colour] = {deck = how many cards, grave = ..., exile = ...}}
 function SeatPanel.document(s, colour, ctx)
   local seat, mine = s.seats[colour], s.turn == colour
   local late = mine and Clocks.isLate(s)
   local d = Kit.new("seat", WIDTH, HEIGHT)
 
   drawCommandZone(d, seat)
-  for _, name in ipairs({"deck", "grave", "exile"}) do drawSpot(d, "spot." .. name, "label." .. name, BOXES[name]) end
+  local piles = (ctx.piles or {})[colour] or {}
+  for _, name in ipairs({"deck", "grave", "exile"}) do
+    drawSpot(d, "spot." .. name, "label." .. name, BOXES[name])
+    drawCount(d, name, BOXES[name], piles[name])
+  end
   local y, h = MAT + 10, ROW_H -- one row: the gear and who, life in the middle, on the right the buttons
   local name, picture = ctx.names[colour] or colour, (ctx.pictures or {})[colour]
   local fx, fy = 50 * Layout.FACE.x + (WIDTH - FACE) / 2, (HEIGHT - FACE) / 2 - 50 * Layout.FACE.z

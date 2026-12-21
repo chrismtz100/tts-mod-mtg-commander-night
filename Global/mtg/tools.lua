@@ -28,6 +28,25 @@ function Tools.draw(s, colour)
   return pile ~= nil
 end
 
+-- How many cards lie on each seat's deck, grave and exile: {[colour] = {deck = n, grave = n, exile = n}}.
+-- What someone is holding over a spot is not on it. things: what is on the table, if that is known.
+function Tools.pileCounts(s, things)
+  local out, seats = {}, Layout.compute(s).seats
+  for colour in pairs(s.seats) do out[colour] = {deck = 0, grave = 0, exile = 0} end
+  for _, o in ipairs(things or Mover.looseObjects()) do
+    if (o.type == "Card" or o.type == "Deck") and not o.held_by_color then
+      local p = o.getPosition()
+      local colour = Layout.seatAt(seats, p.x, p.z)
+      local counts = colour and out[colour]
+      if counts then
+        local spot = SeatPanel.spotAt(Layout.toLocal(seats[colour], p.x, p.z))
+        if counts[spot] then counts[spot] = counts[spot] + (o.type == "Deck" and #o.getObjects() or 1) end
+      end
+    end
+  end
+  return out
+end
+
 -- Straightens the cards on the mat without flipping them. Cards on the marked spots are left alone.
 function Tools.untap(s, colour)
   cards(s, colour, function(o, lx, lz, pose)

@@ -27,6 +27,7 @@ A Tabletop Simulator 2.0 table for playing Magic: The Gathering (Commander) with
 - **Counters for cards.** On the community board: +1/+1, X/X, loyalty and others, and all fifteen keyword counters, such as lifelink and deathtouch. Drag one to a card, and another takes its place.
 - **Place in line.** When it isn't your turn, your board says how many turns until it is. The host can give anyone the turn with **Set turn**. That is for corrections and counts no turn; giving it back to whoever just passed it undoes the pass.
 - **Cards snap into place.** Deck, graveyard, exile and commander spots all pull cards and decks straight.
+- **Pile counts.** A small square on the right of your Deck, Grave and Exile says how many cards lie there.
 - **Board Settings.** The gear on your seat opens playmats (browse 25 with official Magic art, paste a link to a picture, or or **Upload a picture...** from your computer), the color of your turn border, the overlay on your cards, and **Change seat**.
 
 ## Seats

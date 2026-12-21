@@ -546,3 +546,40 @@ test("the cannon window's tabs show each person their own part", function()
   eq(n["aimtarget.White.White"], nil) -- not at themselves
   for _, tab in ipairs({"dice", "free", "chaos"}) do eq(n["aimtab." .. tab].props.visibleTo, nil) end -- the tabs are for all
 end)
+
+test("deck, grave and exile each have a square on their right with how many cards lie there", function()
+  local s = game(2)
+  local nodes = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0}}}).nodes
+  for name, n in pairs({deck = "92", grave = "3", exile = "0"}) do
+    local spot, square = nodes["spot." .. name].style, nodes["count." .. name].style
+    eq(nodes["count." .. name .. ".n"].props.text, n)
+    eq(square.left, spot.left + spot.width - spot.borderWidth) -- joined to the frame's right edge
+    eq(square.width, square.height)
+    eq(square.left + square.width <= 50 * Layout.W - 8, true) -- clear of the board's edge
+  end
+  eq(panel(s, "Red").nodes["count.deck.n"].props.text, "0")
+end)
+
+test("a new count edits only that number", function()
+  local s = game(2)
+  local before = panel(s, "Red", {piles = {Red = {deck = 92, grave = 3, exile = 0}}})
+  local after = panel(s, "Red", {piles = {Red = {deck = 91, grave = 3, exile = 0}}})
+  eq(Kit.diff(before, after), {{op = "property", id = "count.deck.n", name = "text", value = "91"}})
+end)
+
+test("pile counts add up the cards and decks on each spot, but not what is held over one", function()
+  local Tools = require("mtg.tools")
+  local s = game(2)
+  local pose = Layout.compute(s).seats.Red
+  local function at(spot, kind, n, held)
+    local x, z = Layout.toWorld(pose, SeatPanel.SPOTS[spot].lx, SeatPanel.SPOTS[spot].lz)
+    local inside = {}
+    for i = 1, n or 1 do inside[i] = {} end
+    return {type = kind, held_by_color = held, getPosition = function() return {x = x, y = 1, z = z} end,
+      getObjects = function() return inside end}
+  end
+  local counts = Tools.pileCounts(s, {at("deck", "Deck", 60), at("grave", "Card"), at("grave", "Deck", 4),
+    at("exile", "Card", 1, "Red"), at("cmdr1", "Card")})
+  eq(counts.Red, {deck = 60, grave = 5, exile = 0})
+  eq(counts.Blue, {deck = 0, grave = 0, exile = 0})
+end)
