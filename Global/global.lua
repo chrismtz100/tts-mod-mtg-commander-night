@@ -1,6 +1,6 @@
 local State = require("mtg.state")
 local Layout = require("mtg.layout")
-local Clocks = require("mtg.clocks")
+local TurnsLogic = require("mtg/turns")
 local Board = require("mtg.board")
 local Mover = require("mtg.mover")
 local Tools = require("mtg.tools")
@@ -15,7 +15,7 @@ local Roles = require("mtg/roles") -- a slash, as for the other new files
 local Seating = require("mtg/seating")
 local Picker = require("mtg.panels.picker")
 local ImportPanel = require("mtg.panels.import")
-local ChestPanel = require("mtg.panels.chest")
+local DicePanel = require("mtg/panels/dice")
 local CannonPanel = require("mtg/panels/cannon") -- new files need slashes in this save: see findings
 local CountersPanel = require("mtg.panels.counters")
 local Window = require("mtg/panels/window")
@@ -42,6 +42,7 @@ local Frame = require("mtg/frame") -- a slash, as for the other new files
 local View = require("mtg.view")
 
 local s = State.new()
+local graphs, nextNudge = {}, 0
 local flash = false -- flips each second while someone is late
 local blink = false -- flips each half second while someone has no life left
 local piles = {} -- colour -> how many cards lie on their deck, grave and exile: see Tools.pileCounts
@@ -126,10 +127,10 @@ local function refresh()
   for colour in pairs(s.seats) do
     SeatPanel.update(s, colour, ctx)
   end
-  ChestPanel.update(s)
+  DicePanel.update(s)
   Shelf.update(s)
   PilesPanel.update(s)
-  Window.update(s, ctx)
+  Window.update(s, ctx, graphs)
   CountersPanel.update(countering, nameTries)
   CannonPanel.update(aiming, s, ctx.names, Alarm.layer(aiming))
   Console.update(s, ctx)
@@ -137,8 +138,7 @@ local function refresh()
   LifePanel.update(s, ctx)
   Seats.update(s, ctx)
   Library.update(s)
-  Picker.update(choosing, linkTries, function(c) return s.seats[c] and SeatPanel.ringColour(s, c) end,
-    function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
+  Picker.update(choosing, linkTries, function(c) return s.seats[c] and s.seats[c].mat end, function(c) return not s.seats[c] or s.seats[c].overlay end)
   ImportPanel.update(importing, importView)
 end
 
@@ -162,13 +162,13 @@ local function syncTurns()
   Turns.enable = true
 end
 
--- Brings the clocks up to this moment. Anything that starts, stops or resets them calls it first.
+-- Account for elapsed time before a turn or reminder setting changes.
 local lastTime = nil
 local function catchUp()
   local now = Time.time
   local passed = now - (lastTime or now)
   lastTime = now
-  if not Clocks.advance(s, passed) then return end
+  if not TurnsLogic.advance(s, passed) then return end
   for _, p in ipairs(Player.getPlayers()) do
     if p.color == s.turn then
       p.broadcast("HURRY UP! Your turn has passed " .. s.alarm.min .. (s.alarm.min == 1 and " minute." or " minutes."),
@@ -183,11 +183,9 @@ function setTurn(colour, passed)
   catchUp()
   rollOff = nil
   if passed or s.turn ~= colour then Cardplay.endTurn() end
-  if not s.turn then Clocks.setRunning(s, true) end
-  Clocks.startTurn(s, colour, passed)
+  TurnsLogic.startTurn(s, colour, passed)
   syncTurns()
   refresh()
-  SeatPanel.pulse(colour, SeatPanel.ringColour(s, colour), function() return s.turn == colour end)
 end
 
 function onPlayerTurn(player, previous)
@@ -226,14 +224,14 @@ local function newShot(colour, what)
 end
 
 -- after(values), if given, is called once the dice have been read.
-local function shoot(colour, kind, count, after)
+local function shoot(colour, kind, count, after, actor)
   Cannon.clear(colour)
   local report = newShot(colour, (count > 1 and count .. " " or "") .. kind)
   local shot = shots[colour]
   shot.loading = true
   Wait.time(function() shot.loading = nil end, 0.25 * count + 0.5) -- until they have all left the barrel
   local x, z = Layout.target(s, colour)
-  Cannon.fire({seat = colour, kind = kind, count = count, cannon = Layout.cannon(s, colour), x = x, z = z, done = function(values)
+  Cannon.fire({actor = actor, seat = colour, kind = kind, count = count, cannon = Layout.cannon(s, colour), x = x, z = z, done = function(values)
     report(values)
     if after then after(values) end
   end})
@@ -242,7 +240,7 @@ end
 local function fire(a, colour)
   if rollOff then return tell(a.actor, "Wait until the cannons have rolled for who goes first.") end
   if shots[colour] and shots[colour].loading then return end
-  shoot(colour, s.seats[colour].die, s.seats[colour].dice)
+  shoot(colour, s.seats[colour].die, s.seats[colour].dice, nil, a.actor)
 end
 
 -- A die or coin dropped on a cannon is fired from it.
@@ -321,6 +319,11 @@ local function hold(a, step)
 end
 
 local seatActions = {
+  hub = function(a)
+    if Mover.moving() then return tell(a.actor, "Wait until the boards stop moving.") end
+    s.hideHub = not s.hideHub
+    Board.community(Layout.compute(s).hub)
+  end,
   count = function(a, c, i)
     local counter = s.seats[c].counters[tonumber(i)]
     if counter then changed(c, "count." .. counter.name, State.count(s, c, tonumber(i), clicked(a))) end
@@ -417,13 +420,8 @@ local function rollRound(roll, colours)
   end
 end
 
--- Clocks
-
-local function toggleClocks(a)
-  catchUp()
-  if s.clocks.running then return Clocks.setRunning(s, false) end
-  if s.turn then return Clocks.setRunning(s, true) end
-  if rollOff then return end
+local function startGame(a)
+  if s.turn or rollOff then return end
   if Mover.moving() then return tell(a.actor, "Wait until the boards have stopped moving, then press Start again.") end
   local here, colours = occupied(), {}
   for _, colour in ipairs(s.order) do if here[colour] then colours[#colours + 1] = colour end end
@@ -448,14 +446,14 @@ end
 local function tick()
   catchUp()
   countPiles()
-  if not s.clocks.running then return end
-  flash = Clocks.isLate(s) and not flash
+  if not s.turn then return end
+  flash = TurnsLogic.isLate(s) and not flash
   local ctx = context()
   if s.turn then SeatPanel.update(s, s.turn, ctx) end
   Console.update(s, ctx)
 end
 
--- The skulls in place of life totals. It doesn't wait for the clocks to run.
+-- The skulls in place of life totals.
 local function blinkSkulls()
   local dead = {}
   for colour in pairs(s.seats) do if State.isDead(s, colour) then dead[#dead + 1] = colour end end
@@ -505,8 +503,16 @@ local function setShape(a, shape)
     function() resize(function(new) State.setShape(new, shape) end) end)
 end
 
+local removeSeat = nil
 local function changePlayers(a, by)
   if by == "-1" then
+    if #s.order == 3 then
+      local free = State.unusedSeat(s, occupied(), function(c) return #Mover.cardsAt(c) > 0 end)
+      if free then return removeSeat(a, free, true) end
+      for _, c in ipairs(s.order) do
+        if not Player[c].seated then return removeSeat(a, c, true) end
+      end
+    end
     if #s.order > 1 then removing = true end
     return
   end
@@ -556,19 +562,6 @@ local function framed(object)
   object.destruct()
   tell(seat, "Your playmat has its new picture.")
   refresh()
-end
-
-local function setRing(a, hex)
-  if choosing[a.actor] then State.setRing(s, choosing[a.actor].seat, hex) end
-end
-
-local function customRing(a)
-  local choice, person = choosing[a.actor], Seating.person(a.steam, a.actor)
-  if not choice or not person or not s.seats[choice.seat] then return end
-  person.showColorDialog(Color.fromHex(SeatPanel.ringColour(s, choice.seat)), function(colour)
-    State.setRing(s, choice.seat, State.hex(colour)) -- does nothing if the seat has gone
-    refresh()
-  end)
 end
 
 -- Importing a deck
@@ -865,9 +858,6 @@ local screenActions = {
     if not s.seats[a.actor] then return tell(a.actor, "Press Stop at the bottom of the screen first.") end
     Seating.change(a)
   end,
-  ring = function(a, i) setRing(a, Picker.COLOURS[tonumber(i)]) end,
-  ringreset = function(a) setRing(a, "") end,
-  ringcustom = customRing,
   overlay = function(a, way)
     if not choosing[a.actor] then return end
     State.setOverlay(s, choosing[a.actor].seat, way == "on")
@@ -892,14 +882,24 @@ local screenActions = {
 }
 for name, act in pairs(Seating.actions) do screenActions[name] = act end
 
-local function removeSeat(a, colour)
+removeSeat = function(a, colour, automatic)
   if not s.seats[colour] or #s.order < 2 then return end
+  local occupant = Player[colour].seated and Player[colour].steam_id
+  if occupant and (automatic or not a.host) then return tell(a.actor, "Only the host can remove a seated player.") end
+  local function allowed()
+    if not Player[colour].seated then return true end
+    local h = host()
+    return occupant and h and h.steam_id == a.steam and occupant == Player[colour].steam_id
+  end
   local name = Player[colour].seated and Player[colour].steam_name or colour
-  confirmed(a, true, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
-    resize(function(new) if #new.order > 1 then State.removeSeat(new, colour) end end, function()
+  confirmed(a, not automatic, "Remove " .. name .. "'s seat? Everything on it goes into a bag on the table.", function()
+    if not allowed() then return end
+    local ready = false
+    resize(function(new) if ready and not Player[colour].seated and #new.order > 1 then State.removeSeat(new, colour) end end, function()
       if not s.seats[colour] then Importer.cancel(colour) end -- before anyone can make the seat again
     end, function(go)
-      if not s.seats[colour] or #s.order < 2 then return go() end
+      if not allowed() or not s.seats[colour] or #s.order < 2 then return go() end
+      ready = true
       Tools.bagSeat(s, colour, name) -- first: if it fails, nothing else has changed
       if s.turn == colour then
         local others = occupied()
@@ -915,7 +915,7 @@ local function removeSeat(a, colour)
 end
 
 local hostActions = {
-  clocks = toggleClocks,
+  start = startGame,
   settings = function() settingsOpen, removing, turning = turning or not settingsOpen, false, false end,
   setturn = function() settingsOpen, removing, turning = not turning or not settingsOpen, false, true end,
   turn = function(a, colour) setTurn(colour); settingsOpen, turning = false, false end,
@@ -925,11 +925,11 @@ local hostActions = {
   shape = setShape,
   players = changePlayers,
   startlife = function(a, life) s.startLife = tonumber(life) end,
-  alarm = function(a, on) Clocks.setAlarm(s, on == "on", s.alarm.min) end,
+  alarm = function(a, on) TurnsLogic.setAlarm(s, on == "on", s.alarm.min) end,
   background = function(a, key) View.setBackground(key) end,
-  minutes = function(a, by) Clocks.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
+  minutes = function(a, by) TurnsLogic.setAlarm(s, s.alarm.on, s.alarm.min + tonumber(by)) end,
   newgame = function(a)
-    confirmed(a, true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, damage and clocks reset. Seats and playmats stay. Rewind can bring it back.",
+    confirmed(a, true, "Start a new game? Every card, counter and die is taken off the table, also from hands, and life, tax, and damage reset. Seats and playmats stay. Rewind can bring it back.",
       function()
         resize(function(new) catchUp(); State.newGame(new) end, function(ok) if ok then Seating.fresh() end end, function(go) -- after the rewind point is saved
           for colour in pairs(s.seats) do Importer.cancel(colour) end -- or its deck would still arrive
@@ -943,6 +943,14 @@ local hostActions = {
 
 -- On the community board, for everyone with a seat and the Game Master.
 local sharedActions = {
+  graphs = function(a) graphs[a.actor] = true end,
+  graphclose = function(a) graphs[a.actor] = nil end,
+  nudge = function(a)
+    if not s.turn or a.actor == s.turn or not Player[s.turn].seated then return end
+    if Time.time < nextNudge then return tell(a.actor, "A reminder was sent recently.") end
+    nextNudge = Time.time + 60
+    tell(s.turn, "It's your turn. Please continue when you're ready.")
+  end,
   window = function(a, what) if Window.TABS[what] then s.window.show = what end end,
   step = function(a, what) if Window.STEPS[what] then s.window.step = what end end,
   othercounter = function(a) countering[a.actor] = {seat = takerSeat(a.actor), name = "", card = true} end,
@@ -1045,6 +1053,7 @@ end
 
 -- Forgets open windows of people who have left their colour.
 local function dropLeavers()
+  for c in pairs(graphs) do if not Player[c].seated then graphs[c] = nil end end
   local here = {}
   for _, p in ipairs(Player.getPlayers()) do here[p.color] = true end
   for _, colour in ipairs(Kit.VIEWERS) do if not here[colour] then Cardplay.left(colour); Library.left(colour); choosing[colour], importing[colour], countering[colour], aiming[colour] = nil, nil, nil, nil end end
@@ -1145,7 +1154,7 @@ function onLoad(saved)
 end
 
 -- A handle for checks from the console and tools. Nothing in the table uses it.
-MTG = {State = State, Cardplay = Cardplay, Library = Library, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, Clocks = Clocks, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
+MTG = {State = State, Cardplay = Cardplay, Library = Library, Archidekt = require("mtg.archidekt"), Seats = Seats, Layout = Layout, Board = Board, Mover = Mover, SeatPanel = SeatPanel, TurnsLogic = TurnsLogic, Tools = Tools, Mats = Mats, Frame = Frame, Kit = Kit,
   View = View, Importer = Importer, Prebuilts = Prebuilts, Cards = Cards, Cannon = Cannon, FreeAim = FreeAim, Ghost = Ghost, Chaos = Chaos, Alarm = Alarm, Dice = Dice, Marker = Marker, Stock = Stock, Piles = Piles, Window = Window, Avatars = Avatars, Refill = Refill,
   context = context, refresh = refresh,
   state = function() return s end,

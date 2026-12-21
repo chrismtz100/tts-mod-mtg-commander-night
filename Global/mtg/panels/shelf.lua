@@ -12,7 +12,8 @@ function Shelf.document()
   local d = Kit.new("shelf", WIDTH, HEIGHT)
   for group, label in ipairs({"Counters", "Keyword counters"}) do
     local x = (group - 1) * (Stock.GROUP_W + Stock.GAP)
-    Kit.text(d, "label." .. group, x, 0, 250, Stock.LABEL, label, 24, {color = "#e7dccd"})
+    Kit.icon(d, "icon." .. group, x, 0, 30, Stock.LABEL, group == 1 and "counter" or "tag", 24, "#e7dccd")
+    Kit.text(d, "label." .. group, x + 36, 0, 250, Stock.LABEL, label, 24, {color = "#e7dccd"})
     for i = 1, 16 do
       local left, top, w, h = Stock.tile(group, i)
       if i < 16 then Kit.box(d, "tile." .. group .. "." .. i, left, top, w, h, "#2f2620", {radius = 8})

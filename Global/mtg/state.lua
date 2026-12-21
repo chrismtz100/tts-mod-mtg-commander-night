@@ -17,12 +17,12 @@ local function copy(v)
 end
 
 local function newSeat(life)
-  return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", ring = "", back = "",
+  return {life = life, partner = false, cmdr = {"", ""}, tax = {0, 0}, dmg = {}, mat = "", back = "",
     counters = {{name = State.POISON, n = 0}}, mana = {W = 0, U = 0, B = 0, R = 0, G = 0, C = 0}, die = "d20", dice = 1,
     low = "dmg", -- what the row below their life shows: commander damage, or "count" for their counters
     overlay = true, -- whether the cards on this board show their controls: see cardplay.lua
     opening = "new", mulligans = 0, -- their first hand: "new", then "open" until they keep it, then "kept": see library.lua
-    last = 0, total = 0, turns = 0}
+    turns = 0}
 end
 
 local function fill(target, defaults)
@@ -39,12 +39,11 @@ end
 
 function State.new()
   return {
-    board = 17, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
+    board = 18, -- which size of board it is for: see upgrade.lua. 1 was not written in those saves
     shape = "rect", startLife = 40, turn = nil,
     seats = {}, order = {}, slots = {},
-    round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see clocks.lua)
-    clocks = {game = 0, turn = 0, running = false},
-    alarm = {on = false, min = 10, fired = false},
+    round = 1, -- the board turn. Also starter: who went first, and passed: the last turn passed (see turns.lua)
+    alarm = {elapsed = 0, on = true, min = 10, fired = false},
     history = {}, -- everyone's life at the start and after each turn: see history.lua
     window = {show = "life", step = "turn"}, -- what the community board's window shows
     who = {}, -- colour -> Steam ID of whose seat it is, also while they are away
@@ -85,7 +84,7 @@ function State.removeSeat(s, colour)
   if s.turn == colour then
     s.turn = s.order[at % #s.order + 1]
     if s.turn == colour then s.turn = nil end
-    s.clocks.turn, s.alarm.fired = 0, false
+    s.alarm.elapsed, s.alarm.fired = 0, false
   end
   if s.starter == colour then -- the next in line marks where a round begins
     s.starter = s.order[at % #s.order + 1]
@@ -95,6 +94,7 @@ function State.removeSeat(s, colour)
   s.seats[colour], s.slots[colour], s.who[colour] = nil, nil, nil
   for _, seat in pairs(s.seats) do seat.dmg[colour] = nil end
   for _, point in ipairs(s.history) do point.life[colour] = nil end
+  if #s.order == 2 then s.slots = Layout.rectSlots(s.order) end
   syncOrder(s)
 end
 
@@ -242,19 +242,6 @@ function State.setOverlay(s, colour, on)
   if s.seats[colour] then s.seats[colour].overlay = on and true or false end
 end
 
--- The colour around a board on its player's turn. "" means the seat's own colour.
-function State.setRing(s, colour, hex)
-  if s.seats[colour] and type(hex) == "string" and (hex == "" or hex:find("^#%x%x%x%x%x%x$")) then
-    s.seats[colour].ring = hex
-  end
-end
-
--- From a TTS colour, whose parts run from 0 to 1.
-function State.hex(c)
-  local function part(v) return math.floor(math.max(0, math.min(1, v)) * 255 + 0.5) end
-  return string.format("#%02x%02x%02x", part(c.r), part(c.g), part(c.b))
-end
-
 -- TTS runs the same event for loading and rewinding. Its own clock (time) runs on through both, so
 -- after a rewind it has moved about as far as the real clock has. Loading screens pause it a little.
 -- A save from more than ten minutes ago is taken as loaded: people rarely rewind that far.
@@ -265,7 +252,7 @@ function State.isRewind(stamp, time, clock)
   return paused > -5 and paused < 300 and time - stamp.time <= REWIND_MAX
 end
 
-local KEPT = {overlay = true, mat = true, ring = true, back = true, die = true, dice = true} -- a player's own settings
+local KEPT = {overlay = true, mat = true, back = true, die = true, dice = true} -- a player's own settings
 function State.newGame(s)
   for _, seat in pairs(s.seats) do
     for k, v in pairs(newSeat(s.startLife)) do if not KEPT[k] then seat[k] = v end end
@@ -274,7 +261,7 @@ function State.newGame(s)
   s.round, s.starter, s.passed = 1, nil, nil
   s.history = {}
   s.who, s.saw = {}, {}
-  s.clocks = {game = 0, turn = 0, running = false}
+  s.alarm.elapsed = 0
 end
 
 -- For saves from when the columns of a rectangle were filled in another order: keeps the turn order.
@@ -286,7 +273,11 @@ function State.save(s) return copy(s) end
 
 function State.load(saved)
   local s = fill(copy(saved or {}), State.new())
-  for _, seat in pairs(s.seats) do fill(seat, newSeat(s.startLife)) end
+  for _, seat in pairs(s.seats) do
+    fill(seat, newSeat(s.startLife))
+    seat.ring, seat.last, seat.total = nil, nil, nil
+  end
+  if s.clocks then s.alarm.elapsed, s.clocks = s.clocks.turn or 0, nil end
   s.held = nil -- older saves: who was the monarch and so on. There are cards for that now
   return s
 end

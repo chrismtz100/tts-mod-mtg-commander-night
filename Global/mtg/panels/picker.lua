@@ -1,5 +1,5 @@
 -- Board Settings, in tabs: the playmat (from the gallery, or a pasted link that the player checks in a preview
--- first), the colour of the highlight around the board, and a way to change seat.
+-- first), and a way to change seat.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Mats = require("mtg.mats")
@@ -9,8 +9,7 @@ local BORDER = 5
 local WIDTH = 900 + 2 * BORDER -- positions count from inside the border
 local PAGE_TOP, FOOT = 158, 24 -- where a tab's page starts, and the room left below it
 
-Picker.COLOURS = {"#ff3b3b", "#ff8a3d", "#ffd24a", "#6be04b", "#2fe0c8", "#3da5ff", "#a66bff", "#ff5fc4"}
-Picker.TABS = {{key = "mat", label = "Playmat"}, {key = "ring", label = "Highlight"}, {key = "cards", label = "Cards"}, {key = "seat", label = "Seat"}}
+Picker.TABS = {{key = "mat", label = "Playmat"}, {key = "cards", label = "Cards"}}
 local TAB_ON = "#6a4a34"
 
 function Picker.isTab(key)
@@ -74,16 +73,6 @@ function pages.mat(d, tries, linked, viewers, picked)
   return top + 158
 end
 
-function pages.ring(d)
-  Kit.text(d, "ringhint", 0, 0, 840, 34, "The border around your board on your turn", 18, {color = "#b9ab98"})
-  for i, hex in ipairs(Picker.COLOURS) do
-    Kit.button(d, "ring." .. i, (i - 1) * 58, 46, 48, 48, " ", 18, {background = hex, radius = 24})
-  end
-  Kit.button(d, "ringcustom", 476, 46, 130, 48, "Custom...", 20)
-  Kit.button(d, "ringreset", 618, 46, 148, 48, "Seat color", 20)
-  Kit.box(d, "ringnow", 782, 46, 58, 48, "#4a3d33", {radius = 8, borderWidth = 2, borderColor = "#ffffff80"})
-  return 94
-end
 
 -- on, off: those whose board shows the controls on its cards, and those whose board doesn't.
 function pages.cards(d, _, _, _, _, on, off)
@@ -94,12 +83,6 @@ function pages.cards(d, _, _, _, _, on, off)
   return 92
 end
 
-function pages.seat(d)
-  Kit.button(d, "changeseat", 0, 0, 230, 46, "Change seat", 20)
-  Kit.text(d, "seathint", 250, 0, 590, 46, "Swap places before the game starts, watch, or be Game Master.", 18, {color = "#b9ab98"})
-  Kit.text(d, "spacehint", 0, 58, 840, 34, "Space can center on your seat: bind it once in Menu > Game Options > Game Keys.", 16, {color = "#b9ab98"})
-  return 92
-end
 
 -- choosing = {[colour of the person choosing] = {seat = colour, tab = key or nil, page = gallery page or nil,
 -- link = checked link or nil}}
@@ -135,11 +118,12 @@ function Picker.document(choosing, tries, matOf, overlayOf)
 
   local tallest = 0
   for i, t in ipairs(Picker.TABS) do
-    local x, others = 30 + (i - 1) * 210, {}
+    local x, others = 30 + (i - 1) * 290, {}
     for _, c in ipairs(all) do if tabOf[c] ~= t.key then others[#others + 1] = c end end
-    Kit.only(Kit.button(d, "tab." .. t.key, x, 80, 200, 50, t.label, 22), others)
-    Kit.only(Kit.button(d, "tab." .. t.key .. ".on", x, 80, 200, 50, t.label, 22, {background = TAB_ON, fontStyle = "bold"}), on[t.key])
+    Kit.only(Kit.button(d, "tab." .. t.key, x, 80, 280, 50, t.label, 22), others)
+    Kit.only(Kit.button(d, "tab." .. t.key .. ".on", x, 80, 280, 50, t.label, 22, {background = TAB_ON, fontStyle = "bold"}), on[t.key])
   end
+  Kit.button(d, "changeseat", 610, 80, 260, 50, "Change seat", 22, nil, "Move to an empty place or request a swap")
   Kit.box(d, "line", 30, 142, 840, 2, "#4a3d33")
   for _, t in ipairs(Picker.TABS) do
     local page = Kit.only(Kit.box(d, "page." .. t.key, 30, PAGE_TOP, 840, 0), on[t.key])
@@ -152,8 +136,7 @@ function Picker.document(choosing, tries, matOf, overlayOf)
   return d
 end
 
--- ringOf(colour) gives the highlight colour of a seat, or nil if it is gone; matOf and overlayOf are as for document.
-function Picker.update(choosing, tries, ringOf, matOf, overlayOf)
+function Picker.update(choosing, tries, matOf, overlayOf)
   local o = Board.panelObject("picker")
   if not o then return end
   if not next(choosing) then return Kit.hide(o.VisualUI, o.guid) end
@@ -161,7 +144,6 @@ function Picker.update(choosing, tries, ringOf, matOf, overlayOf)
   Kit.show(o.VisualUI, o.guid, d, {space = "screen-fit", anchor = "center", width = WIDTH, height = d.nodes.root.style.height})
   for colour, choice in pairs(choosing) do
     if choice.link then o.VisualUI.setProperty("preview", "image", choice.link, {player_color = colour}) end
-    o.VisualUI.setStyle("ringnow", "background", ringOf(choice.seat) or "#4a3d33", {player_color = colour})
   end
 end
 

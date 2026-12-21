@@ -12,7 +12,8 @@
 -- board 14: all four are a little lower, with space above the deck.
 -- board 15: the boards are the same, but the community board takes the place of the console and the chest.
 -- board 16: the community board is wider, with piles of cards on its right.
--- Today's is board 17: the tokens are just below the command zone, with mana below them.
+-- Board 17: the tokens are just below the command zone, with mana below them.
+-- Board 18 widens the columns and deepens the control strip.
 local Layout = require("mtg.layout")
 local SeatPanel = require("mtg.panels.seat")
 local Room = require("mtg.room")
@@ -58,17 +59,19 @@ local SHIFT = {[6] = 2.7, [7] = 2.7, [8] = 0, [9] = 0, [10] = 0, [11] = 0, [12] 
 local LOWEST = SeatPanel.MAT_BOTTOM + 1.8 -- for the middle of a card on the mat
 local MAT_TOP = Layout.D / 2
 
--- board: 1 to 16; first: is it one of the very first saves? partner(colour): has that seat two commanders?
+-- board: 1 to 17; first: is it one of the very first saves? partner(colour): has that seat two commanders?
 local function onTokens(board, lx, lz)
   local at = OLD_TOKENS[board]
   return at and math.abs(lx - at[1]) <= 1.7 and math.abs(lz - at[2]) <= 1.7
 end
 
 function Upgrade.new(board, first, partner)
-  if board >= 15 then -- only the tokens have moved since
-    return {hand = 0, place = function(_, lx, lz)
+  if board >= 15 then
+    local shift = Layout.D / 2 - 12.04
+    return {hand = shift, place = function(_, lx, lz)
       if onTokens(board, lx, lz) then return Room.TOKENS.lx, Room.TOKENS.lz, 0 end
-      return lx, lz, 0
+      if math.abs(lx) > 16 then lx = lx + (lx > 0 and 1 or -1) * (Layout.SIDE_X - 18.7) end
+      return lx, lz + shift - (lx > 16 and 0.1 or 0), 0
     end}
   end
   local zone, piles, mat = ZONES[board == 1 and first and "first" or board], PILES[board], MATS[board]

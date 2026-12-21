@@ -5,16 +5,6 @@ Dice.KINDS = {"d2", "d4", "d6", "d8", "d10", "d12", "d20"}
 Dice.MOST = 6 -- in one shot
 local OBJECTS = {d2 = "Quarter", d4 = "Die_4", d6 = "Die_6", d8 = "Die_8", d10 = "Die_10", d12 = "Die_12", d20 = "Die_20"}
 
--- What the cannon paints its dice, {r, g, b}. Dark enough for white numbers.
-Dice.COLOURS = {{0.75, 0.10, 0.10}, {0.80, 0.36, 0.04}, {0.55, 0.42, 0.04}, {0.10, 0.48, 0.16}, {0.04, 0.46, 0.48},
-  {0.10, 0.28, 0.75}, {0.42, 0.16, 0.68}, {0.75, 0.14, 0.48}}
-
--- The place in COLOURS of the next shot's colour: any but the last one's. last is nil before the first.
-function Dice.nextColour(last)
-  if not last then return math.random(#Dice.COLOURS) end
-  return (last - 1 + math.random(#Dice.COLOURS - 1)) % #Dice.COLOURS + 1
-end
-
 function Dice.isKind(kind) return OBJECTS[kind] ~= nil end
 
 -- What TTS spawns one from. at = {x, y, z}; tags, memo and colour {r, g, b} are optional.

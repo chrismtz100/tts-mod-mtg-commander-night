@@ -114,18 +114,18 @@ test("the gallery shows each player the page they are on, and marks the mat thei
 end)
 
 test("each player sees only the page of the tab they are on", function()
-  local d = Picker.document({Red = {seat = "Red"}, Blue = {seat = "Blue", tab = "ring"}, Green = {seat = "Green", tab = "nonsense"}})
+  local d = Picker.document({Red = {seat = "Red"}, Blue = {seat = "Blue", tab = "cards"}, Green = {seat = "Green", tab = "nonsense"}})
   eq(d.nodes["page.mat"].props.visibleTo, "Red, Green")
-  eq(d.nodes["page.ring"].props.visibleTo, "Blue"); eq(d.nodes["page.seat"].props.visible, false)
-  eq(d.nodes["tab.ring.on"].props.visibleTo, "Blue"); eq(d.nodes["tab.ring"].props.visibleTo, "Red, Green")
-  eq(d.nodes["page.ring"].children[1] ~= nil and d.nodes.changeseat ~= nil and d.nodes["mat.szarekh"] ~= nil, true)
+  eq(d.nodes["page.cards"].props.visibleTo, "Blue"); eq(d.nodes["page.seat"], nil)
+  eq(d.nodes["tab.cards.on"].props.visibleTo, "Blue"); eq(d.nodes["tab.cards"].props.visibleTo, "Red, Green")
+  eq(d.nodes["page.cards"].children[1] ~= nil and d.nodes.changeseat ~= nil and d.nodes["mat.szarekh"] ~= nil, true)
 end)
 
 test("the window is only as tall as the tallest tab in use", function()
   local mat = Picker.document({Red = {seat = "Red"}}).nodes.root.style.height
-  local ring = Picker.document({Red = {seat = "Red", tab = "ring"}}).nodes.root.style.height
-  local both = Picker.document({Red = {seat = "Red", tab = "ring"}, Blue = {seat = "Blue"}}).nodes.root.style.height
-  eq(ring < mat / 2, true); eq(both, mat); eq(mat < 884, true)
+  local cards = Picker.document({Red = {seat = "Red", tab = "cards"}}).nodes.root.style.height
+  local both = Picker.document({Red = {seat = "Red", tab = "cards"}, Blue = {seat = "Blue"}}).nodes.root.style.height
+  eq(cards < mat / 2, true); eq(both, mat); eq(mat < 884, true)
 end)
 
 test("opening the picker for one more player only edits it", function()

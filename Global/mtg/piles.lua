@@ -193,7 +193,7 @@ local function settle(object, hub, i)
   local x, z = place(hub, i)
   local size = Cards.SCALE * hub.scale
   object.setScale({size, 1, size})
-  object.setPosition({x, HEIGHT, z}); object.setRotation({0, (hub.yaw + 180) % 360, 0})
+  object.setPosition({x, hub.hidden and -6 or HEIGHT, z}); object.setRotation({0, (hub.yaw + 180) % 360, 0})
 end
 
 -- Puts every pile in its place, and makes those that are missing, if their cards are known.
@@ -206,14 +206,14 @@ function Piles.sync(hub)
   end
   for i, pile in ipairs(Piles.LIST) do
     local o = mine[pile.key]
-    if not o and known[pile.key] then
+    if not hub.hidden and not o and known[pile.key] then
       local x, z = place(hub, i)
       o = spawnObjectData({data = Piles.data(pile.key, pile.label, known[pile.key], {x = x, y = HEIGHT, z = z, yaw = (hub.yaw + 180) % 360}, taken())})
     end
     if o then
       settle(o, hub, i)
       o.locked = true -- a larger table may still be loading under it
-      local function free() if not o.isDestroyed() then o.locked = false end end
+      local function free() if not o.isDestroyed() and not getState().hideHub then o.locked = false end end
       Wait.condition(free, Board.tableReady, 60, free)
     end
   end

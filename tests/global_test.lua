@@ -539,7 +539,7 @@ play("a swap that is still waiting when the game starts doesn't happen", functio
   local before = MTG.Layout.compute(MTG.state()).seats
   bo.held = {"card"}
   w.click(bo, "mtg-join", "swap.Red"); w.click(host, "mtg-join", "swapyes.Red"); w.pass(1)
-  w.click(host, "mtg-console", "clocks"); eq(MTG.state().turn, nil) -- Start waits for the boards
+  w.click(host, "mtg-console", "start"); eq(MTG.state().turn, nil) -- Start waits for the boards
   eq(host.heard[#host.heard]:find("stopped moving") ~= nil, true)
   setTurn("Red"); bo.held = {}; w.pass(5)
   eq(MTG.Layout.compute(MTG.state()).seats, before)
@@ -831,7 +831,7 @@ play("holding a button on life goes on changing it until it is let go", function
   eq(#guest.heard, heard) -- passing over someone else's life says nothing
 end)
 
-play("the skull blinks until the player is healed, with the clocks stopped too", function(w)
+play("the skull blinks until the player is healed, before the first turn", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
   local function skull() return MTG.Board.seatObject("Red").doc.nodes["life.skull"] end
@@ -916,24 +916,18 @@ play("a mat from an older save, whose model mirrored its picture, is made again"
   eq(old.gone, true); eq(w.panel("mtg-mat").data.CustomMesh.ColliderURL, good)
 end)
 
-play("Board Settings stays open after a choice, and a late colour answer is harmless", function(w)
+play("Board Settings stays open after choosing a mat and closes on removal", function(w)
   local host = w.person("Host", "Red", true)
   start(w)
-  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "mat.kozilek"); w.click(host, "mtg-picker", "ring.2")
-  eq(MTG.state().seats.Red.mat, "kozilek"); eq(MTG.state().seats.Red.ring, "#ff8a3d"); eq(w.panel("mtg-picker").doc ~= nil, true)
-  w.click(host, "mtg-picker", "ringcustom"); w.pickColour({r = 0, g = 1, b = 0})
-  eq(MTG.state().seats.Red.ring, "#00ff00")
-  w.click(host, "mtg-picker", "ringreset"); eq(MTG.state().seats.Red.ring, "")
-  w.click(host, "mtg-picker", "tab.ring"); eq(w.panel("mtg-picker").doc.nodes["page.ring"].props.visibleTo, "Red")
+  w.click(host, "mtg-seat", "board"); w.click(host, "mtg-picker", "mat.kozilek")
+  eq(MTG.state().seats.Red.mat, "kozilek")
   w.click(host, "mtg-picker", "tab.mat.on"); eq(w.panel("mtg-picker").doc.nodes["page.mat"].props.visibleTo, "Red")
   w.click(host, "mtg-picker", "close")
   w.object({memo = "Blue"})
   host.color = "Red"
   onPanelAction({object = MTG.Board.seatObject("Blue"), actor = "Red", steam = "Host", host = true, id = "board"})
-  w.click(host, "mtg-picker", "ringcustom")
   w.click(host, "mtg-settings", "remove.Blue"); w.confirm(); w.pass(5)
   eq(seats(), 1)
-  w.pickColour({r = 1, g = 1, b = 1}); w.click(host, "mtg-picker", "ring.1")
   eq(MTG.state().seats.Blue, nil)
 end)
 
@@ -984,6 +978,50 @@ local function table2(w)
   host.heard, bo.heard = {}, {}
   return host, bo
 end
+play("the center can be hidden and restored from either board", function(w)
+  local red, blue = table2(w)
+  w.click(red, "mtg-seat", "hub")
+  for _, tag in ipairs({"mtg-hub", "mtg-hubrim", "mtg-stock", "mtg-dice", "mtg-console", "mtg-shelf", "mtg-piles"}) do
+    eq(#getObjectsWithTag(tag), 0)
+  end
+  w.click(blue, "mtg-seat", "hub")
+  eq(#getObjectsWithTag("mtg-hub"), 1)
+  eq(#getObjectsWithTag("mtg-stock"), 30)
+end)
+
+play("three to two keeps both players and removes the empty board", function(w)
+  local red, blue = table2(w)
+  w.click(red, "mtg-settings", "players.1"); w.pass(5)
+  eq(seats(), 3)
+  MTG.state().seats.Blue.life = 19
+  w.click(red, "mtg-settings", "players.-1"); w.pass(5)
+  eq(seats(), 2)
+  eq(MTG.state().seats.Blue.life, 19)
+  eq({red.color, blue.color}, {"Red", "Blue"})
+end)
+
+play("only the host can evict a player, even from a pending removal", function(w)
+  local red, blue = table2(w)
+  local gm = w.person("GM", "Black")
+  w.confirm = nil
+  w.click(gm, "mtg-settings", "remove.Blue")
+  eq(w.confirm, nil)
+  w.click(red, "mtg-settings", "remove.Blue")
+  red.host, gm.host = false, true
+  w.confirm(); w.pass(5)
+  eq(blue.color, "Blue"); eq(seats(), 2)
+end)
+
+play("nudges are private and rate limited", function(w)
+  local red, blue = table2(w)
+  w.click(red, "mtg-settings", "turn.Blue")
+  blue.heard = {}
+  w.click(red, "mtg-console", "nudge"); w.click(red, "mtg-console", "nudge")
+  eq(#blue.heard, 1)
+  w.pass(61); w.click(red, "mtg-console", "nudge")
+  eq(#blue.heard, 2)
+end)
+
 local function note(w, colour) return w.seen[(colour or "Red") .. ".importstatus.text"] end
 
 play("a deck lands on the presser's board with its commander and tokens", function(w)
@@ -1367,7 +1405,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
         local lx, lz = MTG.Layout.toLocal(seats[card.seat], card.o.at.x, card.o.at.z)
         local mat = ({[3] = {x = 18, low = -10, high = 14}, [4] = {x = 24, low = -11, high = 17}, [5] = {x = 16, low = -6.34, high = 12.34}})[board]
         local bottom = MTG.SeatPanel.MAT_BOTTOM
-        if board >= 6 and card.lx == 3 then near(lx, board >= 8 and 3 or 5.7); near(lz, board >= 9 and 2 or 1.7)
+        if board >= 6 and card.lx == 3 then near(lx, board >= 8 and 3 or 5.7); near(lz, board >= 9 and 2.56 or 2.26)
         elseif mat and (card.lx == 3 or card.lx == -14.5 or card.lx == -12) then
           near(lx, MTG.Layout.MAT_X + card.lx * MTG.Layout.MAT_W / 2 / mat.x)
           near(lz, bottom + (card.lz - mat.low) * (MTG.Layout.D / 2 - bottom) / (mat.high - mat.low))
@@ -1377,7 +1415,7 @@ play("saves with smaller boards are carried over once, with nothing on another b
       end
     end
     check()
-    saved = onSave(); eq(saved.board, 17)
+    saved = onSave(); eq(saved.board, 18)
     w.jobs = {}; loadGlobal(); start(w, saved); w.pass(3)
     check(); eq(host.color, "Red")
   end
@@ -1398,7 +1436,7 @@ play("a token taken from the pile is replaced, also when several go at once", fu
   press(w, host); answer(w, deckOf(1, 3)); answer(w, MADE); answer(w, TOKENS)
   local pile = piles()[3].o
   local inside, kind = pile.data.ContainedObjects, pile.getObjects()[1].memo
-  eq({pile.memo, #inside, #getObjectsWithTag("refill")}, {"tokens:10", 10, 1})
+  eq({pile.memo, #inside, #getObjectsWithTag("refill")}, {"tokens:10", 10, 0})
   local out = w.object({type = "Card", Memo = kind, name = "Treasure"})
   local function take(n) for _ = 1, n do table.remove(inside); onObjectLeaveContainer(pile, out) end end
   take(1); w.pass(0.5); eq({#inside, inside[10].Memo}, {10, kind})
@@ -1423,13 +1461,10 @@ play("a pile is refilled only once nobody looks through it or holds it, or TTS w
   onObjectSearchEnd(pile, "Red"); w.pass(1); eq(#inside, 10)
 end)
 
-play("the dice chest keeps one of each, and other containers are left alone", function(w)
+play("the dice chest is gone and ordinary containers are left alone", function(w)
   table2(w)
-  local chest = getObjectsWithTag("refill")[1]
-  local inside = chest.data.ContainedObjects
-  local n, die = #inside, w.object({type = "Dice", Memo = inside[1].Memo})
-  onObjectLeaveContainer(chest, die); w.pass(0.5); eq(#inside, n) -- its kind is still inside
-  table.remove(inside, 1); onObjectLeaveContainer(chest, die); w.pass(0.5); eq(#inside, n)
+  eq(#getObjectsWithTag("mtg-chest"), 0)
+  local die = w.object({type = "Dice", Memo = "d6"})
   local other = w.object({type = "Deck", Memo = "x", ContainedObjects = {}})
   onObjectLeaveContainer(other, die); w.pass(0.5); eq(#other.getObjects(), 0)
 end)
@@ -1456,23 +1491,20 @@ play("the cannon fires the chosen dice and says what they show", function(w)
   eq(MTG.state().seats.Red.die, "d6") -- closed: the window's buttons do nothing for Red now
 end)
 
-play("every shot has a new colour, the same on all its dice, and so does a die of your own", function(w)
+play("every shot has the seat colour, the same on all its dice, and so does a die of your own", function(w)
   local _, bo = table2(w)
-  local last
   for _ = 1, 10 do
     w.click(bo, "mtg-seat", "fire"); w.pass(5)
     local dice = getObjectsWithTag("cannon-shot")
     local c = dice[1].data.ColorDiffuse
     for _, d in ipairs(dice) do eq(d.data.ColorDiffuse, c) end
-    eq(c.r ~= nil and not (last and last.r == c.r and last.g == c.g and last.b == c.b), true)
-    last = c
+    eq(c, {r = 31/255, g = 135/255, b = 1})
   end
   local cannon = MTG.Layout.cannon(MTG.state(), "Blue")
   local die = w.object({type = "Dice", x = cannon.x, z = cannon.z})
   for _ = 1, 10 do
-    local before = die.tint
     die.setPosition({cannon.x, 1, cannon.z}); onObjectDrop("Blue", die); w.pass(8)
-    eq(die.tint ~= nil and die.tint ~= before, true)
+    eq(die.tint, {31/255, 135/255, 1})
   end
 end)
 
@@ -1633,10 +1665,11 @@ play("the window is for everyone with a seat", function(w)
   local host, bo = table2(w)
   local s, guest = MTG.state(), w.person("Gus", "Grey")
   w.click(guest, "mtg-window", "window.count"); eq({s.window.show, guest.heard[#guest.heard]}, {"life", "Take a seat first."})
+  w.click(bo, "mtg-console", "graphs")
   w.click(bo, "mtg-window", "window.count"); eq(w.panel("mtg-window").doc.nodes["kind.1"].props.text, "Poison")
   w.click(bo, "mtg-window", "window.life"); w.click(bo, "mtg-window", "step.round"); eq(s.window, {show = "life", step = "round"})
   w.click(bo, "mtg-window", "step.nonsense"); eq(s.window.step, "round")
-  w.click(bo, "mtg-console", "clocks"); eq(s.turn, nil) -- still only the host's
+  w.click(bo, "mtg-console", "start"); eq(s.turn, nil) -- still only the host's
   local before = #getObjects()
   w.click(bo, "mtg-dice", "take.d6"); w.click(guest, "mtg-dice", "take.d6"); eq(#getObjects(), before + 1)
 end)
@@ -1792,6 +1825,7 @@ play("the graph gets a point each time a turn is passed", function(w)
   w.click(host, "mtg-seat", "endturn"); w.click(bo, "mtg-seat", "endturn")
   local h = MTG.state().history
   eq({#h, h[1].life.Blue, h[2].life.Blue, h[2].by, h[3].last}, {3, 40, 39, "Red", true})
+  w.click(host, "mtg-console", "graphs")
   eq(w.panel("mtg-window").doc.nodes["life.2"].props.text, "39")
   w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3); eq(#MTG.state().history, 0)
 end)
@@ -1830,22 +1864,22 @@ local function rollsOf(values)
   end
   return fired, last
 end
-local function clockLabel(w) return w.panel("mtg-console").doc.nodes.clocks.props.label end
+local function startLabel(w) return w.panel("mtg-console").doc.nodes.start.props.label end
 
 play("Start fires a d20 from every seated player's cannon, and the highest goes first", function(w)
   local host, bo = table2(w)
   MTG.State.addSeat(MTG.state()) -- an empty seat doesn't roll
   MTG.state().seats.Blue.die, MTG.state().seats.Blue.dice = "d6", 3 -- their own choice of dice stays out of it
   local fired, last = rollsOf({Red = {7}, Blue = {12}})
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
-  eq({MTG.state().turn, MTG.state().clocks.running, clockLabel(w)}, {nil, false, "Rolling"})
-  w.click(host, "mtg-console", "clocks") -- pressing again changes nothing
+  w.click(host, "mtg-console", "start"); w.pass(0.3)
+  eq({MTG.state().turn, startLabel(w)}, {nil, "Rolling"})
+  w.click(host, "mtg-console", "start") -- pressing again changes nothing
   w.pass(3)
   eq(fired, {Red = 1, Blue = 1}); eq(last.Blue.data.Name, "Die_20")
-  eq({MTG.state().turn, MTG.state().starter, MTG.state().clocks.running, clockLabel(w)}, {"Blue", "Blue", true, "Pause"})
+  eq({MTG.state().turn, MTG.state().starter}, {"Blue", "Blue"})
   eq({MTG.state().seats.Blue.die, MTG.state().seats.Blue.dice}, {"d6", 3})
   eq(bo.heard[#bo.heard], "Bo goes first with 12.")
-  w.click(host, "mtg-console", "clocks"); w.click(host, "mtg-console", "clocks"); w.pass(3) -- pause, resume
+  w.click(host, "mtg-console", "start"); w.click(host, "mtg-console", "start"); w.pass(3) -- Start cannot run again during a game
   eq(fired, {Red = 1, Blue = 1}); eq(MTG.state().turn, "Blue")
 end)
 
@@ -1854,7 +1888,7 @@ play("the dice go by themselves once someone has won the roll, except those take
   local x, z = MTG.Layout.target(MTG.state(), "Red")
   local added = w.object({type = "Dice", x = x, z = z})
   local _, last = rollsOf({Red = {7, 3}, Blue = {7, 12}})
-  w.click(host, "mtg-console", "clocks")
+  w.click(host, "mtg-console", "start")
   for _ = 1, 200 do if MTG.state().turn then break end w.pass(0.1) end
   eq({MTG.state().turn, last.Red.gone, last.Blue.gone}, {"Blue", nil, nil}) -- time to see them
   w.pass(2)
@@ -1864,7 +1898,7 @@ end)
 play("a die picked up, or fired, just after the roll is won stays", function(w)
   local host, bo = table2(w)
   local _, last = rollsOf({Red = {7}, Blue = {12}})
-  w.click(host, "mtg-console", "clocks")
+  w.click(host, "mtg-console", "start")
   for _ = 1, 200 do if MTG.state().turn then break end w.pass(0.1) end
   local rolled = last.Red
   onObjectPickUp("Red", rolled)
@@ -1888,7 +1922,7 @@ play("the winner keeps the turn when someone else is first in turn order", funct
     if k == "enable" and not v then real.turn_color = "" end
   end})
   rollsOf({Red = {2}, Blue = {19}})
-  w.click(host, "mtg-console", "clocks"); w.pass(5)
+  w.click(host, "mtg-console", "start"); w.pass(5)
   local s = MTG.state()
   eq({s.order[1], s.turn, real.turn_color, s.round}, {"Red", "Blue", "Blue", 1})
   eq({s.seats.Red.turns, s.seats.Blue.turns}, {0, 0})
@@ -1898,7 +1932,7 @@ play("only those tied for the highest roll again, until one is ahead", function(
   local host = w.person("Host", "Red", true); w.person("Bo", "Blue")
   start(w); w.pass(1); MTG.State.addSeat(MTG.state()); w.person("Cy", "White"); w.pass(1)
   local fired = rollsOf({Red = {18, 4, 9}, Blue = {5}, White = {18, 4, 11}})
-  w.click(host, "mtg-console", "clocks"); w.pass(20)
+  w.click(host, "mtg-console", "start"); w.pass(20)
   eq(fired, {Red = 3, Blue = 1, White = 3}); eq(MTG.state().turn, "White")
   local ties = 0
   for _, m in ipairs(host.heard) do if m:find("tied", 1, true) then ties = ties + 1 end end
@@ -1908,31 +1942,31 @@ end)
 play("a die taken before it is read is rolled again", function(w)
   local host = table2(w)
   local fired, last = rollsOf({Red = {20, 2}, Blue = {10}})
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3); last.Red.destruct(); w.pass(6)
+  w.click(host, "mtg-console", "start"); w.pass(0.3); last.Red.destruct(); w.pass(6)
   eq(fired, {Red = 2, Blue = 1}); eq(MTG.state().turn, "Blue")
 end)
 
 play("someone who leaves during the roll can't win it, and it stops when nobody is left", function(w)
   local host, bo = table2(w)
   rollsOf({Red = {3, 3}, Blue = {19, 19}})
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3); bo.changeColor("Grey"); w.pass(5)
+  w.click(host, "mtg-console", "start"); w.pass(0.3); bo.changeColor("Grey"); w.pass(5)
   eq(MTG.state().turn, "Red")
   MTG.State.newGame(MTG.state())
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3); host.changeColor("Grey"); w.pass(5)
-  eq({MTG.state().turn, clockLabel(w)}, {nil, "Start"})
+  w.click(host, "mtg-console", "start"); w.pass(0.3); host.changeColor("Grey"); w.pass(5)
+  eq({MTG.state().turn, startLabel(w)}, {nil, "Start"})
 end)
 
 play("Set turn and New game call the roll off, and cannons can't be fired during it", function(w)
   local host, bo = table2(w)
   local fired = rollsOf({Red = {20, 20, 20}, Blue = {1, 1, 1}})
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
+  w.click(host, "mtg-console", "start"); w.pass(0.3)
   w.click(bo, "mtg-seat", "fire"); w.pass(0.1); eq(fired, {Red = 1, Blue = 1})
   w.click(host, "mtg-console", "setturn"); w.click(host, "mtg-settings", "turn.Blue"); w.pass(5)
   eq(MTG.state().turn, "Blue")
   w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(3)
-  w.click(host, "mtg-console", "clocks"); w.pass(0.3)
+  w.click(host, "mtg-console", "start"); w.pass(0.3)
   w.click(host, "mtg-settings", "newgame"); w.confirm(); w.pass(5)
-  eq({MTG.state().turn, MTG.state().clocks.running, clockLabel(w)}, {nil, false, "Start"})
+  eq({MTG.state().turn, startLabel(w)}, {nil, "Start"})
 end)
 
 play("New game takes away everything that wasn't on the table at first, and nothing else", function(w)
@@ -1974,10 +2008,10 @@ end)
 play("End turn counts turns and rounds, and Set turn doesn't", function(w)
   local host, bo = table2(w)
   rollsOf({Red = {15}, Blue = {3}})
-  w.click(host, "mtg-console", "clocks"); w.pass(3); eq(MTG.state().turn, "Red")
+  w.click(host, "mtg-console", "start"); w.pass(3); eq(MTG.state().turn, "Red")
   w.click(host, "mtg-seat", "endturn"); eq(MTG.state().round, 1)
   w.click(bo, "mtg-seat", "endturn"); eq(MTG.state().round, 2)
-  eq(w.panel("mtg-console").doc.nodes.round.props.text, "2")
+  eq(w.panel("mtg-console").doc.nodes.round.props.text, "Board turn 2")
   w.click(host, "mtg-console", "setturn"); w.click(host, "mtg-settings", "turn.Blue")
   eq({MTG.state().round, MTG.state().seats.Blue.turns, MTG.state().seats.Red.turns}, {1, 0, 1})
 end)
@@ -2204,7 +2238,7 @@ play("no Chaos shot during the roll for who goes first or while the table change
   doom(w, host, "Blue", "orb"); w.pass(10)
   eq({host.heard[1], theirs.gone}, {"Wait a moment, then try again.", nil})
   w.storeDelay = 0
-  w.click(host, "mtg-console", "clocks"); host.heard = {}
+  w.click(host, "mtg-console", "start"); host.heard = {}
   doom(w, host, "Blue", "orb"); w.pass(1)
   eq({host.heard[1], theirs.gone}, {"Wait until the cannons have rolled for who goes first.", nil})
 end)
@@ -3084,6 +3118,18 @@ local function duel(w)
   start(w)
   return red, blue
 end
+
+play("scry arrows transfer selected cards both ways in order", function(w)
+  local red = duel(w)
+  use(w, red, library(w, "Red", letters(6)), "Scry", 4)
+  click(w, red, 3); click(w, red, 1)
+  local n = libDoc(red).nodes
+  eq(n["lib.bring.bottom"].props.enabled, true)
+  eq(n["lib.bring.top"].props.enabled, false)
+  lib(w, red, "bring.bottom")
+  click(w, red, 1); lib(w, red, "bring.top"); lib(w, red, "done")
+  eq(inPile("Red", "deck"), {"B", "D", "A", "E", "F", "C"})
+end)
 
 play("scry: kept cards in the order chosen, the others on the bottom, and everyone is told how many", function(w)
   local red, blue = duel(w)

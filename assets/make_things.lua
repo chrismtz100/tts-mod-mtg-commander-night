@@ -6,7 +6,6 @@
 -- cannon   points at +z, standing on y = 0
 -- tray     where the cannon's dice land: 5.6 wide, 6.6 deep, standing on y = 0
 -- traybed  what the dice bump into: the same with high walls, so that none jump out
--- chest    3 wide, 2 deep, its front facing -z, standing on y = 0
 -- The rest are what the cannon shoots for fun, and its effects. They face +z, stand on y = 0 and are painted from fun.png.
 -- slime, paper, fireball, arrow (its point at 0, 0, 0), rock, sheep, cat, dog
 -- splat, scorch, hole    flat, about 1 in radius: slime and a fireball that have landed, and the dark hole
@@ -175,30 +174,6 @@ function Things.cannon()
   return m
 end
 
-function Things.chest()
-  local m = Things.new()
-  m:box(-1.4, 0, -0.9, 1.4, 1.05, 0.9, WOOD)
-  local function lid(x1, x2, r, colour)
-    local a, b = {}, {}
-    for i = 0, 8 do
-      local t = math.pi * i / 8
-      local y, z = 1.08 + 0.75 * r / 0.95 * math.sin(t), r * math.cos(t)
-      a[i + 1], b[i + 1] = {x1, y, z}, {x2, y, z}
-    end
-    m:between(a, b, colour)
-  end
-  lid(-1.45, 1.45, 0.95, WOOD)
-  m:box(-1.46, 0.98, -0.96, 1.46, 1.12, 0.96, BRASS)
-  for _, x in ipairs({-1.1, 1.1}) do
-    m:box(x - 0.12, -0.0, -0.95, x + 0.12, 1.05, 0.95, BRASS)
-    lid(x - 0.12, x + 0.12, 0.995, BRASS)
-  end
-  for _, x in ipairs({-1.4, 1.4}) do m:box(x - 0.05, 0, -0.95, x + 0.05, 0.12, 0.95, BRASS) end
-  m:box(-1.44, 0, -0.94, 1.44, 0.13, 0.94, BRASS)
-  m:box(-0.24, 0.75, -1.06, 0.24, 1.3, -0.9, BRASS)
-  m:box(-0.06, 0.88, -1.08, 0.06, 1.08, -0.95, BLACK)
-  return m
-end
 
 -- high: how high the walls are, and the one the cannon fires over.
 local function tray(side, near, out)
@@ -469,7 +444,7 @@ Things.FUN = {"slime", "splat", "paper", "fireball", "scorch", "arrow", "rock", 
 function Things.files()
   local out = {}
   for n = 3, 8 do out["bed" .. n] = Things.bed(n) end
-  for _, name in ipairs({"slab", "mat", "marker", "cannon", "chest", "tray", "traybed"}) do out[name] = Things[name]():obj(name) end
+  for _, name in ipairs({"slab", "mat", "marker", "cannon", "tray", "traybed"}) do out[name] = Things[name]():obj(name) end
   for _, name in ipairs(Things.FUN) do out[name] = Things[name]():obj(name, Things.FUN_COLOURS) end
   return out
 end

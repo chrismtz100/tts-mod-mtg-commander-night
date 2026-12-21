@@ -69,7 +69,7 @@ end)
 
 local function inside(layout, x, z)
   local t = layout.table
-  if not layout.life then return math.abs(x - t.x) <= t.scaleX - 1 and math.abs(z) <= t.scaleZ - 1 end
+  if layout.rectangular then return math.abs(x - t.x) <= t.scaleX - 1 and math.abs(z) <= t.scaleZ - 1 end
   for i = 0, t.sides - 1 do
     local a = math.rad(360 / t.sides * i)
     if -x * math.sin(a) - z * math.cos(a) > t.scaleX - 1 then return false end
@@ -172,7 +172,7 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("deck", go(3, 15.9, 11.5)); on("grave", go(3, 15.88, 6.26)); on("exile", go(3, 15.88, 0.96))
   on("cmdr1", go(3, -16.3, 10.96, true)); on("cmdr2", go(3, -16.3, 11.86, true))
   p = go(3, 21.5, -11); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(3, 9, 2); near(p.lx, Layout.MAT_X + 9 * Layout.MAT_W / 2 / 18); near(p.lz, 2.7)
+  p = go(3, 9, 2); near(p.lx, Layout.MAT_X + 9 * Layout.MAT_W / 2 / 18); near(p.lz, 3.26)
   p = go(3, -21.5, 6); eq(p.lx > -Layout.HALF and p.lx < Layout.MAT_RIGHT and p.lz > -8, true) -- from the left side board, onto the mat
   -- From board 4, 48 x 34 with smaller cards: the spots, the token bag, and the rest in proportion on today's mat.
   on("deck", go(4, 21.88, 14.56)); on("grave", go(4, 21.9, 9.2)); on("exile", go(4, 21.88, 3.96))
@@ -184,53 +184,53 @@ test("things on the smaller boards of older saves go to the same spot today", fu
   on("deck", go(5, 13.5, 9.62)); on("grave", go(5, 13.5, 3.78)); on("exile", go(5, 9.42, 3.78))
   on("cmdr1", go(5, -13.96, 8.76, true)); on("cmdr2", go(5, -13.96, 9.66, true))
   p = go(5, -13.2, -4.04); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(5, 4, 2); near(p.lx, Layout.MAT_X + 4); near(p.lz, 1.7)
+  p = go(5, 4, 2); near(p.lx, Layout.MAT_X + 4); near(p.lz, 2.26)
   -- From board 6, no left column and the piles further apart.
   on("deck", go(6, 16, 9.66)); on("grave", go(6, 16, 4.02)); on("exile", go(6, 16, -1.62))
   on("cmdr1", go(6, -16.66, 8.76, true)); on("cmdr2", go(6, -16.66, 9.66, true))
   p = go(6, 16, -6.24); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(6, 4, 2); near(p.lx, 6.7); near(p.lz, 1.7)
+  p = go(6, 4, 2); near(p.lx, 6.7); near(p.lz, 2.26)
   -- From board 7, with no left column: the rest keeps its place on the mat, whose top edge is 0.3 nearer the middle.
   on("deck", go(7, 16, 9.9)); on("grave", go(7, 16, 5.18)); on("exile", go(7, 16, 0.46))
   on("cmdr1", go(7, -16.66, 8.76, true)); on("cmdr2", go(7, -16.66, 9.66, true))
   p = go(7, 16, -4.26); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(7, 4, 2); near(p.lx, 6.7); near(p.lz, 1.7)
+  p = go(7, 4, 2); near(p.lx, 6.7); near(p.lz, 2.26)
   -- From board 8, with an empty left column and the commander on the mat.
   on("deck", go(8, 18.7, 9.9)); on("grave", go(8, 18.7, 5.18)); on("exile", go(8, 18.7, 0.46))
   on("cmdr1", go(8, -13.96, 8.76, true)); on("cmdr2", go(8, -13.96, 9.66, true))
   p = go(8, 18.7, -4.26); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(8, 4, 2); near(p.lx, 4); near(p.lz, 1.7)
+  p = go(8, 4, 2); near(p.lx, 4); near(p.lz, 2.26)
   -- From board 9, with the command zone at the left edge of its column: nothing else moves.
   on("deck", go(9, 18.7, 9.6)); on("grave", go(9, 18.7, 4.88)); on("exile", go(9, 18.7, 0.16))
   on("cmdr1", go(9, -19.6, 8.7, true)); on("cmdr2", go(9, -19.6, 9.6, true))
   p = go(9, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(9, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  p = go(9, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   -- From board 10, with the command zone at the top of its column: nothing else moves.
   on("deck", go(10, 18.7, 9.6)); on("grave", go(10, 18.7, 4.88)); on("exile", go(10, 18.7, 0.16))
   on("cmdr1", go(10, -18.7, 8.7, true)); on("cmdr2", go(10, -18.7, 9.6, true)); on("cmdr1", go(10, -18.7, 9.6, false))
   p = go(10, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(10, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  p = go(10, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   -- From board 11, with the piles at the top of their column.
   on("deck", go(11, 18.7, 9.6)); on("grave", go(11, 18.7, 4.88)); on("exile", go(11, 18.7, 0.16))
   on("cmdr1", go(11, -18.7, 7.7, true)); on("cmdr2", go(11, -18.7, 8.6, true))
-  p = go(11, -18.7, 7.7); near(p.lz, 7.7)
+  p = go(11, -18.7, 7.7); near(p.lz, 8.26)
   p = go(11, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(11, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  p = go(11, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   -- From board 12, with Import above the deck: only the three piles below it move.
   on("deck", go(12, 18.7, 8.52)); on("grave", go(12, 18.7, 3.8)); on("exile", go(12, 18.7, -0.92))
   on("cmdr1", go(12, -18.7, 7.7, true)); on("cmdr2", go(12, -18.7, 8.6, true))
   p = go(12, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(12, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  p = go(12, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   -- From board 13, with the deck close to the board's top edge: only the three piles move.
   on("deck", go(13, 18.7, 9.6)); on("grave", go(13, 18.7, 4.88)); on("exile", go(13, 18.7, 0.16))
   on("cmdr1", go(13, -18.7, 7.7, true)); on("cmdr2", go(13, -18.7, 8.6, true))
   p = go(13, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-  p = go(13, 4, 2); near(p.lx, 4); near(p.lz, 2)
+  p = go(13, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   -- From boards 15 and 16, with the tokens at the foot of the left column: only they move.
   for board = 15, 16 do
     p = go(board, -18.7, -8.76); near(p.lx, tokens.lx); near(p.lz, tokens.lz)
-    on("deck", go(board, SPOTS.deck.lx, SPOTS.deck.lz)); on("cmdr1", go(board, SPOTS.cmdr1.lx, SPOTS.cmdr1.lz))
-    p = go(board, 4, 2); near(p.lx, 4); near(p.lz, 2)
+    on("deck", go(board, 18.7, 8.74)); on("cmdr1", go(board, -18.7, 7.7))
+    p = go(board, 4, 2); near(p.lx, 4); near(p.lz, 2.56)
   end
 end)
 
@@ -238,6 +238,5 @@ test("what lay between the rows of an older table isn't left on a board", functi
   local s = seats(4, "rect")
   local before, after = Layout.before(s, 2), Layout.compute(s)
   local plan = Mover.plan({{x = 20, z = 0}, {x = -20, z = 0}, {x = 0, z = 0}}, before, after, true, function(_, x, z) return x, z, 0 end)
-  eq(#plan, 3)
-  for _, p in ipairs(plan) do eq(math.abs(p.x - after.extras.x) < after.extras.w, true) end
+  eq(#plan, 0) -- the new central gap fits them
 end)

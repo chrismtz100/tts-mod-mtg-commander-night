@@ -82,12 +82,12 @@ local function list(d, y, height, s, ctx, viewers)
     if free then Kit.only(Kit.button(d, "sit." .. c, 410, top + 4, 126, 38, "Sit", 20, {background = GREEN}), watching)
     else for _, v in ipairs(watching) do taken[#taken + 1] = v end end
     if not ctx.locked and (free or name) then
-      Kit.only(Kit.button(d, (free and "move." or "swap.") .. c, 410, top + 4, 126, 38, free and "Move here" or "Swap", 20, {background = GREEN}), others)
+      Kit.only(Kit.button(d, (free and "move." or "swap.") .. c, 410, top + 4, 126, 38, free and "Move here" or "Ask to swap", 18, {background = free and GREEN or "#365a79"}, "Keep your cards and color when you move"), others)
     else
       for _, v in ipairs(others) do taken[#taken + 1] = v end
     end
     Kit.only(Kit.text(d, "taken." .. c, 410, top, 126, ROW, free and "" or "taken", 18, {textAlign = "center", color = DIM}), taken)
-    Kit.only(Kit.text(d, "you." .. c, 410, top, 126, ROW, "you", 18, {textAlign = "center", color = "#8fd0b8"}),
+    Kit.only(Kit.text(d, "you." .. c, 410, top, 126, ROW, "Your seat", 18, {textAlign = "center", color = "#8fd0b8"}),
       ctx.choosingSeat[c] and {c} or {})
   end
   local foot = height - 2 * BORDER - 66

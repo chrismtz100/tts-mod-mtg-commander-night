@@ -1,4 +1,4 @@
-# palette.png: the eight colours the cannon and the chest are painted with.
+# palette.png: the eight colours the cannon is painted with.
 # fun.png: the nine of what the cannon shoots for fun, and its effects.
 # Run from the project folder: python assets/make_palette.py
 import struct

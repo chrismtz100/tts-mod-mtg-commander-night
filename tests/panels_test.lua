@@ -2,7 +2,7 @@ local Kit = require("mtg.panels.kit")
 local SeatPanel = require("mtg.panels.seat")
 local Mats = require("mtg.mats")
 local State = require("mtg.state")
-local Clocks = require("mtg.clocks")
+local TurnsLogic = require("mtg/turns")
 local Layout = require("mtg.layout")
 
 local function game(n)
@@ -118,21 +118,13 @@ test("a board's panel has nothing behind its controls, so the measuring line sta
   end
 end)
 
-test("timer shows this turn, then the last one", function()
-  local s = game(2)
-  Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 65)
-  eq(panel(s, "Red").nodes.timer.props.text, "1:05")
-  Clocks.startTurn(s, "Blue", true)
-  eq(panel(s, "Red").nodes.timer.props.text, "1:05"); eq(panel(s, "Blue").nodes.timer.props.text, "0:00")
-  eq(panel(s, "Red").nodes.average.props.text, "Turn 1 · avg 1:05"); eq(panel(s, "Blue").nodes.average.props.text, "Turn 1 · avg –")
-end)
 
-test("hurry up shows on the late seat with its time still there", function()
+test("the reminder shows only on the late seat", function()
   local s = game(2)
-  Clocks.setAlarm(s, true, 1); Clocks.startTurn(s, "Red", false); Clocks.setRunning(s, true); Clocks.advance(s, 61)
+  TurnsLogic.setAlarm(s, true, 1); TurnsLogic.startTurn(s, "Red", false); TurnsLogic.advance(s, 61)
   local red, blue = panel(s, "Red").nodes, panel(s, "Blue").nodes
-  eq(red.hurry.props.visible, true); eq(red.average.props.visible, false); eq(red.timer.props.text, "1:01")
-  eq(blue.hurry.props.visible, false); eq(blue.average.props.visible, true)
+  eq(red.hurry.props.visible, true); eq(red.turnnumber.props.visible, false); eq(red.timer, nil)
+  eq(blue.hurry.props.visible, false); eq(blue.turnnumber.props.visible, true)
 end)
 
 test("names come from the people sitting there", function()
@@ -207,7 +199,7 @@ test("each commander's tax is on the left of its own place, and the places are i
     State.setPartner(s, "Red", partner)
     local n = panel(s, "Red").nodes
     local front, deck = n["spot.cmdr1"].style, n["spot.deck"].style
-    eq({front.left, front.top}, {53, 105}); eq({front.width, front.height}, {deck.width, deck.height})
+    eq({front.left, front.top}, {58, 105}); eq({front.width, front.height}, {deck.width, deck.height})
     local label, foot = n["label.cmdr1"].style, front.top + front.height -- the name is at the foot of the place, inside it
     eq(label.top + label.height < foot and label.top > foot - 50, true)
     eq(2 * front.left + front.width, 50 * Layout.SIDE); near(SeatPanel.SPOTS.cmdr1.lx, Layout.TOKENS.x)
@@ -253,11 +245,6 @@ test("the bottom row has a gear", function()
   eq(n.endturn.style.left + n.endturn.style.width <= 50 * (Layout.SIDE + Layout.MAT_W), true)
 end)
 
-test("a chosen highlight doesn't change the seat's own colour", function()
-  local s = game(2)
-  State.setRing(s, "Red", "#12ab34")
-  eq(SeatPanel.ringColour(s, "Red"), "#12ab34"); eq(panel(s, "Red").nodes.dot.style.background, SeatPanel.HEX.Red)
-end)
 
 test("the commander's name isn't on the board", function()
   local s = game(2)
@@ -363,7 +350,7 @@ test("panels fit, with names TTS accepts", function()
   for i = 1, 9 do State.addCounter(s, "Red", "Counter " .. i) end
   s.seats.Red.low = "count"
   for _, d in ipairs({panel(s, "Red", {rolled = {Red = "6 + 6 + 6 + 6 + 6 + 6 = 36"}}),
-    require("mtg.panels.counters").document({Red = {}}), require("mtg.panels.counters").document({Red = {card = true}}), require("mtg.panels.chest").document(),
+    require("mtg.panels.counters").document({Red = {}}), require("mtg.panels.counters").document({Red = {card = true}}), require("mtg.panels.dice").document(),
     require("mtg.panels.cannon").document({Red = {seat = "Red"}, Blue = {seat = "Red"}}, game(8), {}), require("mtg/panels/alarm").layerDocument({"Red"}), require("mtg/panels/alarm").countDocument(5, "Bo", true)}) do
     local root = d.nodes.root.style
     for id, node in pairs(d.nodes) do
@@ -452,10 +439,10 @@ test("eight seats dealt at random never share a mat", function()
   end
 end)
 
-test("down the left column: time, commander, tokens, then mana", function()
+test("down the left column: center toggle, commander, tokens, then mana", function()
   local s = game(2)
   local n, bottom = panel(s, "Red").nodes, 0
-  for _, ids in ipairs({{"timer", "timer"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"tokenspot", "tokenspot"}}) do
+  for _, ids in ipairs({{"hub", "hub"}, {"partner", "partner"}, {"spot.cmdr1", "spot.cmdr1"}, {"tokenspot", "tokenspot"}}) do
     local first, last = n[ids[1]].style, n[ids[2]].style
     if first.top < bottom then error(ids[1] .. " is too high") end
     bottom = last.top + last.height
@@ -479,12 +466,12 @@ local function right(node) return node.style.left + node.style.width end
 
 test("the top row: gear, picture and name on the left, life in the middle, buttons on the right", function()
   local n = panel(game(2), "Red").nodes
-  eq(n.average.props.text, "Turn – · avg –")
+  eq(n.turnnumber.props.text, "Turn -")
   eq(n.board.style.left > 50 * Layout.SIDE and right(n.board) < n.dot.style.left, true)
   eq(right(n.dot) < n.name.style.left and right(n.name) < n.lifebox.style.left, true)
   eq(right(n.lifebox) < n.draw.style.left, true)
   eq(right(n.draw) < n.untap.style.left, true); eq(right(n.untap) < n.endturn.style.left, true)
-  eq(right(n.endturn), 1858)
+  eq(right(n.endturn), 1868)
   eq({n.dmglabel, n.countlabel}, {})
 end)
 
@@ -504,7 +491,7 @@ test("six kinds of mana, each with its number above it, none on top of another",
       if i < j and p.left < q.left + q.width and q.left < p.left + p.width and p.top < q.top + q.height - 0.01 and q.top < p.top + p.height - 0.01 then error(i .. " overlaps " .. j) end
     end
   end
-  eq(right(panel(s, "Red").nodes["dmgname.Pink"]) <= 1858, true)
+  eq(right(panel(s, "Red").nodes["dmgname.Pink"]) <= 1868, true)
 end)
 
 test("mana is the pentagon on a card's back: white at the top, then clockwise, with colorless in the middle", function()

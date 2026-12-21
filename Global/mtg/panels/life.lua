@@ -1,4 +1,4 @@
--- Round only: each player's life in the middle of the table, facing its owner.
+-- each player's life in the middle of the table, facing its owner.
 local Kit = require("mtg.panels.kit")
 local Board = require("mtg.board")
 local Layout = require("mtg.layout")

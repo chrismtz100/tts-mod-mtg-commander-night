@@ -11,6 +11,20 @@ local function rect(n)
 end
 local function round(n) return {shape = "round", order = first(n), slots = Layout.rectSlots(first(n))} end
 
+test("life panels face each seat and clear the board in every layout", function()
+  for n = 2, 8 do
+    for _, make in ipairs({rect, round}) do
+      local layout = Layout.compute(make(n))
+      for colour, seat in pairs(layout.seats) do
+        local life = layout.life[colour]
+        local x, z = Layout.toLocal(seat, life.x, life.z)
+        near(x, 0); near(life.yaw, seat.yaw)
+        eq(z - layout.lifeSize * 0.78 > Layout.D / 2, true)
+      end
+    end
+  end
+end)
+
 test("rect order is clockwise", function()
   eq(Layout.rectOrder(FOUR), {"Red", "White", "Green", "Blue"})
 end)
@@ -71,13 +85,13 @@ end)
 
 test("two players round uses rect", function()
   local l = Layout.compute(round(2))
-  eq(l.life, nil); eq(l.table.sides, 4)
+  eq(l.rectangular, true); eq(l.table.sides, 4)
 end)
 
 test("table size", function()
   local r8, o8 = Layout.compute(rect(8)), Layout.compute(round(8))
-  near(r8.table.scaleX, 100.8); near(r8.table.scaleZ, 26.88); near(r8.table.x, -10)
-  eq(o8.table.sides, 8); near(o8.table.scaleX, 79.96); near(o8.table.scaleZ, 79.96)
+  near(r8.table.scaleX, 101.6); near(r8.table.scaleZ, 35); near(r8.table.x, -10)
+  eq(o8.table.sides, 8); near(o8.table.scaleX, 81.56); near(o8.table.scaleZ, 81.56)
 end)
 
 local function inBox(x, z, box, edge) return math.abs(x - box.x) <= box.w - edge and math.abs(z - box.z) <= box.d - edge end
@@ -142,7 +156,7 @@ end)
 test("seatAt uses the centre point", function()
   local seats = Layout.compute(rect(4)).seats
   eq(Layout.seatAt(seats, 25.5, -16.2), "Red")
-  eq(Layout.seatAt(seats, 2, -6), "Red") -- on the side board
+  eq(Layout.seatAt(seats, 2, -9), "Red") -- on the side board
   eq(Layout.seatAt(seats, 0, 0), nil)
   eq(Layout.seatAt(seats, -16, -40), nil)
 end)
@@ -241,7 +255,7 @@ test("dice land in the middle of the seat's own mat, and the cannon faces there"
   eq(Layout.MAT_X, 0) -- a column on each side of the mat, equally wide
   near(Layout.MAT_LEFT + Layout.HALF, Layout.SIDE); near(Layout.HALF - Layout.MAT_RIGHT, Layout.SIDE)
   eq(Layout.seatAt({Red = {x = 0, z = 0, yaw = 0}}, -Layout.HALF + 0.5, 0), "Red") -- the left column is part of the board
-  near(Layout.D / 2 + Layout.MAT_BOTTOM, Layout.SIDE) -- and the strip below it as deep as they are wide
+  near(Layout.W / Layout.D, 12 / 7)
   for _, b in ipairs({{SPOTS.cmdr1.lx, t.hx}, {SPOTS.cmdr2.lx, t.hx}, {t.x, t.hx}}) do -- in the left column
     eq(b[1] - b[2] >= -Layout.HALF and b[1] + b[2] <= Layout.MAT_LEFT, true)
   end
@@ -262,7 +276,7 @@ test("the old places are those of the smaller boards", function()
     State.setShape(s, shape)
     local six, seven, now = Layout.before(s, 6).seats, Layout.before(s, 7), Layout.compute(s).seats
     eq(seven.half, 18.7); eq(seven.seats, six)
-    if shape == "rect" then for c, p in pairs(six) do near(p.x * 44.8 / 39.4, now[c].x); near(math.abs(p.z - now[c].z), 0.3) end end
+    if shape == "rect" then for c, p in pairs(six) do near(p.x * 45.2 / 39.4, now[c].x); near(math.abs(p.z - now[c].z), 7.26) end end
   end
 end)
 
